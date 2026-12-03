@@ -1,0 +1,28 @@
+/* Liste görünümü kabuğu: sunucunun CSS'inin (?p=css) ya da yedek liste-temel.css'in üstüne gelen eklemeler */
+/* ---------- canlı kabuk eklemeleri (site/liste.html) ---------- */
+.l-kitap{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 14px;border:1.5px solid var(--i);color:var(--i);text-decoration:none;
+  font:600 14px var(--fh);white-space:nowrap;flex:none}
+.l-kitap:hover{box-shadow:inset 0 -3px 0 var(--y)}
+.l-kitap svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+.hd-s{display:flex;gap:10px;align-items:center}
+.sr{flex:1;min-width:0}
+.sr-tumu{display:block;width:100%;padding:11px 14px;border:0;border-top:1px solid var(--l);background:#fff;text-align:left;cursor:pointer;font:600 13.5px var(--fh);color:var(--i)}
+.sr-tumu:hover{box-shadow:inset 0 -3px 0 var(--y)}
+.sr-say{padding:8px 14px 4px;font-size:12.5px;color:var(--s)}
+.l-yuk{padding:28px 0 60px}
+.l-yuk i{display:block;height:14px;margin:14px 0;background:var(--z);animation:l-nabiz 1.4s ease-in-out infinite}
+.l-yuk i:nth-child(1){height:34px;width:46%}
+.l-yuk i:nth-child(3n){width:72%}
+@keyframes l-nabiz{50%{opacity:.45}}
+.l-hata{padding:48px 0 64px;text-align:left}
+.l-hata h2{font-size:24px}
+.l-hata p{margin:8px 0 18px;max-width:52ch;color:#3d414a}
+.l-hata button{height:46px;padding:0 20px;border:0;background:var(--i);color:#fff;font:600 15px var(--fh);cursor:pointer}
+.l-hata button:hover{box-shadow:inset 0 -3px 0 var(--y)}
+.ct img.ti,.ct img.vi,.ct img.fim,.ct img.hi,.ct img.sgi,.ct .foto[data-galeri]{cursor:zoom-in}
+@media (max-width:639.98px){
+  .hd-s{flex-wrap:nowrap}
+  .l-kitap{width:48px;padding:0;justify-content:center}
+  .l-kitap span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+}
+.gm .l-kitap{height:44px}

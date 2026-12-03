@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alaçam Dağıtım · Ürün Kataloğu 2027</title>
+<meta name="description" content="Alaçam Dağıtım toptan horeca ürün kataloğu: sayfa çevirerek gezin, ürün görsellerini büyütün, PDF olarak indirin.">
+<meta name="theme-color" content="#111111">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fontlar/fontlar.css">
+<link rel="stylesheet" href="kitap.css">
+<link rel="stylesheet" href="galeri.css">
+<script>(function(){var q=location.search,c=document.documentElement.classList;c.add("k-bekliyor");if(/[?&]gomulu=1(&|$)/.test(q))c.add("gm");if(/[?&]yazdir=1(&|$)/.test(q))c.add("yz");window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})})()</script>
+<script src="galeri.js" defer></script>
+<script src="kitap.js" defer></script>
+</head>
+<body>
+<a class="k-atla" href="#k-sahne">Kataloğa geç</a>
+<header class="k-ust" id="k-ust">
+  <a class="k-logo" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=kitap" target="_blank" rel="noopener" aria-label="Alaçam Dağıtım mağazası (yeni sekmede)">
+    <img src="logo.png" width="1200" height="270" alt="Alaçam Dağıtım">
+    <svg class="k-amblem" viewBox="0 0 298 270" aria-hidden="true"><path fill-rule="evenodd" d="M128 0H190L297.5 220.5H231.5L209 191.5L0 270ZM159.5 64.5L206.5 161.5H112.8Z"/></svg>
+  </a>
+  <button type="button" class="k-btn" id="k-icindekiler" aria-haspopup="dialog" aria-controls="k-cekmece" aria-label="İçindekiler" title="İçindekiler">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="k-etiket" aria-hidden="true">İçindekiler</span>
+  </button>
+  <button type="button" class="k-btn k-ara-ac" id="k-ara-ac" aria-label="Katalogda ara" title="Ara">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+  </button>
+  <div class="k-ara" role="search">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+    <label class="vh" for="k-q">Katalogda ara</label>
+    <input id="k-q" type="search" placeholder="Ürün, marka, stok kodu ara" autocomplete="off" spellcheck="false" enterkeyhint="search"
+      role="combobox" aria-expanded="false" aria-controls="k-sonuc" aria-autocomplete="list">
+    <button type="button" class="k-ara-sil" id="k-ara-sil" aria-label="Aramayı temizle" hidden>×</button>
+  </div>
+  <button type="button" class="k-btn k-ara-kapa" id="k-ara-kapa" aria-label="Aramayı kapat">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+  </button>
+  <div class="k-bos"></div>
+  <div class="k-no">
+    <label class="vh" for="k-no">Sayfa numarası</label>
+    <input id="k-no" type="text" inputmode="numeric" autocomplete="off" value="–" title="Sayfa numarası yazıp Enter'a basın">
+    <span>/ <span id="k-toplam">–</span></span>
+  </div>
+  <span class="k-ayrac k-zoom" aria-hidden="true"></span>
+  <div class="k-grup k-zoom" role="group" aria-label="Yakınlaştırma">
+    <button type="button" class="k-btn" id="k-uzak" aria-label="Uzaklaştır" title="Uzaklaştır (−)"><svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button type="button" class="k-btn k-zoom-oran" id="k-zoom-oran" aria-label="Yakınlaştırmayı sıfırla" title="Sığdır">%100</button>
+    <button type="button" class="k-btn" id="k-yakin" aria-label="Yakınlaştır" title="Yakınlaştır (+)"><svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+  </div>
+  <button type="button" class="k-btn" id="k-tam" aria-label="Tam ekran" title="Tam ekran">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+  </button>
+  <a class="k-btn" id="k-liste" href="liste.html" aria-label="Liste görünümü" title="Liste görünümü">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span class="k-etiket" aria-hidden="true">Liste görünümü</span>
+  </a>
+  <a class="k-btn k-btn--koyu" id="k-pdf" href="index.html?yazdir=1" target="_blank" rel="noopener" aria-label="PDF indir" title="PDF indir">
+    <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="k-etiket" aria-hidden="true">PDF indir</span>
+  </a>
+  <div class="k-sonuc" id="k-sonuc" role="listbox" aria-label="Arama sonuçları" hidden></div>
+</header>
+
+<main class="k-ana" id="k-ana">
+  <div class="k-sahne" id="k-sahne" tabindex="-1" aria-label="Katalog sayfaları">
+    <div class="k-tuval" id="k-tuval">
+      <div class="k-kitap aninda" id="k-kitap">
+        <div class="k-kitap-ic kk" id="k-kitap-ic">
+          <div class="k-park" id="k-park" aria-hidden="true"></div>
+          <div class="k-yuva k-yuva--sol" id="k-sol"></div>
+          <div class="k-yuva k-yuva--sag" id="k-sag"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="k-ok k-ok--geri" id="k-geri" aria-label="Önceki sayfa" hidden><svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+  <button type="button" class="k-ok k-ok--ileri" id="k-ileri" aria-label="Sonraki sayfa" hidden><svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+  <div class="k-durum" id="k-durum">
+    <div class="k-iskelet" aria-hidden="true">
+      <div><i></i><i></i><i></i><i></i><i class="k-blok"></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div><i></i><i></i><i></i><i></i><i></i><i class="k-blok"></i><i></i><i></i><i></i></div>
+    </div>
+    <p role="status">Katalog yükleniyor…</p>
+  </div>
+  <p class="vh" id="k-duyuru" aria-live="polite"></p>
+</main>
+
+<footer class="k-alt" id="k-alt">
+  <div class="k-serit" id="k-serit">
+    <div class="k-serit-renk" id="k-serit-renk"><span class="k-serit-ileri" id="k-serit-ileri"></span></div>
+    <input type="range" id="k-kaydir" min="1" max="1" value="1" step="1" aria-label="Sayfa kaydırıcısı">
+  </div>
+  <span class="k-yedek" id="k-yedek-alt" hidden>Mağazaya ulaşılamadı, son kayıt gösteriliyor</span>
+  <div class="k-ipucu" id="k-ipucu" hidden></div>
+</footer>
+
+<dialog class="k-cekmece" id="k-cekmece" aria-labelledby="k-ck-baslik">
+  <div class="k-ck-bas">
+    <h2 id="k-ck-baslik">İçindekiler</h2>
+    <button type="button" class="k-btn" id="k-ck-kapa" aria-label="İçindekileri kapat"><svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </div>
+  <nav class="k-ck-ic" aria-label="Bölümler"><ol class="k-dz" id="k-dz"></ol></nav>
+  <div class="k-ck-alt"><p id="k-guncel"></p><p id="k-yedek" hidden>Mağazaya ulaşılamadı, son kayıt gösteriliyor.</p></div>
+</dialog>
+
+<div class="k-onizleme" id="k-onizleme" aria-hidden="true"><img alt=""><p></p></div>
+</body>
+</html>

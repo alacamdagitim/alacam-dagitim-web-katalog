@@ -1,0 +1,23 @@
+# Yeniden üretilebilen çıktılar ve önbellekler
+cikti/
+oneriler/.onbellek/
+oneriler/onizleme/
+web_onizleme/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Yerel ayarlar ve gizli anahtarlar
+.env
+.env.*
+.vercel/
+
+# Claude yerel ayarları
+.claude/
+
+# Eski sabit site çıktısı (artık canlı sürüm kullanılıyor)
+web/
+
+# Fiyat içeren ham veri dökümleri (yalnızca yerelde tutulur)
+veri/kaynak/products.json
+veri/kaynak/snapshot.json

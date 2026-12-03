@@ -1,0 +1,29 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "site",
+  "functions": {
+    "api/katalog.py": {
+      "maxDuration": 60,
+      "includeFiles": "{canli/**,scripts/*.py,veri/kaynak/site_menu.txt,veri/kaynak/tur_esleme.json,veri/kaynak/baslik_kelimeleri.json,veri/yedek/**,veri/kutu_olculeri.csv}",
+      "excludeFiles": "{site/**,marka/**,scripts/eski/**,scripts/test_*.py,veri/katalog.json,veri/katalog_yapi.json,veri/katalog_satirlar.csv,veri/kaynak/collection_members.json,veri/kaynak/missing_codes.json}"
+    },
+    "api/durum.py": {
+      "maxDuration": 60,
+      "includeFiles": "{canli/**,scripts/*.py,veri/kaynak/site_menu.txt,veri/kaynak/tur_esleme.json,veri/kaynak/baslik_kelimeleri.json,veri/yedek/**,veri/kutu_olculeri.csv}",
+      "excludeFiles": "{site/**,marka/**,scripts/eski/**,scripts/test_*.py,veri/katalog.json,veri/katalog_yapi.json,veri/katalog_satirlar.csv,veri/kaynak/collection_members.json,veri/kaynak/missing_codes.json}"
+    }
+  },
+  "headers": [
+    {
+      "source": "/fontlar/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(.*)\\.(png|jpg|jpeg|webp|svg|ico|woff2|woff|ttf|otf)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=31536000, stale-while-revalidate=604800" }]
+    }
+  ]
+}

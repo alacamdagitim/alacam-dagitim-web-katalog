@@ -1,0 +1,1304 @@
+{
+  "_aciklama": [
+    "Elle yazılmış YERLEŞİM İPUÇLARI. scripts/yapi_kur.py okur. Bu dosya hiçbir ürünü gizleyemez, dışlayamaz ya da derlemeyi durduramaz; boş ({}) olsa da katalog kurulur.",
+    "Yaprak yolları 'Ana grup > Ara grup > Yaprak' biçimindedir ve menüdeki adlarla birebir yazılır. Menüde olmayan yaprağa işaret eden kural yok sayılır (katalog_yapi.json > meta.uyarilar).",
+    "Öncelik sırası (ilk uyan kazanır): 1 baskili, 2 anahtar_kurallari (sırayla), 3 turler[tür] zorla=true ise o yaprak, 4 koleksiyonların verdiği yapraklardan türün ana grubunda olanlar (türün yaprağı aralarındaysa o, değilse en dar koleksiyon), 5 turler[tür] yaprağı, 6 türün kuralı yoksa en dar koleksiyon yaprağı, 7 aynı türdeki ürünlerin çoğunun yaprağı, 8 aynı markanınki, 9 en benzer bölümde 'Diğer ürünler'.",
+    "Belirli ürün handle'larına bağlı kural yoktur; yeni ürünler tür, başlık kelimesi ve koleksiyonlarıyla kendiliğinden yerleşir.",
+    "'eklenen' düğümler menüde yoktur, bu dosyada eklenmiştir; çıktıda eklenen=true olarak işaretlenir.",
+    "'suphe' alanı dolu olan kurallarla yerleştirilen ürünler raporda 'şüpheli yerleşim' listesine düşer."
+  ],
+  "menu_duzeltmeleri": [
+    {
+      "yaprak": "Gıda Ürünleri > Toz Grubu > Dondurma Tozları",
+      "koleksiyon": "toz-dondurma-karisimlari",
+      "neden": "Menüde 'Dondurma Tozları' yanlışlıkla dekor-soslar koleksiyonuna bağlı; doğru koleksiyon toz-dondurma-karisimlari."
+    }
+  ],
+  "karisik_koleksiyonlar": {
+    "_not": "Sitede içeriği adıyla uyuşmayan koleksiyonlar. Yerleşimde aday olarak kalır, ama 'şüpheli yerleşim' hesabında kanıt sayılmaz. Sahibinin düzeltmesi önerilir.",
+    "liste": [
+      "karton-bardak-kapaklari",
+      "dondurma-soslari",
+      "diger-plastik-bardaklar",
+      "diger-polikarbonat-urunler",
+      "tabaklar",
+      "karton-tabaklar",
+      "plastik-tabaklar",
+      "kayik-tabaklar",
+      "parti-tabaklari",
+      "kullan-at-grubu",
+      "kokteyl-ekipmanlari",
+      "baharat-ve-soslar"
+    ]
+  },
+  "eklenen_dugumler": [
+    {
+      "yol": "Gıda Ürünleri > Şurup, Sos & Püreler > Bar Sosları",
+      "koleksiyon": null,
+      "neden": "Bar Sos türündeki 38 ürünün menüde yeri yok (marka koleksiyonları 'Bar Sos' diye ayırıyor)."
+    },
+    {
+      "yol": "Gıda Ürünleri > Şurup, Sos & Püreler > Dondurma Külahları ve Kornetler",
+      "koleksiyon": "dondurma-kulah-ve-kornetler",
+      "neden": "Külah/kornet/kağıt helva koleksiyonu var, menüde yok."
+    },
+    {
+      "yol": "Kullan At Grubu > Servis Kapları > Tatlı ve Sunum Kapları",
+      "koleksiyon": null,
+      "neden": "Tatlı kasesi, sunum kabı ve kap kapakları (43 'Kapak' ürününün çoğu) için yer yok."
+    },
+    {
+      "yol": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanları",
+      "koleksiyon": "cay-kazanlari"
+    },
+    {
+      "yol": "Ekipman & Makineler > Çay Ekipmanları > Semaverler",
+      "koleksiyon": null
+    },
+    {
+      "yol": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanı Aksesuarları",
+      "koleksiyon": null,
+      "neden": "Davlumbaz, demlik, damlalık, sunum."
+    },
+    {
+      "yol": "Ekipman & Makineler > Sıcak İçecek Makineleri > Türk Kahvesi Makineleri",
+      "koleksiyon": null
+    },
+    {
+      "yol": "Ekipman & Makineler > Sıcak İçecek Makineleri > Salep Makineleri",
+      "koleksiyon": "sahlep-sicak-cikolata-makinesi-makineleri"
+    },
+    {
+      "yol": "Ekipman & Makineler > Pişirme Ekipmanları > Izgaralar ve Ocakbaşı",
+      "koleksiyon": "izgaralar"
+    },
+    {
+      "yol": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Kokteyl ve Bar Aksesuarları",
+      "koleksiyon": "kahve-bar-aksesuarlari",
+      "neden": "Buz kovası, shaker, tirbuşon, şurup/sos pompası."
+    },
+    {
+      "yol": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Stand ve Organizerler",
+      "koleksiyon": null,
+      "neden": "Decorelax bar/şurup/sos standları."
+    },
+    {
+      "yol": "Sarf Malzemeleri > Çatal Bıçak Kaşıklar > Çatal, Kaşık ve Bıçaklar",
+      "koleksiyon": "catal-bicak-kasiklar",
+      "neden": "Menüde bu grubun tek yaprağı Dondurma Kaşıkları."
+    },
+    {
+      "yol": "Sarf Malzemeleri > Poşetler > Buzdolabı ve Vakum Poşetleri",
+      "koleksiyon": "poset-canta-ve-torbalar"
+    },
+    {
+      "yol": "Baskılı Ürünler > Servis ve Tanıtım > Baskılı Servis ve Tanıtım Ürünleri",
+      "koleksiyon": null,
+      "neden": "Baskılı peçete, ıslak mendil, amerikan servis, kürdan, masa kartı."
+    }
+  ],
+  "baskili": {
+    "_kural": "Başlık, tür veya etiketlerden biri 'Baskılı' içeriyorsa ürün Baskılı Ürünler'e gider. Önce Baskılı Ürünler altındaki koleksiyon yaprakları (en dar), yoksa aşağıdaki anahtarlar sırayla.",
+    "anahtarlar": [
+      {
+        "baslik_iceren": [
+          "hamburger kutusu"
+        ],
+        "yaprak": "Baskılı Ürünler > Kutular > Baskılı Hamburger Kutusu"
+      },
+      {
+        "baslik_iceren": [
+          "menü kutusu",
+          "dondurma kabı"
+        ],
+        "yaprak": "Baskılı Ürünler > Kutular > Diğer Kutular",
+        "suphe": "Baskılı kutu/kap; menüde tam karşılığı yok."
+      },
+      {
+        "baslik_iceren": [
+          "tutacağı",
+          "taşıyıcı"
+        ],
+        "yaprak": "Baskılı Ürünler > Bardaklar > Baskılı Bardak Aksesuarları"
+      },
+      {
+        "baslik_iceren": [
+          "karton bardak"
+        ],
+        "yaprak": "Baskılı Ürünler > Bardaklar > Baskılı Karton Bardaklar"
+      },
+      {
+        "baslik_iceren": [
+          "plastik bardak"
+        ],
+        "yaprak": "Baskılı Ürünler > Bardaklar > Baskılı Plastik Bardaklar"
+      },
+      {
+        "baslik_iceren": [
+          "kürdan",
+          "peçete",
+          "mendil",
+          "amerikan servis",
+          "masa kartı"
+        ],
+        "yaprak": "Baskılı Ürünler > Servis ve Tanıtım > Baskılı Servis ve Tanıtım Ürünleri"
+      },
+      {
+        "baslik_iceren": [
+          "ketçap",
+          "mayonez",
+          "sos"
+        ],
+        "yaprak": "Baskılı Ürünler > Gıda Dolum Ürünleri > Baskılı Soslar"
+      },
+      {
+        "baslik_iceren": [
+          "baharat",
+          "tuz"
+        ],
+        "yaprak": "Baskılı Ürünler > Gıda Dolum Ürünleri > Baskılı Baharatlar"
+      },
+      {
+        "baslik_iceren": [
+          "şeker"
+        ],
+        "yaprak": "Baskılı Ürünler > Gıda Dolum Ürünleri > Baskılı Şekerler"
+      },
+      {
+        "baslik_iceren": [
+          "doypack"
+        ],
+        "yaprak": "Baskılı Ürünler > Esnek Ambalaj > Ofset Baskılı Doypack"
+      }
+    ]
+  },
+  "anahtar_kurallari": [
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "klozet"
+      ],
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Dispenser ve Aparatlar",
+      "not": "Kapak türüne yanlış girilmiş dispenser."
+    },
+    {
+      "tur": [
+        "Kapak",
+        "Kase",
+        "Tepsi",
+        "Tabak"
+      ],
+      "baslik_iceren": [
+        "polikarbonat"
+      ],
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Diğer Polikarbonat Ürünler",
+      "not": "Çok kullanımlık polikarbonat tabak, kase, kapak ve tepsiler bir arada."
+    },
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "sıcak içecek kapağı",
+        "kapak tıkacı"
+      ],
+      "yaprak": "Bardak & Kapaklar > Karton Bardaklar > Karton Bardak Kapakları"
+    },
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "emzik"
+      ],
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > PET Şişeler ve Kapakları"
+    },
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "(mc.",
+        "(dc."
+      ],
+      "yaprak": "Kullan At Grubu > Servis Kapları > Tatlı ve Sunum Kapları",
+      "suphe": "Rubikap mc/dc kapakları; hangi kaba ait olduğu başlıkta yok."
+    },
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "pet ",
+        "bardak kapağı",
+        "soğuk içecek kapağı"
+      ],
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > PET Bardaklar ve Kapakları"
+    },
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "salata kase"
+      ],
+      "yaprak": "Kullan At Grubu > Servis Kapları > Salata Kaseleri"
+    },
+    {
+      "tur": [
+        "Kapak",
+        "Kase"
+      ],
+      "baslik_iceren": [
+        "çorba"
+      ],
+      "yaprak": "Kullan At Grubu > Servis Kapları > Çorba Kaseleri"
+    },
+    {
+      "tur": [
+        "Kapak",
+        "Tepsi"
+      ],
+      "baslik_iceren": [
+        "tabak kapağı",
+        "tabldot"
+      ],
+      "yaprak": "Kullan At Grubu > Tabaklar > Plastik Tabaklar"
+    },
+    {
+      "tur": [
+        "Kapak"
+      ],
+      "baslik_iceren": [
+        "cupcycle"
+      ],
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > Diğer Plastik Bardaklar",
+      "suphe": "Kutu (teneke) kapağı; plastik bardak grubuna en yakın yer."
+    },
+    {
+      "tur": [
+        "Tabak"
+      ],
+      "baslik_iceren": [
+        "fincan"
+      ],
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Kupa ve Fincanlar"
+    },
+    {
+      "tur": [
+        "Tabak"
+      ],
+      "baslik_iceren": [
+        "karton"
+      ],
+      "yaprak": "Kullan At Grubu > Tabaklar > Karton Tabaklar"
+    },
+    {
+      "tur": [
+        "Karton Bardak"
+      ],
+      "baslik_iceren": [
+        "double wall",
+        "çift duvar"
+      ],
+      "yaprak": "Bardak & Kapaklar > Karton Bardaklar > Çift Duvarlı Karton Bardaklar"
+    },
+    {
+      "tur": [
+        "Karton Bardak"
+      ],
+      "baslik_iceren": [
+        "desenli"
+      ],
+      "yaprak": "Bardak & Kapaklar > Karton Bardaklar > Desenli Karton Bardaklar"
+    },
+    {
+      "tur": [
+        "Kaşık"
+      ],
+      "baslik_iceren": [
+        "dondurma kaşı"
+      ],
+      "yaprak": "Sarf Malzemeleri > Çatal Bıçak Kaşıklar > Dondurma Kaşıkları"
+    },
+    {
+      "tur": [
+        "Topping Sos"
+      ],
+      "baslik_iceren": [
+        "dondurma sosu"
+      ],
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Dondurma Sosları"
+    },
+    {
+      "tur": [
+        "Kahve"
+      ],
+      "baslik_iceren": [
+        "kakao"
+      ],
+      "yaprak": "Gıda Ürünleri > Toz Grubu > Sıcak Çikolata"
+    },
+    {
+      "tur": [
+        "Polikarbonat Bardak"
+      ],
+      "baslik_iceren": [
+        "şarap",
+        "bira",
+        "viski"
+      ],
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Diğer Polikarbonat Ürünler"
+    },
+    {
+      "tur": [
+        "Tepsi"
+      ],
+      "baslik_iceren": [
+        "karton tava"
+      ],
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Sunum Ekipmanları",
+      "suphe": "Karton tava (40x30x7) sitede karton bardak kapakları koleksiyonunda; sunum/pişirme ürünü."
+    },
+    {
+      "tur": [
+        "Diğer Ürünler"
+      ],
+      "baslik_iceren": [
+        "shaker",
+        "tirbişon",
+        "tirbuşon"
+      ],
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Kokteyl ve Bar Aksesuarları"
+    },
+    {
+      "tur": [
+        "Diğer Ürünler"
+      ],
+      "baslik_iceren": [
+        "kulplu bardak"
+      ],
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > Diğer Plastik Bardaklar"
+    },
+    {
+      "tur": [
+        "Diğer Ürünler"
+      ],
+      "baslik_iceren": [
+        "örtü klipsi"
+      ],
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Sunum Ekipmanları",
+      "suphe": "Masa örtüsü klipsi."
+    },
+    {
+      "tur": [
+        "Diğer Ürünler"
+      ],
+      "baslik_iceren": [
+        "sürahi"
+      ],
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Diğer Polikarbonat Ürünler"
+    },
+    {
+      "tur": [
+        "Diğer Ürünler"
+      ],
+      "baslik_iceren": [
+        "tatlı kabı",
+        "dondurmalık"
+      ],
+      "yaprak": "Kullan At Grubu > Servis Kapları > Tatlı ve Sunum Kapları"
+    },
+    {
+      "tur": [
+        "Torba"
+      ],
+      "baslik_iceren": [
+        "fırın torbası"
+      ],
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Pişirme Kağıdı",
+      "suphe": "Fırın torbası pişirme kağıdı yaprağına kondu."
+    },
+    {
+      "tur": [
+        "Torba"
+      ],
+      "baslik_iceren": [
+        "buz torbası",
+        "lezzet küpü",
+        "sebze ve meyve"
+      ],
+      "yaprak": "Sarf Malzemeleri > Poşetler > Buzdolabı ve Vakum Poşetleri"
+    },
+    {
+      "tur": [
+        "Sabun"
+      ],
+      "baslik_iceren": [
+        "aparat",
+        "dispenser"
+      ],
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Dispenser ve Aparatlar"
+    },
+    {
+      "tur": [
+        ""
+      ],
+      "baslik_iceren": [
+        "içten saplı"
+      ],
+      "yaprak": "Ambalaj, Kağıt Çanta & Torbalar > Çantalar > İçten Saplı Çantalar"
+    },
+    {
+      "tur": [
+        ""
+      ],
+      "baslik_iceren": [
+        "cila"
+      ],
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Temizlik Kimyasalları"
+    },
+    {
+      "tur": [
+        "Bar Standı"
+      ],
+      "baslik_iceren": [
+        "bardaklık"
+      ],
+      "yaprak": "Bardak & Kapaklar > Bardak Aksesuarları > Bardak Standları"
+    }
+  ],
+  "turler": {
+    "Şurup": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Şuruplar",
+      "zorla": true,
+      "cogul": "şuruplar"
+    },
+    "Slush (Buzlaş)": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Şuruplar",
+      "zorla": true,
+      "cogul": "slush şurupları"
+    },
+    "Püre": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Püreler",
+      "zorla": true,
+      "cogul": "püreler"
+    },
+    "Baz": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Bazlar",
+      "zorla": true,
+      "cogul": "bazlar"
+    },
+    "Topping Sos": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Topping Soslar",
+      "zorla": true,
+      "cogul": "topping soslar"
+    },
+    "Dekor Sos": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Dekor Soslar",
+      "zorla": true,
+      "cogul": "dekor soslar"
+    },
+    "Bar Sos": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Bar Sosları",
+      "zorla": true,
+      "cogul": "bar sosları"
+    },
+    "Pastacılık": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Pastacılık",
+      "zorla": true,
+      "cogul": "pastacılık ürünleri"
+    },
+    "Kornet": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Dondurma Külahları ve Kornetler",
+      "zorla": true,
+      "cogul": "kornetler"
+    },
+    "Külah": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Dondurma Külahları ve Kornetler",
+      "zorla": true,
+      "cogul": "külahlar"
+    },
+    "Tabak Kornet": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Dondurma Külahları ve Kornetler",
+      "zorla": true,
+      "cogul": "kornetler"
+    },
+    "Kağıt Helva": {
+      "yaprak": "Gıda Ürünleri > Şurup, Sos & Püreler > Dondurma Külahları ve Kornetler",
+      "zorla": true,
+      "cogul": "kağıt helvalar"
+    },
+    "Siyah Çay": {
+      "yaprak": "Gıda Ürünleri > Çaylar > Siyah Çaylar",
+      "zorla": false,
+      "cogul": "siyah çaylar"
+    },
+    "Bitki Çayı": {
+      "yaprak": "Gıda Ürünleri > Çaylar > Bitki Çayları",
+      "zorla": true,
+      "cogul": "bitki çayları"
+    },
+    "Artizan Bitki Çayı": {
+      "yaprak": "Gıda Ürünleri > Çaylar > Bitki Çayları",
+      "zorla": true,
+      "cogul": "bitki çayları"
+    },
+    "Matcha Çayı": {
+      "yaprak": "Gıda Ürünleri > Çaylar > Matcha Çayları",
+      "zorla": true,
+      "cogul": "matcha çayları"
+    },
+    "Kahve": {
+      "yaprak": "Gıda Ürünleri > Kahveler > Filtre Kahveler",
+      "zorla": false,
+      "cogul": "kahveler"
+    },
+    "Milkshake": {
+      "yaprak": "Gıda Ürünleri > Toz Grubu > Milkshake",
+      "zorla": true,
+      "cogul": "içecek tozları"
+    },
+    "Toz Dondurma": {
+      "yaprak": "Gıda Ürünleri > Toz Grubu > Dondurma Tozları",
+      "zorla": true,
+      "cogul": "toz dondurma karışımları"
+    },
+    "Sıcak Çikolata": {
+      "yaprak": "Gıda Ürünleri > Toz Grubu > Sıcak Çikolata",
+      "zorla": true,
+      "cogul": "sıcak çikolatalar"
+    },
+    "Salep": {
+      "yaprak": "Gıda Ürünleri > Toz Grubu > Salep",
+      "zorla": true,
+      "cogul": "salepler"
+    },
+    "Şeker": {
+      "yaprak": "Gıda Ürünleri > Tuz, Şeker & Baharatlar > Şeker",
+      "zorla": true,
+      "cogul": "şekerler"
+    },
+    "Sos": {
+      "yaprak": "Gıda Ürünleri > Tuz, Şeker & Baharatlar > Baharat ve Soslar",
+      "zorla": true,
+      "cogul": "soslar"
+    },
+    "Baharat": {
+      "yaprak": "Gıda Ürünleri > Tuz, Şeker & Baharatlar > Baharat ve Soslar",
+      "zorla": true,
+      "cogul": "baharatlar"
+    },
+    "Kapak": {
+      "yaprak": "Kullan At Grubu > Servis Kapları > Tatlı ve Sunum Kapları",
+      "zorla": true,
+      "cogul": "kapaklar"
+    },
+    "Kase": {
+      "yaprak": "Kullan At Grubu > Servis Kapları > Tatlı ve Sunum Kapları",
+      "zorla": true,
+      "cogul": "kaseler"
+    },
+    "Tatlı Kasesi": {
+      "yaprak": "Kullan At Grubu > Servis Kapları > Tatlı ve Sunum Kapları",
+      "zorla": true,
+      "cogul": "tatlı kaseleri"
+    },
+    "Tabak": {
+      "yaprak": "Kullan At Grubu > Tabaklar > Plastik Tabaklar",
+      "zorla": true,
+      "cogul": "tabaklar"
+    },
+    "Karton Bardak": {
+      "yaprak": "Bardak & Kapaklar > Karton Bardaklar > Tek Duvarlı Karton Bardaklar",
+      "zorla": true,
+      "cogul": "karton bardaklar"
+    },
+    "PET Bardak": {
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > PET Bardaklar ve Kapakları",
+      "zorla": true,
+      "cogul": "PET bardaklar"
+    },
+    "PET Şişe": {
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > PET Şişeler ve Kapakları",
+      "zorla": true,
+      "cogul": "PET şişeler"
+    },
+    "Kristal Bardak": {
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > Kristal Bardaklar",
+      "zorla": true,
+      "cogul": "kristal bardaklar"
+    },
+    "Plastik Bardak": {
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > Diğer Plastik Bardaklar",
+      "zorla": true,
+      "cogul": "plastik bardaklar"
+    },
+    "Parti Bardağı": {
+      "yaprak": "Bardak & Kapaklar > Plastik Bardaklar > Diğer Plastik Bardaklar",
+      "zorla": true,
+      "cogul": "parti bardakları"
+    },
+    "Polikarbonat Bardak": {
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Su ve Meşrubat Bardakları",
+      "zorla": true,
+      "cogul": "polikarbonat bardaklar"
+    },
+    "Fincan": {
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Kupa ve Fincanlar",
+      "zorla": true,
+      "cogul": "fincanlar"
+    },
+    "Kupa": {
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Kupa ve Fincanlar",
+      "zorla": true,
+      "cogul": "kupalar"
+    },
+    "Sürahi": {
+      "yaprak": "Bardak & Kapaklar > Polikarbonat Bardaklar > Diğer Polikarbonat Ürünler",
+      "zorla": true,
+      "cogul": "sürahiler"
+    },
+    "Kadeh": {
+      "yaprak": "Bardak & Kapaklar > Parti Bardakları > Kadehler",
+      "zorla": true,
+      "cogul": "kadehler"
+    },
+    "Shot Bardağı": {
+      "yaprak": "Bardak & Kapaklar > Parti Bardakları > Shot Bardakları",
+      "zorla": true,
+      "cogul": "shot bardakları"
+    },
+    "Kokteyl Bardağı": {
+      "yaprak": "Bardak & Kapaklar > Parti Bardakları > Kokteyl Bardakları",
+      "zorla": true,
+      "cogul": "kokteyl bardakları"
+    },
+    "Bardak Tutacağı": {
+      "yaprak": "Bardak & Kapaklar > Bardak Aksesuarları > Bardak Tutacakları",
+      "zorla": true,
+      "cogul": "bardak tutacakları"
+    },
+    "Bardak Taşıyıcı": {
+      "yaprak": "Bardak & Kapaklar > Bardak Aksesuarları > Bardak Taşıyıcıları",
+      "zorla": true,
+      "cogul": "bardak taşıyıcıları"
+    },
+    "Bardak Standı": {
+      "yaprak": "Bardak & Kapaklar > Bardak Aksesuarları > Bardak Standları",
+      "zorla": true,
+      "cogul": "standlar"
+    },
+    "Çay Kazanı": {
+      "yaprak": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanları",
+      "zorla": true,
+      "cogul": "çay kazanları"
+    },
+    "Semaver": {
+      "yaprak": "Ekipman & Makineler > Çay Ekipmanları > Semaverler",
+      "zorla": true,
+      "cogul": "semaverler"
+    },
+    "Davlumbaz": {
+      "yaprak": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanı Aksesuarları",
+      "zorla": true,
+      "cogul": "davlumbazlar"
+    },
+    "Demlik": {
+      "yaprak": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanı Aksesuarları",
+      "zorla": true,
+      "cogul": "demlikler"
+    },
+    "Damlalık": {
+      "yaprak": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanı Aksesuarları",
+      "zorla": true,
+      "cogul": "damlalıklar"
+    },
+    "Çay Sunum": {
+      "yaprak": "Ekipman & Makineler > Çay Ekipmanları > Çay Kazanı Aksesuarları",
+      "zorla": true,
+      "cogul": "çay sunum ürünleri"
+    },
+    "Türk Kahvesi Makinesi": {
+      "yaprak": "Ekipman & Makineler > Sıcak İçecek Makineleri > Türk Kahvesi Makineleri",
+      "zorla": true,
+      "cogul": "Türk kahvesi makineleri"
+    },
+    "Kahve Tezgahı": {
+      "yaprak": "Ekipman & Makineler > Sıcak İçecek Makineleri > Türk Kahvesi Makineleri",
+      "zorla": true,
+      "cogul": "kahve tezgahları"
+    },
+    "Salep Makinesi": {
+      "yaprak": "Ekipman & Makineler > Sıcak İçecek Makineleri > Salep Makineleri",
+      "zorla": true,
+      "cogul": "salep makineleri"
+    },
+    "Izgara": {
+      "yaprak": "Ekipman & Makineler > Pişirme Ekipmanları > Izgaralar ve Ocakbaşı",
+      "zorla": true,
+      "cogul": "ızgaralar"
+    },
+    "Buz Kovası": {
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Kokteyl ve Bar Aksesuarları",
+      "zorla": true,
+      "cogul": "buz kovaları"
+    },
+    "Pompa": {
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Kokteyl ve Bar Aksesuarları",
+      "zorla": true,
+      "cogul": "pompalar"
+    },
+    "Diğer Ürünler": {
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Kokteyl ve Bar Aksesuarları",
+      "zorla": true,
+      "cogul": "ürünler"
+    },
+    "Bar Standı": {
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Stand ve Organizerler",
+      "zorla": true,
+      "cogul": "bar standları"
+    },
+    "Şurup Standı": {
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Stand ve Organizerler",
+      "zorla": true,
+      "cogul": "şurup standları"
+    },
+    "Sos Standı": {
+      "yaprak": "Ekipman & Makineler > Bar ve Kafe Ekipmanları > Stand ve Organizerler",
+      "zorla": true,
+      "cogul": "şurup ve sos standları"
+    },
+    "Islak Mendil": {
+      "yaprak": "Sarf Malzemeleri > Peçete ve Mendiller > Hijyenik Mendiller",
+      "zorla": true,
+      "cogul": "ıslak mendiller"
+    },
+    "Kaşık": {
+      "yaprak": "Sarf Malzemeleri > Çatal Bıçak Kaşıklar > Çatal, Kaşık ve Bıçaklar",
+      "zorla": true,
+      "cogul": "kaşıklar"
+    },
+    "Çatal": {
+      "yaprak": "Sarf Malzemeleri > Çatal Bıçak Kaşıklar > Çatal, Kaşık ve Bıçaklar",
+      "zorla": true,
+      "cogul": "çatallar"
+    },
+    "Bıçak": {
+      "yaprak": "Sarf Malzemeleri > Çatal Bıçak Kaşıklar > Çatal, Kaşık ve Bıçaklar",
+      "zorla": true,
+      "cogul": "bıçaklar"
+    },
+    "Kürdan": {
+      "yaprak": "Sarf Malzemeleri > Servis Gereçleri > Kürdanlar",
+      "zorla": true,
+      "cogul": "kürdanlar"
+    },
+    "Pipet": {
+      "yaprak": "Sarf Malzemeleri > Servis Gereçleri > Pipetler",
+      "zorla": true,
+      "cogul": "pipetler"
+    },
+    "Çubuk": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Çöp Şişler",
+      "zorla": false,
+      "cogul": "çubuklar"
+    },
+    "Streç Film": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Streç Film",
+      "zorla": true,
+      "cogul": "streç filmler"
+    },
+    "Paketleme Ekipmanı": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Streç Film",
+      "zorla": true,
+      "cogul": "streç filmler"
+    },
+    "Alüminyum Folyo": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Alüminyum Folyo",
+      "zorla": true,
+      "cogul": "alüminyum folyolar"
+    },
+    "Pişirme Kağıdı": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Pişirme Kağıdı",
+      "zorla": true,
+      "cogul": "pişirme kağıtları"
+    },
+    "Tepsi": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Sunum Ekipmanları",
+      "zorla": true,
+      "cogul": "tepsiler"
+    },
+    "Kek Kapsülü": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Pasta Malzemeleri",
+      "zorla": true,
+      "cogul": "kek kapsülleri"
+    },
+    "Karıştırıcı": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Karıştırıcılar",
+      "zorla": true,
+      "cogul": "karıştırıcılar"
+    },
+    "Kahve Filtresi": {
+      "yaprak": "Sarf Malzemeleri > Mutfak Gereçleri > Diğer Sarf Ürünler",
+      "zorla": true,
+      "cogul": "kahve filtreleri"
+    },
+    "Torba": {
+      "yaprak": "Sarf Malzemeleri > Poşetler > Çöp Poşetleri",
+      "zorla": true,
+      "cogul": "torbalar"
+    },
+    "Buzdolabı Poşeti": {
+      "yaprak": "Sarf Malzemeleri > Poşetler > Buzdolabı ve Vakum Poşetleri",
+      "zorla": true,
+      "cogul": "buzdolabı poşetleri"
+    },
+    "Vakum Poşeti": {
+      "yaprak": "Sarf Malzemeleri > Poşetler > Buzdolabı ve Vakum Poşetleri",
+      "zorla": true,
+      "cogul": "vakum poşetleri"
+    },
+    "Sabun Dispanseri": {
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Dispenser ve Aparatlar",
+      "zorla": true,
+      "cogul": "sabun dispenserleri"
+    },
+    "Temizlik Arabası": {
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Temizlik Mopları",
+      "zorla": true,
+      "cogul": "temizlik kovaları",
+      "suphe": "Kat arabası kovası/set kovası; menüde temizlik arabası yaprağı yok."
+    },
+    "Pres": {
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Temizlik Mopları",
+      "zorla": true,
+      "cogul": "presler",
+      "suphe": "Yedek plastik pres (paspas kovası presi olduğu varsayıldı)."
+    },
+    "Bulaşık Makinesi": {
+      "yaprak": "Sarf Malzemeleri > Temizlik Ürünleri > Bulaşık Deterjanları",
+      "zorla": true,
+      "cogul": "bulaşık makinesi ürünleri",
+      "suphe": "Türü 'Bulaşık Makinesi' ama ürün parlatıcı (kimyasal)."
+    },
+    "Sabun": {
+      "yaprak": "Sarf Malzemeleri > Kişisel Bakım > Sıvı Sabunlar",
+      "zorla": true,
+      "cogul": "sabunlar"
+    },
+    "Kişisel Bakım Ürünü": {
+      "yaprak": "Sarf Malzemeleri > Kişisel Bakım > Şampuan ve Duş Jelleri",
+      "zorla": true,
+      "cogul": "kişisel bakım ürünleri"
+    },
+    "Kolluk": {
+      "yaprak": "Sarf Malzemeleri > Kişisel Bakım > Kolluk",
+      "zorla": true,
+      "cogul": "kolluklar"
+    },
+    "Tulum": {
+      "yaprak": "Sarf Malzemeleri > Kişisel Bakım > Önlük",
+      "zorla": true,
+      "cogul": "tulumlar"
+    },
+    "Doypack": {
+      "yaprak": "Ambalaj, Kağıt Çanta & Torbalar > Doypack Ambalaj > Alüminyum Doypack",
+      "zorla": false,
+      "cogul": "doypackler"
+    },
+    "Flat Bottom": {
+      "yaprak": "Ambalaj, Kağıt Çanta & Torbalar > Doypack Ambalaj > Flat Bottom Doypack",
+      "zorla": true,
+      "cogul": "flat bottom torbalar"
+    },
+    "Yan Körüklü Torba": {
+      "yaprak": "Ambalaj, Kağıt Çanta & Torbalar > Yan Körüklü Torbalar > Yan Körüklü Torba",
+      "zorla": true,
+      "cogul": "yan körüklü torbalar"
+    },
+    "OPP Torba": {
+      "yaprak": "Ambalaj, Kağıt Çanta & Torbalar > Yan Körüklü Torbalar > OPP Torbalar",
+      "zorla": true,
+      "cogul": "OPP torbalar"
+    }
+  },
+  "aile": {
+    "_aciklama": "Tek satırlı kardeş ürünlerin aileleştirilmesi. Anahtar: (marka, tür, alt tür, [Gıda'da ölçü]). Alt türler her zaman ayırır; seriler yalnızca aile büyük_aile_esigi'ni aşarsa ya da alt türde 'seriler_her_zaman' doğruysa ayırır.",
+    "buyuk_aile_esigi": 40,
+    "jenerik_markalar": [
+      "Alaçam Dağıtım"
+    ],
+    "marka_takma_adlari": {
+      "DaVinci Gourmet": [
+        "Davinci Gourmet"
+      ],
+      "Kurukahveci Mehmet Efendi": [
+        "Mehmet Efendi"
+      ],
+      "Toka": [
+        "TO-KA"
+      ],
+      "Eska Ambalaj": [
+        "Eska"
+      ],
+      "Maestro del Gelato": [
+        "MDG"
+      ]
+    },
+    "alt_turler": {
+      "Pastacılık": [
+        {
+          "anahtar": [
+            "şeker hamur"
+          ],
+          "ad": "şeker hamurları",
+          "seriler_her_zaman": true,
+          "seriler": [
+            {
+              "anahtar": [
+                "fodekor"
+              ],
+              "on_ek": "Fodekor"
+            },
+            {
+              "anahtar": [
+                "high class"
+              ],
+              "on_ek": "High Class"
+            },
+            {
+              "anahtar": [
+                "first class"
+              ],
+              "on_ek": "First Class"
+            },
+            {
+              "anahtar": [
+                "pasta kaplama"
+              ],
+              "on_ek": "pasta kaplama"
+            }
+          ],
+          "etiketten_cikar": [
+            "kaplama",
+            "dekor",
+            "çiçek",
+            "yapımı",
+            "için",
+            "ve"
+          ]
+        },
+        {
+          "anahtar": [
+            "kek karışım"
+          ],
+          "ad": "kek karışımları"
+        },
+        {
+          "anahtar": [
+            "pasta jeli"
+          ],
+          "ad": "soğuk pasta jelleri"
+        },
+        {
+          "anahtar": [
+            "gıda boya",
+            "gıda renklendirici"
+          ],
+          "ad": "gıda renklendiricileri",
+          "etiketten_cikar": [
+            "boyası",
+            "renklendirici",
+            "sıvı",
+            "jel"
+          ]
+        },
+        {
+          "anahtar": [
+            "taneli sos"
+          ],
+          "ad": "taneli soslar"
+        },
+        {
+          "anahtar": [
+            "krema sos"
+          ],
+          "ad": "krema sosları"
+        },
+        {
+          "anahtar": [
+            "special sos"
+          ],
+          "ad": "special soslar"
+        },
+        {
+          "anahtar": [
+            "krem patiseri"
+          ],
+          "ad": "toz krem patiseriler",
+          "etiketten_cikar": [
+            "toz"
+          ]
+        },
+        {
+          "anahtar": [
+            "krem şanti"
+          ],
+          "ad": "toz krem şantiler"
+        }
+      ],
+      "Toz Dondurma": [
+        {
+          "anahtar": [
+            "pastacılık için karışım"
+          ],
+          "ad": "dondurma ve pastacılık karışımları"
+        }
+      ],
+      "Bar Sos": [
+        {
+          "anahtar": [
+            "premium sos"
+          ],
+          "ad": "premium soslar"
+        },
+        {
+          "anahtar": [
+            "profesyonel sos"
+          ],
+          "ad": "profesyonel soslar"
+        }
+      ],
+      "Siyah Çay": [
+        {
+          "anahtar": [
+            "bardak poşet"
+          ],
+          "ad": "bardak poşet çaylar"
+        },
+        {
+          "anahtar": [
+            "demlik poşet",
+            "demlik süzen",
+            "süzen demlik",
+            "demlik poşeti"
+          ],
+          "ad": "demlik poşet çaylar"
+        }
+      ],
+      "Kahve": [
+        {
+          "anahtar": [
+            "türk kahve",
+            "menengiç",
+            "dibek"
+          ],
+          "ad": "Türk kahveleri"
+        },
+        {
+          "anahtar": [
+            "espresso"
+          ],
+          "ad": "espresso kahveleri"
+        },
+        {
+          "anahtar": [
+            "filtre kahve"
+          ],
+          "ad": "filtre kahveleri"
+        }
+      ],
+      "Streç Film": [
+        {
+          "anahtar": [
+            "palet"
+          ],
+          "ad": "palet streç filmler"
+        },
+        {
+          "anahtar": [
+            "aparat"
+          ],
+          "ad": "streç aparatları"
+        }
+      ],
+      "Milkshake": [
+        {
+          "anahtar": [
+            "milkshake"
+          ],
+          "ad": "milkshake tozları",
+          "etiketten_cikar": [
+            "içecek",
+            "tozu"
+          ]
+        },
+        {
+          "anahtar": [
+            "frappe"
+          ],
+          "ad": "frappe tozları",
+          "etiketten_cikar": [
+            "içecek",
+            "tozu"
+          ]
+        }
+      ],
+      "Torba": [
+        {
+          "anahtar": [
+            "çöp torb",
+            "kaka torb",
+            "bebek bezi torb"
+          ],
+          "ad": "çöp torbaları"
+        }
+      ],
+      "Topping Sos": [
+        {
+          "anahtar": [
+            "special sos"
+          ],
+          "ad": "special soslar"
+        }
+      ]
+    },
+    "seriler": [
+      {
+        "anahtar": [
+          "konsantre"
+        ],
+        "ad": "konsantreler"
+      },
+      {
+        "anahtar": [
+          "şekersiz"
+        ],
+        "on_ek": "şekersiz"
+      },
+      {
+        "anahtar": [
+          "plus"
+        ],
+        "on_ek": "Plus"
+      },
+      {
+        "anahtar": [
+          "premium"
+        ],
+        "on_ek": "premium"
+      },
+      {
+        "anahtar": [
+          "şekerli"
+        ],
+        "on_ek": "şekerli"
+      },
+      {
+        "anahtar": [
+          "simli"
+        ],
+        "on_ek": "simli"
+      },
+      {
+        "anahtar": [
+          "baz şurup"
+        ],
+        "ad": "baz şurupları"
+      },
+      {
+        "anahtar": [
+          "çay şurubu"
+        ],
+        "ad": "çay şurupları"
+      },
+      {
+        "anahtar": [
+          "frozen"
+        ],
+        "on_ek": "frozen"
+      },
+      {
+        "anahtar": [
+          "special"
+        ],
+        "on_ek": "special"
+      }
+    ],
+    "kaplama_kelimeleri": {
+      "_not": "Ekipman: başlığın başındaki kaplama/malzeme kelimesi. Başlıkları bu kelime dışında aynı ve teknik tabloları birebir aynı aileler tek aileye (kaplama = alt grup) birleşir.",
+      "liste": [
+        "Statik Boyalı",
+        "Bakır",
+        "Black",
+        "Inoks",
+        "İnoks",
+        "Krom",
+        "Statik",
+        "Paslanmaz",
+        "Çelik"
+      ]
+    },
+    "marka_koleksiyonu": {
+      "_not": "Bir yaprakta aynı markanın en_az_aile kadar küçük (<= kucuk_aile_satir) ve aynı şablonlu ailesi tek bir 'marka koleksiyonu'na (alt_gruplar) toplanır. Koleksiyon en_cok_satir'ı aşarsa 'bolme' anahtarlarıyla bölünür; anahtar yoksa bütün kalır.",
+      "kucuk_aile_satir": 4,
+      "en_az_aile": 3,
+      "en_cok_satir": 45,
+      "adlar": {
+        "Flat Bottom Doypack": "flat bottom torbalar",
+        "Alüminyum Doypack": "alüminyum doypackler",
+        "Pencereli Doypack": "pencereli doypackler",
+        "Metalize Doypack": "metalize doypackler",
+        "Şeffaf Doypack": "şeffaf doypackler",
+        "Yan Körüklü Torba": "yan körüklü torbalar",
+        "Izgaralar ve Ocakbaşı": "ızgara ve ocakbaşıları",
+        "Diğer Polikarbonat Ürünler": "polikarbonat ürünleri",
+        "Pastacılık": "pastacılık ürünleri",
+        "Streç Film": "streç filmleri",
+        "Pişirme Kağıdı": "pişirme kağıtları"
+      },
+      "bolme": {
+        "Siyah Çaylar": {
+          "anahtarlar": [
+            {
+              "anahtar": [
+                "bardak poşet"
+              ],
+              "ad": "bardak poşet"
+            },
+            {
+              "anahtar": [
+                "demlik poşet",
+                "demlik süzen",
+                "süzen demlik",
+                "demlik poşeti",
+                "poşet çay"
+              ],
+              "ad": "demlik poşet"
+            }
+          ],
+          "varsayilan": "dökme"
+        },
+        "Flat Bottom Doypack": {
+          "anahtarlar": [
+            {
+              "anahtar": [
+                "pocket"
+              ],
+              "ad": "pocket kilitli"
+            }
+          ],
+          "varsayilan": "kilitsiz"
+        }
+      }
+    },
+    "baslik_marka": {
+      "_not": "Aile başlığında markanın kısa yazımı (marka alanı değişmez).",
+      "Eska Ambalaj": "Eska",
+      "Kurukahveci Mehmet Efendi": "Mehmet Efendi"
+    }
+  }
+}
