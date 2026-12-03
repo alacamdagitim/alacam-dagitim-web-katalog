@@ -216,6 +216,17 @@ def durum_get(h):
     t0 = time.monotonic()
     d = {"zaman": derle.simdi_iso()}
     sh = {"ayar_var": shopify.ayar_var(), "erisilebilir": False, "hata_kodu": None, "yetkiler": None}
+    # Yalnızca değişken ADLARI ve var/yok bilgisi; değerler hiçbir zaman yazılmaz.
+    try:
+        import os as _os
+        sh["degiskenler"] = {k: ("var" if (_os.environ.get(k) or "").strip() else "yok") for k in shopify.ENV}
+        sh["benzer_adlar"] = sorted(k for k in _os.environ
+                                    if "SHOPIFY" in k.upper() and k not in shopify.ENV)[:10]
+        d["ortam"] = {"vercel_env": _os.environ.get("VERCEL_ENV"),
+                      "surum_kaydi": (_os.environ.get("VERCEL_GIT_COMMIT_SHA") or "")[:7] or None,
+                      "yayin_kimligi": (_os.environ.get("VERCEL_DEPLOYMENT_ID") or "")[-8:] or None}
+    except Exception:  # noqa: BLE001
+        pass
     if sh["ayar_var"]:
         try:
             ist = shopify.Istemci(shopify.ayarlar(), son_tarih=time.monotonic() + 12)
@@ -255,4 +266,4 @@ def durum_get(h):
     sh.update({k: v for k, v in derle.son_durum().items() if k not in sh or sh[k] is None})
     d["shopify"] = sh
     d["sure_sn"] = round(time.monotonic() - t0, 2)
-    return gonder(h, 200, _json(d), JSON_T, d.get("kaynak"))
+    return gonder(h, 200, _json(d), JSON_T, d.get("kaynak"), onbellek="no-store")
