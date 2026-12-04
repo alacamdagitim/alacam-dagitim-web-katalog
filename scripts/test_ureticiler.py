@@ -572,6 +572,16 @@ def atmosfer_v2_kontrolleri(out):
     yalin_p, yalin_k = h.count('class="vp vp--yalin"'), h.count('class="vp-k vp-k--yalin"')
     if not yalin_p or yalin_p != yalin_k:
         hatalar.append("künyesiz küçük panel: %d panel, %d künye" % (yalin_p, yalin_k))
+    # "daralttıysan görsel koy, koymuyorsan daraltma" (sahip, 5 Aralık): dar blok olan her sayfada panel var; panel sayısı kadar dar
+    # bölge (art arda dar bloklar) var, fazlası yok
+    for no, sayfa in enumerate(re.split(r'(?=<section class="sayfa)', h)[1:], 1):
+        bolge = len(re.findall(r'(?:<div class="blk dar [^>]*>(?:(?!<div class="blk ).)*)+', sayfa, re.S))
+        panel = sayfa.count('<div class="vz dek"')
+        if bolge != panel:
+            hatalar.append("s. %d: %d dar bölge, %d panel" % (no, bolge, panel))
+            break
+    if 'class="blk dar ' not in h:
+        hatalar.append("dar blok yok")
     olc = ku.TEMALAR["atmosfer"]["olcu"]
     for k, v in (("FAM_KURAL", 0.25), ("FAM_KURAL_ARA", 2.75), ("RH_KIL", 0.2), ("RH_KIL_ARA", 4.0), ("DEVAM_KIL", 0.2)):
         if olc.get(k) != v:
@@ -688,9 +698,10 @@ def atmosfer_v2_kontrolleri(out):
     if n_tur_qr != sum(1 for x in bicim.values() if x >= ku.TUR_H_B - 0.01) or h.count('<a class="qr qr--k"') != n_qr:
         hatalar.append("QR sayısı: tür %d, aile %d" % (n_tur_qr, h.count('<a class="qr qr--k"')))
     for blk_ in re.finditer(r'<div class="blk ([^"]*)"[^>]*data-aile="([^"]+)"', h):
-        if blk_.group(2) in dar_ids and not blk_.group(1).startswith("dar ") and not blk_.group(1).startswith("lf") and \
-                not blk_.group(1).startswith("tu"):
-            hatalar.append("dar ailenin bloğu dar çizilmemiş: " + blk_.group(2))
+        # 5 Aralık: dar aile yalnız yanında panel varsa dar çizilir (yukarıdaki "dar bölge = panel" denetimi); tersine, dar çizilen
+        # her blok dar koşulunu sağlayan bir ailenindir
+        if blk_.group(1).startswith("dar ") and blk_.group(2) not in dar_ids:
+            hatalar.append("dar olmayan ailenin bloğu dar çizilmiş: " + blk_.group(2))
             break
     # 4. her ürün katalogda bir kez öne çıkar; kapakta kullanılan ürün öne çıkmaz
     hd = [x["handle"] for x in pan if x["tur"] == "urun"]

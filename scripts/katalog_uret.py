@@ -3888,9 +3888,19 @@ def hero_block(b, R):
 def render_block(b, R):
     h = _render_block(b, R)
     fam = b.get("fam")
-    if b.get("type") in ("head", "seg", "cont") and fam is not None and getattr(fam, "dar", False):
+    if b.get("type") in ("head", "seg", "cont") and fam is not None and getattr(fam, "dar", False) and not b.get("dar_yok"):
         h = h.replace('<div class="blk ', '<div class="blk dar ', 1)     # atmosfer v2: dar kolon (110 mm); yükseklik aynı
     return h
+
+
+def dar_iptal(p, bolgeler=None):
+    """Sahip, 5 Aralık: "daralttıysan görsel koy, görsel koymuyorsan daraltma". Yanına panel gelmeyen dar bölgenin blokları tam
+    genişlikte çizilir (yükseklik aynı, sayfalama değişmez). bolgeler: panelsiz bölgeler; None ise sayfadaki bütün dar bloklar."""
+    if bolgeler is None:
+        bolgeler = dar_bolgeler(p)
+    for z in bolgeler:
+        for b, _top in z["bloklar"]:
+            b["dar_yok"] = True
 
 
 def _render_block(b, R):
@@ -3984,6 +3994,8 @@ def content_page(p, R):
             yedek_say("vurgu", "s%s" % p.get("no"), ex)
             vz = ""
             R.vurgu_satir = set()
+            if bayrak("v3"):
+                dar_iptal(p)                      # panel çizilemediyse hiçbir blok dar kalmaz
     body = "".join(render_block(x, R) for x in p["blocks"])
     unused = BODY_H - p["used"]
     cls, panel = "pg--in pg--ic" + (" pg--v3" if bayrak("v3") else ""), ""
@@ -4448,6 +4460,8 @@ def vurgu_kolonu3(p, R):
         R.vurgu.extend(kayit)
         parcalar[i] = ('<div class="vz dek" data-kademe="' + kademe + '" style="top:' + fmt_mm(z["y0"]) + ';height:' + fmt_mm(H) + '">' +
                        parca + '</div>')
+    # panel gelmeyen bölge (45 mm'den alçak, aday yok ya da sayfa sınırı) daraltılmaz
+    dar_iptal(p, [z for i, z in enumerate(bolgeler) if i not in parcalar])
     return "".join(parcalar[i] for i in sorted(parcalar))
 
 
