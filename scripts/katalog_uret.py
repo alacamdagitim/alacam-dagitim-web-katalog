@@ -24,6 +24,7 @@ Python 3.9, yalnızca standart kütüphane.
 """
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import html
 import json
@@ -32,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -62,6 +64,8 @@ SITE = "https://alacamdagitim.com"
 PHONE = "+90 530 148 00 40"
 WA = "https://wa.me/905301480040"
 DASH = "—"
+ILETISIM_DOSYA = ROOT / "veri" / "kaynak" / "iletisim.json"
+TASARIM_DOSYA = ROOT / "veri" / "kaynak" / "tasarim.json"
 
 # ==========================================================================
 # Ölçüler (mm). Sayfalama yalnızca bu sabitlerle hesaplanır; CSS aynı değerleri
@@ -109,7 +113,7 @@ TITLE_H = 10.0            # "Teknik özellikler" / "Ambalaj ve lojistik" başlı
 
 MIN_KEEP_ROWS = 3         # bir ailenin sayfa altında ve üstünde en az satırı
 MIN_KEEP_VROWS = 2        # vitrin: en az hücre satırı
-FILL_KEEP = {"liste": 2, "vitrin": 1}   # I: boşluk 45 mm'yi aşacaksa aile baş + 2 satırla (vitrin 1 hücre satırıyla) başlar
+FILL_KEEP = {"liste": 2, "vitrin": 1, "satir": 2}   # I: boşluk 45 mm'yi aşacaksa aile baş + 2 satırla (vitrin 1 hücre satırıyla) başlar
 HERO_KEEP_ROWS = 4        # I: teknik föy, kahramanın altına en az 4 satır sığıyorsa bölünebilir
 
 ROW_PH_H = 8.0            # B: kendi görselini taşıyan satır
@@ -127,7 +131,7 @@ MATRIX_LABEL_MIN = 40.0
 SECOND_LABEL_MIN = 30.0   # F: "Ölçü ve ambalaj" tablosunda etiket sütunu en az
 
 # Sütun genişliği modeli (mm)
-COL_GO = 4.0              # ↗
+COL_GO = 4.0              # bağlantı oku
 COL_PACK = 13.0           # Paket içi
 COL_CASE = 13.0           # Koli içi (birimli ise 18)
 COL_CASE_UNIT = 18.0
@@ -142,6 +146,21 @@ CH_VAL, CH_HEAD, CELL_PAD = 1.1, 1.2, 2.4   # karakter başı mm (değer, başl�
 ROW_IMG_W, BIG_IMG_W, HERO_IMG_W = 260, 900, 1200
 HERO_PAD = 1.5            # H: kahraman görselinin çerçeve içi boşluğu (mm)
 TRIM_TOL = 14             # H: kırpmada zemin rengine bu kadar yakın piksel zemin sayılır
+
+# Kalabalık aileler satır olarak (sahibin isteği, 4 Aralık 2026): tek varyantlı kardeşlerden oluşan bir aile ya da alt grup
+# bu kadar ya da daha çok ürün taşıyorsa vitrin hücreleri yerine her ürün kendi görselli satırında çizilir.
+SATIR_ESIK = 8
+SROW_H = 8.0              # satır düzeni: satır yüksekliği
+SROW_IMG = 7.0            # satır düzeni: görsel kutusu
+FIM = 22.0                # görselli aile başı görseli
+SXI = 13.0                # tek satırlı aile görseli
+TUR_KAHRAMAN = 44.0       # görsel teması: tür başlığındaki büyük görsel
+# Sayfa sonu fotoğraf dolgusu: içerik sayfası bu kadar boşlukla bitiyorsa boşluk sayfadaki türlerin görselleriyle dolar
+DOLGU_MIN = 30.0
+DOLGU_GAP = 7.0           # içerikle dolgu arası
+DOLGU_ARA = 2.4           # dolgu kareleri arası
+DOLGU_SUTUN = 7
+DOLGU_SATIR = 3           # en çok satır (2+ satırda ilk kare 2 × 2)
 
 
 # ==========================================================================
@@ -236,9 +255,7 @@ def bolum_renkleri(secs):
     for s_ in secs:
         no = s_.get("no")
         if no not in out:
-            b = s_.get("bant") if isinstance(s_.get("bant"), dict) else {}
-            r = b.get("renk") if renk_gecerli(b.get("renk")) else BT.BANT[BT.bant_no(s_.get("tur", s_.get("ad")))]["renk"]
-            out[no] = r.upper()
+            out[no] = sec_bant(s_)["renk"].upper()
     return out
 
 
@@ -256,6 +273,163 @@ def renk_degiskenleri(renk):
 
 def renk_stil(renk):
     return ";".join(k + ":" + v for k, v in renk_degiskenleri(renk).items())
+
+
+# ==========================================================================
+# İletişim bilgileri (veri/kaynak/iletisim.json; sahibi düzenler) — her sayfada
+# ==========================================================================
+ILETISIM_VARSAYILAN = {
+    "web": "alacamdagitim.com",
+    "telefon": "+90 530 148 00 40",
+    "whatsapp": "+90 530 148 00 40",
+    "eposta": "feridun@alacam.co",
+    "adres": "Atatürk Mah., Mustafa Kemal Cd. No:46",
+    "ilce_il": "Ataşehir / İstanbul",
+    "saatler": "Pazartesi–Cuma 08:00–18:00 · Cumartesi–Pazar 08:00–13:00",
+    "instagram": "@alacamdagitim",
+}
+_ILETISIM = {"mtime": None, "veri": None}
+
+
+def iletisim():
+    """İletişim bilgileri: dosyadaki geçerli metin alanları, eksikler varsayılandan. Türetilmiş: tel, wa, mailto, ig, adres_tam."""
+    d = dict(ILETISIM_VARSAYILAN)
+    try:
+        mt = ILETISIM_DOSYA.stat().st_mtime
+        if _ILETISIM["mtime"] == mt and _ILETISIM["veri"] is not None:
+            return dict(_ILETISIM["veri"])
+        j = json.loads(ILETISIM_DOSYA.read_text(encoding="utf-8"))
+        if isinstance(j, dict):
+            for k in ILETISIM_VARSAYILAN:
+                v = j.get(k)
+                if isinstance(v, str) and v.strip():
+                    d[k] = " ".join(v.split())
+    except Exception:
+        mt = None
+    rakam = re.sub(r"\D", "", d["telefon"])
+    wa = re.sub(r"\D", "", d["whatsapp"]) or rakam
+    d["tel"] = "tel:+" + rakam if rakam else ""
+    d["wa"] = "https://wa.me/" + wa if wa else WA
+    d["mailto"] = "mailto:" + d["eposta"]
+    d["ig"] = "https://instagram.com/" + d["instagram"].lstrip("@")
+    d["web_url"] = "https://" + re.sub(r"^https?://", "", d["web"]).strip("/")
+    d["adres_tam"] = d["adres"] + (", " + d["ilce_il"] if d["ilce_il"] else "")
+    _ILETISIM["mtime"], _ILETISIM["veri"] = mt, dict(d)
+    return d
+
+
+def ilt():
+    return TEMA_SU["iletisim"] or iletisim()
+
+
+# ==========================================================================
+# Tasarım temaları: tek üretici, tema tablosu (bant renkleri, ölçüler, bayraklar, CSS ekleri)
+# ==========================================================================
+_V1 = {1: "#1F5FAD", 2: "#6A4C9C", 3: "#D07A1E", 4: "#2F7D4A", 5: "#1A8FA3", 6: "#A3243B", 7: "#7A4A2E", 8: "#4A5562"}
+TEMA_SIRASI = ["canli", "klasik", "vitrin", "gorsel"]
+VARSAYILAN_TEMA = "canli"      # veri/kaynak/tasarim.json {"varsayilan": "<tema>"} bunu geçersiz kılar
+TEMALAR = {
+    "canli": {
+        "baslik": "Canlı",
+        "aciklama": "Bugünkü tasarım: doygun harf bandı renkleri, beyaz sayfa; çizgi, hiza ve boşluk.",
+        "palet": {b[0]: b[3] for b in BT.BANTLAR},
+        "olcu": {},
+        "bayrak": {"kapak": "canli", "acilis": "canli", "tur": "serit", "acilis_foto": 9, "kapak_foto": 6,
+                   "dolgu_sutun": 7, "dolgu_satir": 3},
+    },
+    "klasik": {
+        "baslik": "Klasik",
+        "aciklama": "v1 ruhu, Uline gibi: koyu bant renkleri, renkli tablo başlık çubukları, zebra satırlar; sık ve endüstriyel.",
+        "palet": {**_V1, 3: "#C2410C", 5: "#167B8C"},     # v1 paleti; turuncu ve camgöbeği beyaz yazıya yetecek kadar koyu
+        "olcu": {"TUR_H": 20.0, "TUR_IMG": 14.0, "TUR_H_C": 12.0, "OPENER_LIST_LIMIT": 250.0},
+        "bayrak": {"kapak": "klasik", "acilis": "klasik", "tur": "blok", "acilis_foto": 16, "kapak_foto": 8,
+                   "dolgu_sutun": 8, "dolgu_satir": 2},
+    },
+    "vitrin": {
+        "baslik": "Vitrin",
+        "aciklama": "v2 renk havası: imza rengi sarı, açık renkli tür panelleri, gri kareler üstünde büyük ürün fotoğrafları.",
+        "palet": {b[0]: b[3] for b in BT.BANTLAR},
+        "olcu": {"TUR_H": 28.0, "TUR_IMG": 21.0, "TUR_H_C": 15.0, "VIMG": 22.0, "VROW_H": 23.5, "SROW_H": 10.0, "SROW_IMG": 9.0,
+                 "ROW_PH_H": 9.0, "PHOTO_BOX_1": 8.0, "HEAD_FULL_H": 23.0, "HEAD_COMPACT_H": 13.5, "SINGLE_H": 19.0, "SXI": 15.0,
+                 "HEAD_IMG_H": 34.0, "FIM": 24.0, "LEAF_STRIP_H": 16.0, "LEAF_STRIP_IMG": 14.0, "OPENER_LIST_LIMIT": 200.0},
+        "bayrak": {"kapak": "vitrin", "acilis": "vitrin", "tur": "panel", "acilis_foto": 10, "kapak_foto": 9,
+                   "dolgu_sutun": 6, "dolgu_satir": 3},
+    },
+    "gorsel": {
+        "baslik": "Görsel",
+        "aciklama": "Canlı'nın üstüne bol ürün görseli: kolaj kapak, 12–16 görselli açılışlar, büyük görselli tür başlıkları.",
+        "palet": {b[0]: b[3] for b in BT.BANTLAR},
+        "olcu": {"TUR_H": 52.0, "TUR_H_C": 14.0, "TUR_IMG": 21.0, "VIMG": 24.0, "VROW_H": 25.5, "SROW_H": 11.0, "SROW_IMG": 10.0,
+                 "ROW_PH_H": 10.0, "PHOTO_BOX_1": 9.0, "SINGLE_H": 19.0, "SXI": 16.0, "HEAD_IMG_H": 37.0, "FIM": 28.0,
+                 "LEAF_STRIP_H": 19.0, "LEAF_STRIP_IMG": 17.0, "TUR_FREE_ZONE": 60.0, "OPENER_LIST_LIMIT": 186.0},
+        "bayrak": {"kapak": "gorsel", "acilis": "gorsel", "tur": "kahraman", "acilis_foto": 15, "kapak_foto": 16,
+                   "dolgu_sutun": 6, "dolgu_satir": 4},
+    },
+}
+TEMA_SU = {"ad": "canli", "t": TEMALAR["canli"], "iletisim": None}     # o anki üretimin teması (tema_baglami ayarlar)
+_TEMA_KILIT = threading.RLock()
+_TASARIM = {"mtime": None, "ad": None}
+
+
+def varsayilan_tema():
+    """veri/kaynak/tasarim.json içindeki "varsayilan" (geçerliyse), yoksa VARSAYILAN_TEMA."""
+    try:
+        mt = TASARIM_DOSYA.stat().st_mtime
+        if _TASARIM["mtime"] != mt:
+            j = json.loads(TASARIM_DOSYA.read_text(encoding="utf-8"))
+            v = j.get("varsayilan") if isinstance(j, dict) else None
+            _TASARIM["mtime"], _TASARIM["ad"] = mt, (v.strip().lower() if isinstance(v, str) else None)
+        if _TASARIM["ad"] in TEMALAR:
+            return _TASARIM["ad"]
+    except Exception:
+        pass
+    return VARSAYILAN_TEMA
+
+
+def tema_adi(t):
+    """İstenen tema adı (büyük/küçük harf, Türkçe harf duyarsız); bilinmiyorsa varsayılan."""
+    s = BT.katla(t) if isinstance(t, str) else ""
+    s = re.sub(r"[^a-z]", "", s)
+    return s if s in TEMALAR else varsayilan_tema()
+
+
+def temalar():
+    v = varsayilan_tema()
+    return [{"ad": k, "baslik": TEMALAR[k]["baslik"], "aciklama": TEMALAR[k]["aciklama"], "varsayilan": k == v} for k in TEMA_SIRASI]
+
+
+@contextlib.contextmanager
+def tema_baglami(ad):
+    """Üretim süresince temanın ölçülerini (modül sabitleri) ve paletini etkin kılar; çıkışta geri alır."""
+    with _TEMA_KILIT:
+        ad = tema_adi(ad)
+        t = TEMALAR[ad]
+        g = globals()
+        eski = {k: g[k] for k in t["olcu"]}
+        eski_su = dict(TEMA_SU)
+        g.update(t["olcu"])
+        TEMA_SU.update(ad=ad, t=t, iletisim=iletisim())
+        try:
+            yield t
+        finally:
+            g.update(eski)
+            TEMA_SU.clear()
+            TEMA_SU.update(eski_su)
+
+
+def bayrak(k, varsayilan=None):
+    return TEMA_SU["t"]["bayrak"].get(k, varsayilan)
+
+
+def bant_rengi(n):
+    return TEMA_SU["t"]["palet"].get(n) or BT.BANT.get(n, BT.BANT[8])["renk"]
+
+
+def tbant(n):
+    """Harf bandı, o anki temanın rengiyle."""
+    b = dict(BT.BANT.get(n) or BT.BANT[8])
+    b["renk"] = bant_rengi(b["no"])
+    return b
 
 
 # ==========================================================================
@@ -568,6 +742,7 @@ class Images:
         self.want = {}        # key -> (cdn_url, width)
         self.failed = {}      # key -> url
         self.used_keys = set()
+        self.sayfa = set()        # o anki sayfada çizilen görseller (cdn_base); dolgu bunları yinelemez
 
     @staticmethod
     def cdn(url, width):
@@ -606,6 +781,8 @@ class Images:
         """mm: kutunun basılı ölçüsü (genişlik, yükseklik); cdn kipinde görsel genişliğini ve width/height'ı belirler."""
         st = ' style="' + style + '"' if style else ""
         ok = isinstance(url, str) and "cdn.shopify.com" in url
+        if ok:
+            self.sayfa.add(cdn_base(url))
         if self.mode == "cdn":
             if not ok or not self.enabled:
                 return '<span class="ph ph--yok ' + cls + '"' + st + ' aria-hidden="true"></span>'
@@ -850,7 +1027,7 @@ def axis_header(eksenler):
 
 def quote_link(title):
     """K: baskılı ürünlerde teklif isteği WhatsApp'ta, hazır mesajla."""
-    return WA + "?text=" + urllib.parse.quote("Merhaba, " + title + " için teklif almak istiyorum.")
+    return ilt()["wa"] + "?text=" + urllib.parse.quote("Merhaba, " + title + " için teklif almak istiyorum.")
 
 
 class Seg:
@@ -898,6 +1075,21 @@ class PhotoPlan:
     def row_h(self, row):
         r = self.run_of.get(id(row))
         return ROW_PH_H if r and r[1] == 1 else ROW_H
+
+
+class SatirFoto:
+    """E: satır düzeni: her satır kendi görselini taşır (aynı görsel de olsa birleştirilmez); satır SROW_H, kutu SROW_IMG."""
+    satir = True
+
+    def __init__(self, img_of):
+        self.img_of = img_of
+        self.runs = {k: 1 for k in img_of}
+        self.run_of = {k: (k, 1) for k in img_of}
+        self.box = SROW_IMG
+        self.col_w = SROW_IMG + 1.6
+
+    def row_h(self, row):
+        return SROW_H
 
 
 def photo_runs(items, img_of):
@@ -1220,13 +1412,75 @@ class Family:
                 meta = [r.get("sku") or None, size, ("koli " + fmt_num(case)) if case else None, r.get("barcode") or None]
                 self.cells[id(r)] = dict(name=r.get("etiket") or "", sub=sub, meta=[m for m in meta if m],
                                          img=r.get("image"), href=self.href(r), handle=r.get("handle"))
-        units = []
-        for pi, (sg, rs) in enumerate(self.parts):
-            if sg is not None:
-                units.append(dict(t="sg", h=VSG_H, w=0, sg=sg))
-            for k in range(0, len(rs), 2):
-                units.append(dict(t="u", h=VROW_H, w=1, cells=rs[k:k + 2], sg=sg))
-        self.segs = [Seg("vgrid", units, th_h=VTOP_H)]
+        # E: kalabalık aile / alt grup (SATIR_ESIK ve üstü) satır olarak; küçük kümeler hücre olarak kalır
+        buyuk = [len(rs) >= SATIR_ESIK for _sg, rs in self.parts]
+        self.segs = []
+        if any(buyuk):
+            cols, photo = self._satir_sutunlari()
+            if all(buyuk):
+                self.layout = "satir"
+        run = []
+
+        def flush():
+            if not run:
+                return
+            units = []
+            for sg, rs in run:
+                if sg is not None:
+                    units.append(dict(t="sg", h=VSG_H, w=0, sg=sg))
+                for k in range(0, len(rs), 2):
+                    units.append(dict(t="u", h=VROW_H, w=1, cells=rs[k:k + 2], sg=sg))
+            self.segs.append(Seg("vgrid", units, th_h=VTOP_H, extra={"parts": list(run)}))
+            run.clear()
+
+        for (sg, rs), b in zip(self.parts, buyuk):
+            if not b:
+                run.append((sg, rs))
+                continue
+            flush()
+            items = ([("sg", sg)] if sg is not None else []) + [("row", r, sg) for r in rs]
+            self.segs.append(Seg("table", list_units(items, photo), cols=cols, photo=photo, extra={"satir": True}))
+        flush()
+
+    def _satir_sutunlari(self):
+        """E: satır düzeninin sütunları: stok kodu, ürün (ad + alt satır), hacim/ölçü, koli içi, barkod (+ bağlantı)."""
+        rows = self.rows
+        names, subs, sizes = [], [], []
+        size_fam = size_of(self.title)
+        for r in rows:
+            c = self.cells.get(id(r)) or {}
+            sg = next((s for s, rs in self.parts if any(x is r for x in rs)), None)
+            size = (size_of(sg.get("baslik") or "") if sg else None) or size_fam
+            alt = (r.get("alt_etiket") or "").strip()
+            sub = c.get("sub") or ""
+            if not size and alt and UNIT_RE.match(alt):
+                size = alt
+                if sub == alt:
+                    p = self.ctx.product(r)
+                    b = [x for x in (p.get("bullets") if p else []) or [] if x and len(x) < 26][:2]
+                    sub = " · ".join(sentence(x) for x in b)
+            names.append(r.get("etiket") or "")
+            subs.append(sub)
+            sizes.append(size or "")
+        units = {UNIT_NAME.get(m.group(2).lower()) for m in (UNIT_RE.match(v) for v in sizes if v) if m}
+        sh = "Hacim" if units and units <= {"ml", "l", "lt", "cl"} else ("Ağırlık" if units and units <= {"g", "kg"} else "Ölçü")
+        h, svals, al = spec_column(sh, sizes)
+        sku_vals = [r.get("sku") or "" for r in rows]
+        case_vals = []
+        for r in rows:
+            v = fmt_num(r.get("caseSize"))
+            u = r.get("caseUnit")
+            case_vals.append(v + (" " + u if v and u and u != "adet" else ""))
+        cols = [dict(key="sku", head="Stok kodu", w=max(16.0, col_width("Stok kodu", sku_vals, True)), cls="sk", vals=sku_vals, must=True),
+                dict(key="nm", head="Ürün", w=None, cls="nm", vals=names, subs=subs, must=True),
+                dict(key="spec", head=h, w=col_width(h, svals), cls=al, vals=svals, must=False),
+                dict(key="case", head="Koli içi", w=COL_CASE_UNIT if any(" " in v for v in case_vals) else COL_CASE, cls="n", vals=case_vals, must=True),
+                dict(key="barcode", head="Barkod", w=COL_BARCODE, cls="n", vals=[r.get("barcode") or "" for r in rows], must=False)]
+        photo = SatirFoto({id(r): r.get("image") for r in rows})
+        main, _second, dropped = self._fit(cols, photo.col_w, 50.0)
+        self.dropped = dropped
+        self.cols = main
+        return main, photo
 
     # ---- teknik föy (tek makine ya da aynı makinenin kaplamaları)
     def _teknik(self):
@@ -1586,6 +1840,15 @@ def can_start(flow, fam, lh, keep):
         return False
     if start_need(fam, lh, False, keep) > room + 1e-6:
         return False
+    # ilk bölüm sayfa sonu kurallarıyla (birleşik görsel hücresi bölünmez) gerçekten en az 'keep' birimle başlayabilmeli;
+    # yoksa aile başı sayfa sonunda yalnız kalır
+    if fam.segs:
+        s0 = fam.segs[0]
+        av = room - lead_h(fam, lh, False) - fam.head_h - s0.start_over()
+        tot0 = wsum(s0.units, 0, len(s0.units))
+        normal = MIN_KEEP_VROWS if fam.layout == "vitrin" else MIN_KEEP_ROWS
+        if tot0 and (av <= 0 or take_units(s0, 0, av, min(keep, tot0), normal) <= 0):
+            return False
     # küçük aile (2×keep'ten az satır) bölünmesin, sığmıyorsa bütünüyle sonraki sayfaya
     tot = sum(wsum(s.units, 0, len(s.units)) for s in fam.segs)
     if fam.layout != "teknik" and tot < 2 * keep and whole_h(fam, lh, False) > room + 1e-6 and whole_h(fam, lh, True) <= BODY_H:
@@ -1749,7 +2012,7 @@ def paginate_bant(ctx, bant_no, secs, plain=False):
                             fam.leaf_h = LEAF_STRIP_H if (lh and fam.leaf_strip and not fam.tur_lead) else LEAF_H
                     if can_start(flow, fam, lh, keep):
                         place_family(flow, fam, lh, keep)
-                    elif fam.layout in ("liste", "vitrin") and flow.room() > FILL_LIMIT and can_start(flow, fam, lh, FILL_KEEP[fam.layout]):
+                    elif fam.layout in ("liste", "vitrin", "satir") and flow.room() > FILL_LIMIT and can_start(flow, fam, lh, FILL_KEEP[fam.layout]):
                         place_family(flow, fam, lh, FILL_KEEP[fam.layout])
                     else:
                         filler = None
@@ -1788,8 +2051,8 @@ def bant_gruplari(secs):
 def sec_bant(sec):
     b = sec.get("bant") if isinstance(sec.get("bant"), dict) else None
     if b and b.get("no") in BT.BANT:
-        return BT.BANT[b["no"]]
-    return BT.BANT[BT.bant_no(sec.get("tur", sec.get("ad")))]
+        return tbant(b["no"])
+    return tbant(BT.bant_no(sec.get("tur", sec.get("ad"))))
 
 
 # İçindekiler ve marka dizini: sütunlara akan sık liste (mm)
@@ -1910,7 +2173,7 @@ def paginate(ctx, plain=False):
             content, fams = paginate_bant(ctx, bn, bsecs, plain=True)
         all_fams += fams
         pages += content
-        band_info.append(dict(no=bn, bant=BT.BANT[bn], secs=bsecs, opener=opener, content=content))
+        band_info.append(dict(no=bn, bant=tbant(bn), secs=bsecs, opener=opener, content=content))
     for k, cols in enumerate(kolonla(dizin_ogeleri(groups), BODY_H - TOC_TITLE_H, BODY_H, cont_h=IDX_MARKA_H)):
         pages.append(dict(kind="index", cols=cols, ilk=(k == 0)))
     pages.append(dict(kind="order"))
@@ -1951,6 +2214,9 @@ class Cizim:
         self.logo_src = logo_src
         self.qr_svg = qr_inline
         self.renk = renk or {}
+        self.dolgu = []           # fotoğraf dolgusu alan sayfalar
+        self.dolgu_kul = set()    # dolgularda kullanılan görseller (sayfalar arasında çeşitlilik)
+        self.tur_gor = {}         # tür no -> [(görsel, handle)]
 
 
 CUR = {"logo": "logo-yatay.png", "qr": True}     # o anki üretimin logo adresi ve QR kipi (render_doc ayarlar)
@@ -1961,6 +2227,10 @@ def logo(cls=""):
 
 
 A_PATH = "M128 0H190L297.5 220.5H231.5L209 191.5L0 270ZM159.5 64.5L206.5 161.5H112.8Z"
+
+
+# Bağlantı oku: satır içi SVG (Unicode ok karakterleri telefonlarda renkli emoji olarak çiziliyor)
+OK_SVG = '<svg class="ik" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>'
 
 
 def a_mark(cls):
@@ -1992,7 +2262,34 @@ def running_head(section, sub, page):
 
 
 def footer():
-    return '<div class="fs"><span><b>alacamdagitim.com</b> · ' + PHONE + ' · Güncel fiyat ve stok mağazada</span></div>'
+    """Alt şerit: web · telefon/WhatsApp · e-posta · adres (tek satır)."""
+    c = ilt()
+    return ('<div class="fs"><span><a href="' + e(with_utm(c["web_url"] + "/", "pdf")) + '"><b>' + e(c["web"]) + '</b></a><i>·</i>'
+            '<a href="' + e(c["tel"]) + '">Tel / WhatsApp ' + e(c["telefon"]) + '</a><i>·</i><a href="' + e(c["mailto"]) + '">' +
+            e(c["eposta"]) + '</a><i>·</i>' + e(c["adres_tam"]) + '</span><span class="fs-r">Fiyat ve stok mağazada</span></div>')
+
+
+def iletisim_satiri(cls="op-c"):
+    """Tek satır: web · telefon · e-posta · adres (bant açılışları)."""
+    c = ilt()
+    return ('<p class="' + cls + '"><b>' + e(c["web"]) + '</b><i>·</i>Tel / WhatsApp ' + e(c["telefon"]) + '<i>·</i>' + e(c["eposta"]) +
+            '<i>·</i>' + e(c["adres_tam"]) + '</p>')
+
+
+def iletisim_blok(cls="", saat=False, tel=True):
+    """Kapak / arka kapak iletişim bloğu: adres, telefon ve WhatsApp, e-posta, web (isteğe bağlı saatler, Instagram)."""
+    c = ilt()
+    parca = [("Adres", e(c["adres"]) + '<br>' + e(c["ilce_il"]), None),
+             ("Telefon · WhatsApp", e(c["telefon"]), c["tel"]),
+             ("E-posta", e(c["eposta"]), c["mailto"]),
+             ("Web", e(c["web"]), with_utm(c["web_url"] + "/", "pdf"))]
+    if not tel:
+        parca = [x for x in parca if x[0] != "Telefon · WhatsApp"]
+    if saat:
+        parca += [("Çalışma saatleri", e(c["saatler"]).replace(" · ", "<br>"), None), ("Instagram", e(c["instagram"]), c["ig"])]
+    return ('<address class="ilt ' + cls + '">' + "".join(
+        '<span class="ilt-' + str(k) + '"><i>' + e(a) + '</i>' + ('<a href="' + e(u) + '">' + b + '</a>' if u else '<b>' + b + '</b>') + '</span>'
+        for k, (a, b, u) in enumerate(parca)) + '</address>')
 
 
 def qr(url, label="Mağazada gör", cls="", mark=None):
@@ -2044,7 +2341,14 @@ def tur_heading(b, R):
     n_urun, n_satir, markalar = sec_sayilari(sec)
     imgs = ""
     full = b["h"] >= TUR_H - 0.01 and fam.tur_strip
-    if full:
+    if full and bayrak("tur") == "kahraman":
+        # görsel teması: büyük bir kahraman görseli + yanında 2 × 2 küçük görsel
+        ilk, kalan = fam.tur_strip[0], fam.tur_strip[1:5]
+        imgs = ('<div class="tu-h"><span class="tu-hk">' + R.img.tag(ilk[0], BIG_IMG_W, "tui", mm=(TUR_KAHRAMAN - 3, TUR_KAHRAMAN - 3), handle=ilk[1]) +
+                '</span>' + ('<div class="tu-hs">' + "".join('<span class="tu-k">' + R.img.tag(u, ROW_IMG_W, "tui", mm=(TUR_IMG - 2, TUR_IMG - 2),
+                                                                                                handle=hd) + '</span>' for u, hd in kalan) + '</div>'
+                             if kalan else "") + '</div>')
+    elif full:
         imgs = '<div class="tu-f">' + "".join('<span class="tu-k">' + R.img.tag(u, ROW_IMG_W, "tui", mm=(TUR_IMG - 2, TUR_IMG - 2), handle=hd) +
                                               '</span>' for u, hd in fam.tur_strip) + '</div>'
     sayi = num_tr(n_urun) + " ürün · " + num_tr(n_satir) + " kalem"
@@ -2165,11 +2469,14 @@ def table_html(fam, seg, units, R):
             v = c["vals"][i]
             cls = c["cls"] + (" c1" if k == 0 and not has_img else "")
             if c["key"] == "nm":
-                tds += '<td class="' + cls + '"><a href="' + e(href) + '">' + e(v or DASH) + '</a></td>'
+                sub = (c.get("subs") or [""] * (i + 1))[i] if c.get("subs") else ""
+                tds += ('<td class="' + cls + (' nm2' if sub else "") + '"><a href="' + e(href) + '">' +
+                        ('<b>' + e(v or DASH) + '</b><small>' + e(sub) + '</small>' if sub else e(v or DASH)) + '</a></td>')
             else:
                 tds += '<td class="' + cls + '">' + e(v if v not in (None, "") else DASH) + '</td>'
-        tds += '<td class="go"><a href="' + e(href) + '" aria-label="' + e(fam.qr_label) + '">↗</a></td>'
-        body.append('<tr' + (' class="r8"' if u["h"] > ROW_H + 0.01 else "") + '>' + tds + '</tr>')
+        tds += '<td class="go"><a href="' + e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></td>'
+        rc = "rs" if getattr(photo, "satir", False) else ("r8" if u["h"] > ROW_H + 0.01 else "")
+        body.append('<tr' + (' class="' + rc + '"' if rc else "") + '>' + tds + '</tr>')
     return ('<table class="lt"><colgroup>' + colgroup(cols, photo.col_w if has_img else 0) + '</colgroup>' + thead(cols, has_img) +
             '<tbody>' + "".join(body) + '</tbody></table>')
 
@@ -2240,7 +2547,7 @@ def vitrin_cell(c, R, right):
     return ('<div class="vc' + (" vc--r" if right else "") + '">' + R.img.tag(c["img"], ROW_IMG_W, "vi", mm=(VIMG, VIMG), handle=c.get("handle")) +
             '<div class="vt"><a class="vn" href="' + e(c["href"]) + '">' + e(c["name"]) + '</a>' +
             '<span class="vs">' + e(c["sub"]) + '</span><span class="vk">' + k +
-            ' <a class="ar" href="' + e(c["href"]) + '" aria-label="Mağazada gör">↗</a></span></div></div>')
+            ' <a class="ar" href="' + e(c["href"]) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></span></div></div>')
 
 
 def vgrid_html(fam, units, R):
@@ -2284,13 +2591,13 @@ def seg_block(b, R):
 
 
 def single_block(b, R):
-    """E: tek satırlı aile: küçük görsel, ad, değerler tek satırda, ↗ ve küçük QR."""
+    """E: tek satırlı aile: küçük görsel, ad, değerler tek satırda, bağlantı oku ve küçük QR."""
     fam = b["fam"]
     r = fam.rows[0]
     href = fam.href(r)
     inner = ('<div class="sx">' + R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(13, 13), handle=r.get("handle")) +
              '<div class="sxt"><div class="fh"><h3><a href="' + e(href) + '">' + e(fam.title) + '</a> <a class="ar" href="' + e(href) +
-             '">↗</a></h3><span class="br">' + e(fam.brand) + '</span></div>' +
+             '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></h3><span class="br">' + e(fam.brand) + '</span></div>' +
              (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' + qr(fam.qr, fam.qr_label, "qr--c") + '</div>')
     return blk("fam fam--s", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
 
@@ -2365,13 +2672,94 @@ def sec_renk(R, sec):
 
 def content_page(p, R):
     sec = p.get("sec") or {}
-    b = BT.BANT.get(p.get("bant")) or BT.BANT[8]
+    b = tbant(p.get("bant") if p.get("bant") in BT.BANT else 8)
     crumb = p.get("crumb")
+    R.img.sayfa = set()
     body = "".join(render_block(x, R) for x in p["blocks"])
     unused = BODY_H - p["used"]
+    try:
+        dl = dolgu_blok(p, R, unused)
+    except Exception:
+        dl = None
+    if dl:
+        body += dl[0]
+        unused -= dl[1]
+        R.dolgu.append(p["no"])
     return page_wrap(p["no"], "pg--in pg--ic", running_head(crumb[0] if crumb else sec.get("ad", ""), crumb[1] if crumb else "", p["no"]) +
                      side_tab(b["no"], sec) + '<div class="body" data-bos="' + ("%.1f" % unused) + '">' + body + '</div>' + footer(),
                      sec.get("no") or "", b["renk"], b["no"])
+
+
+def tur_gorselleri(sec, R):
+    """Bir türün bütün farklı ürün görselleri: önce satır görselleri, sonra ürünlerin diğer görselleri."""
+    no = sec.get("no")
+    if no in R.tur_gor:
+        return R.tur_gor[no]
+    ctx = R.img.ctx
+    out, seen, ek = [], set(), []
+    for g in sec.get("gruplar") or []:
+        for l in g.get("yapraklar") or []:
+            for f in l.get("aileler") or []:
+                for r in rows_of(f):
+                    u, hd = r.get("image"), r.get("handle")
+                    if isinstance(u, str) and "cdn.shopify.com" in u and cdn_base(u) not in seen:
+                        seen.add(cdn_base(u))
+                        out.append((u, hd))
+                    p = ctx.products.get(hd) if ctx is not None else None
+                    for u2 in (p.get("images") if p else None) or []:
+                        if isinstance(u2, str) and "cdn.shopify.com" in u2:
+                            ek.append((u2, hd))
+    for u, hd in ek:
+        if cdn_base(u) not in seen:
+            seen.add(cdn_base(u))
+            out.append((u, hd))
+    R.tur_gor[no] = out
+    return out
+
+
+def dolgu_blok(p, R, bos):
+    """B: sayfa DOLGU_MIN'den çok boşlukla bitiyorsa sayfadaki türlerin, sayfada görünmeyen görsellerinden ızgaraya oturan bir
+    şerit ya da kolaj (2+ satırda ilk kare 2 × 2). Sayfalama bittikten sonra eklenir: içeriği asla itmez. -> (html, yükseklik)"""
+    if bos < DOLGU_MIN or not p.get("blocks"):
+        return None
+    secs, seen_sec = [], set()
+    for b in p["blocks"]:
+        f = b.get("fam")
+        if f is not None and f.sec.get("no") not in seen_sec:
+            seen_sec.add(f.sec.get("no"))
+            secs.append(f.sec)
+    aday, gor = [], set(R.img.sayfa)
+    for sec in secs:
+        for u, hd in tur_gorselleri(sec, R):
+            if cdn_base(u) not in gor:
+                gor.add(cdn_base(u))
+                aday.append((u, hd))
+    aday = [x for x in aday if cdn_base(x[0]) not in R.dolgu_kul] + [x for x in aday if cdn_base(x[0]) in R.dolgu_kul]
+    cols = int(bayrak("dolgu_sutun", DOLGU_SUTUN))
+    g = DOLGU_ARA
+    s_ = (BODY_W - (cols - 1) * g) / cols
+    avail = bos - DOLGU_GAP - 0.5
+    rows = min(int(bayrak("dolgu_satir", DOLGU_SATIR)), int((avail + g) // (s_ + g)))
+    if rows < 1:
+        return None
+    while rows >= 2 and len(aday) < cols * rows - 3:
+        rows -= 1
+    need = cols * rows - 3 if rows >= 2 else cols
+    n = min(need, len(aday))
+    if n < 4:
+        return None
+    sec_ = aday[:n]
+    for u, _hd in sec_:
+        R.dolgu_kul.add(cdn_base(u))
+    h = round(rows * s_ + (rows - 1) * g, 2)
+    tiles = []
+    for k, (u, hd) in enumerate(sec_):
+        buyuk = rows >= 2 and k == 0
+        mm_ = (2 * s_ + g) if buyuk else s_
+        tiles.append('<span class="dl-k' + (" dl-k--b" if buyuk else "") + '">' +
+                     R.img.tag(u, BIG_IMG_W if buyuk else ROW_IMG_W * 2, "dli", mm=(mm_ - 2, mm_ - 2), handle=hd) + '</span>')
+    st = "grid-template-columns:repeat(%d,%s);grid-auto-rows:%s;gap:%s" % (cols, fmt_mm(s_), fmt_mm(s_), fmt_mm(g))
+    return (blk("dl dek", DOLGU_GAP, h, '<div class="dl-g" style="' + st + '">' + "".join(tiles) + '</div>'), DOLGU_GAP + h)
 
 
 def katalog_sayilari(secs):
@@ -2390,16 +2778,87 @@ def katalog_sayilari(secs):
     return turler, len(markalar), len(handles)
 
 
+def bant_aileleri(secs):
+    """Bir bandın (ya da bütün kataloğun) aileleri: [(satır sayısı, sıra, aile, satırlar)]."""
+    fams = []
+    for s_ in secs:
+        for g in s_.get("gruplar") or []:
+            for l in g.get("yapraklar") or []:
+                for f in l.get("aileler") or []:
+                    rs = rows_of(f)
+                    fams.append((len(rs), len(fams), f, rs))
+    return fams
+
+
+def kapak_gorselleri(band_info, adet):
+    """Kapak görselleri: her harf bandından sırayla (en büyük ailelerinden) farklı ürün görselleri."""
+    per = [opener_pics(bant_aileleri(bi["secs"]), adet) for bi in band_info]
+    out, seen, k = [], set(), 0
+    while len(out) < adet and any(k < len(x) for x in per):
+        for x in per:
+            if k < len(x) and cdn_base(x[k][0]) not in seen and len(out) < adet:
+                seen.add(cdn_base(x[k][0]))
+                out.append(x[k])
+        k += 1
+    return out
+
+
+# görsel teması kapak kolajı: (x, y, kenar, dönüş) mm, derece — elle dizilmiş, üst üste binen kesik ürün görselleri
+KOLAJ = [(10, 121, 44, -4), (47, 113, 52, 3), (94, 125, 40, -2), (127, 110, 58, 5), (173, 127, 42, -6),
+         (2, 164, 50, 5), (43, 170, 46, -3), (84, 158, 60, 2), (137, 166, 48, -5), (178, 172, 38, 4),
+         (14, 212, 42, -2), (53, 206, 54, 4), (101, 214, 46, -4), (141, 205, 54, 3), (183, 214, 32, -3), (-4, 236, 28, 2)]
+
+
 def cover_page(p, band_info, secs, R):
-    lst = "".join('<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "–") + '</b>' +
-                  e(("%d tür" % len(bi["secs"])) if bi["no"] != 8 else BT.BOS_TUR_AD) + '</li>' for bi in band_info)
     t, m, u = katalog_sayilari(secs)
-    return page_wrap(p["no"], "pg--cover", logo("lg--cover") +
+    sayi = num_tr(t) + ' ürün türü · ' + num_tr(m) + ' marka · ' + num_tr(u) + ' ürün'
+    tur = bayrak("kapak", "canli")
+    adet = int(bayrak("kapak_foto", 6))
+    pics = kapak_gorselleri(band_info, adet) if adet else []
+
+    def bant_listesi(cls="cv-l"):
+        return ('<ol class="' + cls + '">' + "".join(
+            '<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "–") + '</b><span>' +
+            e(("%d tür" % len(bi["secs"])) if bi["no"] != 8 else BT.BOS_TUR_AD) + '</span></li>' for bi in band_info) + '</ol>')
+
+    def foto(i, cls, mm_, style="", trim=True):
+        uu, hd = pics[i]
+        return R.img.tag(uu, BIG_IMG_W, cls, style=style, trim=trim, mm=mm_, handle=hd)
+
+    if tur == "klasik":
+        # beyaz sayfa, mürekkep üst blok (beyaz logo), harf bantlarının dizin kartları, altta iletişim
+        kart = ""
+        for i, bi in enumerate(band_info[:8]):
+            pic = foto(i, "cvk-i", (36, 36)) if i < len(pics) else '<span class="ph ph--yok cvk-i"></span>'
+            kart += ('<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "Türsüz") + '</b>' +
+                     pic + '<span>' + e(("%d ürün türü" % len(bi["secs"])) if bi["no"] != 8 else "Türü girilmemiş") + '</span></li>')
+        inner = ('<div class="cvk-u">' + logo("lg--cover lg--ters") + '<h2 class="cvk-h">Ürün kataloğu <span>2027</span></h2>'
+                 '<p class="cvk-s">Tüm ihtiyaçlarınız, tek adres.<b>' + sayi + '</b></p></div>'
+                 '<ol class="cvk-k">' + kart + '</ol>' + iletisim_blok("ilt--cv"))
+        return page_wrap(p["no"], "pg--cover pg--cover-k", inner, "_kapak")
+    if tur == "vitrin":
+        tiles = "".join('<span class="cvv-t">' + foto(i, "cvv-i", (34, 34), trim=False) + '</span>' for i in range(min(9, len(pics))))
+        inner = ('<div class="cvv-u">' + logo("lg--cover") + '<h2 class="cvv-h">Ürün <em>Kataloğu</em> 2027</h2>'
+                 '<p class="cvv-n">' + sayi + '</p></div>'
+                 '<div class="cvv-g">' + tiles + '</div><div class="cvv-b"><h3>Harf bantları</h3>' + bant_listesi("cv-l cv-l--v") + '</div>'
+                 '<div class="cvv-c"><p>Tüm ihtiyaçlarınız, tek adres.</p>' + iletisim_blok("ilt--cv", saat=True) + '</div>')
+        return page_wrap(p["no"], "pg--cover pg--cover-v", inner, "_kapak")
+    if tur == "gorsel":
+        kol = ""
+        for i, (x, y, w, rot) in enumerate(KOLAJ[:len(pics)]):
+            kol += ('<span class="cvg-t" style="left:%s;top:%s;width:%s;height:%s;transform:rotate(%ddeg)">' % (
+                fmt_mm(x), fmt_mm(y), fmt_mm(w), fmt_mm(w), rot) + foto(i, "cvg-i", (w - 4, w - 4), trim=False) + '</span>')
+        inner = ('<div class="cvg-k dek">' + kol + '</div>' + logo("lg--cover") +
+                 '<h2 class="cvg-h">Ürün Kataloğu <span>2027</span></h2><p class="cvg-s">Tüm ihtiyaçlarınız, tek adres. <b>' + sayi + '</b></p>' +
+                 bant_listesi("cv-l cv-l--y") + '<div class="cvg-c">' + iletisim_blok("ilt--cv") + '</div>')
+        return page_wrap(p["no"], "pg--cover pg--cover-g", inner, "_kapak")
+    # canli: sarı zemin, dev A; solda kesik ürün görselleri, sağ üstte iletişim
+    fot = "".join('<span class="cvc-t">' + foto(i, "cvc-i", (22, 22), trim=False) + '</span>' for i in range(min(6, len(pics))))
+    return page_wrap(p["no"], "pg--cover", logo("lg--cover") + iletisim_blok("ilt--cv ilt--sag") +
                      '<h2 class="cv-h">Ürün<br>Kataloğu<br><span>2027</span></h2>'
                      '<p class="cv-s">Tüm ihtiyaçlarınız, tek adres.</p>'
-                     '<p class="cv-n">' + num_tr(t) + ' ürün türü · ' + num_tr(m) + ' marka · ' + num_tr(u) + ' ürün</p>'
-                     '<ol class="cv-l">' + lst + '</ol>'
-                     '<p class="cv-c"><b>alacamdagitim.com</b><br>' + PHONE + '</p>' + a_mark("cv-a"), "_kapak")
+                     '<p class="cv-n">' + sayi + '</p>' + ('<div class="cvc-g dek">' + fot + '</div>' if fot else "") +
+                     bant_listesi() + a_mark("cv-a"), "_kapak")
 
 
 def how_to_read(ctx, R, fams):
@@ -2432,7 +2891,7 @@ def how_to_read(ctx, R, fams):
             cells.append('<td class="n">' + e(spec["vals"][i] or DASH) + '</td>')
         cells += ['<td class="n">' + e(fmt_num(r.get("packSize")) or DASH) + '</td>',
                   '<td class="n">' + e((case_col["vals"][i] if case_col else "") or DASH) + '</td>',
-                  '<td class="go"><a href="' + e(href) + '">↗</a></td>']
+                  '<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>']
         trs += '<tr>' + "".join(cells) + '</tr>'
     tbl = '<table class="lt lt--ex"><colgroup>' + cg + '</colgroup><thead><tr>' + "".join(hdr) + '</tr></thead><tbody>' + trs + '</tbody></table>'
     img = ex.head_imgs[0] if ex.head_imgs else (ex.f.get("gorsel"))
@@ -2444,11 +2903,12 @@ def how_to_read(ctx, R, fams):
         ("1", "Stok kodu", "Siparişte ve aramada kullanılan kod. Kodu olmayan satırda “—” görünür."),
         ("2", "Ölçü ve çeşit", "Aynı ailenin satırları ölçüye ya da renge göre sıralanır."),
         ("3", "Paket içi, koli içi", "Paket içi satılan birim; koli içi koli başına adet."),
-        ("4", "↗ bağlantısı", "PDF'te satır ürün sayfasına gider: fiyat, stok, sepet."),
+        ("4", "Bağlantı oku", "PDF'te satır ürün sayfasına gider: fiyat, stok, sepet."),
         ("5", "QR ve Mağazada gör", "Basılı sayfada telefonla okutun; aile sayfası açılır."),
         ("6", "Tür, marka, harf", "Ürünler türe, tür içinde markaya göre A–Z dizilir. Kenar sekmesi türün baş harfinin renkli bandını gösterir."),
     ]
-    lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b) + '</strong> ' + e(c) + '</div></li>' for a, b, c in legend)
+    lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b) + (" " + OK_SVG if a == "4" else "") + '</strong> ' + e(c) +
+                 '</div></li>' for a, b, c in legend)
     return ('<section class="how"><h2>Bu katalog nasıl okunur</h2><div class="how-ex" style="' + renk_stil(sec_renk(R, ex.sec)) + '">' +
             head + tbl + '</div>'
             '<ol class="lgd">' + lg + '</ol></section>')
@@ -2463,7 +2923,7 @@ def toc_page(p, starts, order_no, index_no, ctx, R, fams):
 
     def satir(it):
         if it["t"] == "h":
-            b = BT.BANT[it["bant"]]
+            b = tbant(it["bant"])
             a = starts.get(("bant", it["bant"]), 1)
             z = ends.get(("bant", it["bant"]), a)
             lab = b["etiket"]
@@ -2522,10 +2982,12 @@ def opener_page(p, bi, starts, ctx, R):
     avail = OPENER_LIST_LIMIT - OPENER_LIST_TOP
     dens = OPENER_DENSITY[-1]
     for d in OPENER_DENSITY:
+        if d[0] == "op-l--d" and bayrak("acilis") in ("gorsel", "vitrin"):
+            continue                       # görsel teması: sıkışık iki satırlı kademe yerine tek satırlı liste
         if math.ceil(len(secs) / d[1]) * d[2] <= avail + 1e-6:
             dens = d
             break
-    per = max(1, int(avail // dens[2]))
+    per = max(1, int(avail / dens[2] + 1e-6))
     shown = secs
     more = 0
     if math.ceil(len(secs) / dens[1]) > per:          # çok fazla tür: sığmayanlar içindekiler sayfasında
@@ -2544,16 +3006,51 @@ def opener_page(p, bi, starts, ctx, R):
     items = "".join('<ul>' + "".join(line(x) for x in c) + '</ul>' for c in cols)
     if more:
         items += '<p class="op-more">… ve ' + str(more) + ' tür daha: içindekiler, sayfa 2</p>'
-    handles, nrows, fams = set(), 0, []
-    for s_ in secs:
-        for g in s_.get("gruplar") or []:
-            for l in g.get("yapraklar") or []:
-                for f in l.get("aileler") or []:
-                    rs = rows_of(f)
-                    nrows += len(rs)
-                    handles |= {r.get("handle") for r in rs}
-                    fams.append((len(rs), len(fams), f, rs))
-    pics = opener_pics(fams)
+    fams = bant_aileleri(secs)
+    nrows = sum(x[0] for x in fams)
+    handles = {r.get("handle") for x in fams for r in x[3]}
+    tur = bayrak("acilis", "canli")
+    pics = opener_pics(fams, int(bayrak("acilis_foto", OPENER_PICS)))
+    rng = str(a) + ('–' + str(z) if z != a else "")
+    label = b["etiket"]
+    n_tur = sum(1 for s_ in secs if s_.get("tur", s_.get("ad")))
+    title = ("%d ürün türü" % n_tur) if b["no"] != 8 else "Türü boş ürünler"
+    size = 62.0 if len(label) <= 3 else min(30.0, 168.0 / (len(label) * 0.6))
+    bas = ('<div class="op-top"><span>Ürün türleri · ' + e(label if b["no"] != 8 else "türsüz") + '</span><span>' + e(ilt()["web"]) + '</span></div>'
+           '<span class="op-n" style="font-size:' + fmt_mm(size) + '">' + e(label) + '</span><h2 class="op-h">' + e(title) + '</h2>'
+           '<p class="op-s">' + num_tr(len(handles)) + " ürün · " + num_tr(nrows) + " kalem · sayfa " + rng + '</p>')
+    liste = '<div class="op-l ' + dens[0] + '" style="grid-template-columns:repeat(' + str(dens[1]) + ',minmax(0,1fr))">' + items + '</div>'
+    if tur in ("klasik", "vitrin", "gorsel"):
+        # ızgara: kenar = (genişlik - aralar) / sütun; görsel teması 2+ satırda ilk kare 2 × 2
+        cols, rows_max, x0, w_, y1, g = {"klasik": (8, 2, 13.0, 184.0, 282.0, 2.3), "vitrin": (5, 2, 16.0, 176.0, 280.0, 3.0),
+                                         "gorsel": (6, 3, 14.0, 178.0, 283.0, 2.6)}[tur]
+        k_ = (w_ - (cols - 1) * g) / cols
+        n = len(pics)
+        # liste nerede bitiyor: ızgara listenin en az 8 mm altında başlar
+        liste_son = OPENER_LIST_TOP + math.ceil(len(shown) / dens[1]) * dens[2] + (6.0 if more else 0.0)
+        rows = rows_max
+        while rows > 1 and y1 - (rows * k_ + (rows - 1) * g) < liste_son + 8.0:
+            rows -= 1
+        if tur == "gorsel":
+            while rows > 1 and n < cols * rows - 3:
+                rows -= 1
+            cap = cols * rows - (3 if rows >= 2 else 0)
+        else:
+            while rows > 1 and n < cols * rows:
+                rows -= 1
+            cap = cols * rows
+        tiles = ""
+        for i, (uu, hd) in enumerate(pics[:cap]):
+            big = tur == "gorsel" and rows >= 2 and i == 0
+            mm_ = (2 * k_ + g) if big else k_
+            tiles += ('<span class="opg-k' + (" opg-k--b" if big else "") + '">' +
+                      R.img.tag(uu, BIG_IMG_W, "opg-i", mm=(mm_ - 2, mm_ - 2), handle=hd) + '</span>')
+        gh = rows * k_ + (rows - 1) * g
+        grid = ('<div class="opg" style="left:' + fmt_mm(x0) + ';width:' + fmt_mm(w_) + ';top:' + fmt_mm(y1 - gh) + ';height:' + fmt_mm(gh) +
+                ';grid-template-columns:repeat(' + str(cols) + ',' + fmt_mm(k_) + ');grid-auto-rows:' + fmt_mm(k_) + ';gap:' + fmt_mm(g) + '">' +
+                tiles + '</div>') if tiles else ""
+        return page_wrap(p["no"], "pg--open pg--open-" + tur, '<div class="op-ust">' + bas + '</div>' + liste + grid +
+                         iletisim_satiri() + side_tab(b["no"]), "_bant", b["renk"], b["no"])
     band = ""
     n = len(pics)
     if n:
@@ -2564,18 +3061,8 @@ def opener_page(p, bi, starts, ctx, R):
             h = round(min(2.3 * w, OPENER_PIC_AVAIL(x + 1.5)), 1)
             band += R.img.tag(u, BIG_IMG_W, "opi", style="left:" + fmt_mm(x) + ";width:" + fmt_mm(w - 1.5) + ";height:" + fmt_mm(h),
                               trim=True, mm=(w - 1.5, h), handle=hd)
-    rng = str(a) + ('–' + str(z) if z != a else "")
-    label = b["etiket"]
-    n_tur = sum(1 for s_ in secs if s_.get("tur", s_.get("ad")))
-    title = ("%d ürün türü" % n_tur) if b["no"] != 8 else "Türü boş ürünler"
-    size = 62.0 if len(label) <= 3 else min(30.0, 168.0 / (len(label) * 0.6))
-    return page_wrap(p["no"], "pg--open",
-                     '<div class="op-top"><span>Ürün türleri · ' + e(label if b["no"] != 8 else "türsüz") + '</span><span>alacamdagitim.com</span></div>'
-                     '<span class="op-n" style="font-size:' + fmt_mm(size) + '">' + e(label) + '</span><h2 class="op-h">' + e(title) + '</h2>'
-                     '<p class="op-s">' + num_tr(len(handles)) + " ürün · " + num_tr(nrows) + " kalem · sayfa " + rng + '</p>'
-                     '<div class="op-l ' + dens[0] + '" style="grid-template-columns:repeat(' + str(dens[1]) + ',minmax(0,1fr))">' + items + '</div>'
-                     '<div class="op-band dek"><div class="op-pics">' + band + '</div></div>' + side_tab(b["no"]),
-                     "_bant", b["renk"], b["no"])
+    return page_wrap(p["no"], "pg--open", bas + liste + '<div class="op-band dek"><div class="op-pics">' + band + '</div></div>' +
+                     iletisim_satiri() + side_tab(b["no"]), "_bant", b["renk"], b["no"])
 
 
 OPENER_PICS = 7            # açılış bandında görsel sayısı (6–8 aralığında)
@@ -2617,7 +3104,7 @@ def opener_pics(fams, adet=None):
 
 def order_page(p, ctx, R):
     steps = [
-        ("1", "Ürünü bulun", "Basılı katalogda QR kodu telefonla okutun. PDF'te satıra ya da ↗ işaretine tıklayın."),
+        ("1", "Ürünü bulun", "Basılı katalogda QR kodu telefonla okutun. PDF'te satıra ya da ok işaretine tıklayın."),
         ("2", "Sepete ekleyin", "Mağazada güncel fiyatı ve stoğu görün, sepete ekleyin. İsterseniz listeyi WhatsApp'tan yazın."),
         ("3", "Teslimat", "Siparişiniz hazırlanır ve gönderilir. Koli ve palet siparişlerinde teslim günü ayrıca bildirilir."),
     ]
@@ -2637,11 +3124,12 @@ def order_page(p, ctx, R):
                             names.add(r["marka"])
     names.discard("Alaçam Dağıtım")
     brands = "".join('<li>' + e(n) + '</li>' for n in ["Alaçam Dağıtım"] + sorted(names, key=tr_key))
+    c = ilt()
     return page_wrap(p["no"], "pg--order",
                      '<h2 class="or-h">Nasıl sipariş verilir</h2><ol class="or-s">' + st + '</ol>'
-                     '<div class="or-c"><div class="or-t"><span>Telefon ve WhatsApp</span><b>' + PHONE + '</b>'
-                     '<span>Web</span><b>alacamdagitim.com</b></div>' +
-                     qr(WA, "WhatsApp'tan yaz", "qr--l") + qr(with_utm(SITE + "/", "qr"), "Mağazaya git", "qr--l") + '</div>'
+                     '<div class="or-c"><div class="or-t"><span>Telefon ve WhatsApp</span><a href="' + e(c["tel"]) + '"><b>' + e(c["telefon"]) +
+                     '</b></a>' + iletisim_blok("ilt--or", saat=True, tel=False) + '</div>' +
+                     qr(c["wa"], "WhatsApp'tan yaz", "qr--l") + qr(with_utm(c["web_url"] + "/", "qr"), "Mağazaya git", "qr--l") + '</div>'
                      '<p class="or-n"><b>Baskılı ürünler</b> Logolu bardak, çanta, kutu ve ambalajda fiyat adede ve baskıya göre değişir. '
                      'Bu ürünlerde “Mağazada gör” yerine “Teklif al” yazar; QR, WhatsApp\'ta teklif isteğini açar.</p>'
                      '<section class="or-m"><h3>Katalogdaki markalar</h3><ul>' + brands + '</ul></section>'
@@ -2715,6 +3203,10 @@ def css():
 .fs{position:absolute;left:@M_LEFT@;right:@M_RIGHT@;bottom:5mm;display:flex;justify-content:space-between;gap:4mm;font-size:1.9mm;
   color:var(--slate);white-space:nowrap}
 .fs b{color:#111;font-weight:600}
+.fs>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fs i{font-style:normal;margin:0 1.3mm;color:#b9bcc3}
+.fs a{color:inherit}
+.fs-r{flex:none}
 .tab{position:absolute;right:0;width:8.5mm;height:31mm;background:var(--bolum);display:flex;flex-direction:column;align-items:center;gap:2mm;padding-top:2.2mm;overflow:hidden}
 .tab b{font-family:var(--fh);font-weight:700;color:var(--bolum-ust);font-size:3.4mm;line-height:1;font-variant-numeric:tabular-nums}
 .tab span{writing-mode:vertical-rl;color:var(--bolum-ust);font-weight:600;font-size:1.7mm;letter-spacing:.14em;white-space:nowrap}
@@ -2742,7 +3234,7 @@ def css():
 .lf--s{display:flex;align-items:flex-end;justify-content:space-between;gap:4mm}
 .lf--s .lfh{height:auto;padding:0 0 1.2mm;flex:1}
 .lfs{display:flex;gap:1.2mm;flex:none}
-.lfi{width:12mm;height:12mm;object-fit:contain}
+.lfi{width:@LEAF_STRIP_IMG@;height:@LEAF_STRIP_IMG@;object-fit:contain}
 
 /* aile bloğu */
 .fam{border-top:.6mm solid var(--bolum);padding-top:1.3mm}
@@ -2756,7 +3248,7 @@ def css():
 .fh h3{font-weight:700;font-size:4.4mm;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .br{font-family:var(--fb);font-weight:600;font-size:1.9mm;letter-spacing:.14em;text-transform:uppercase;color:var(--bolum-yazi);white-space:nowrap}
 .fims{display:flex;gap:1mm}
-.fim{width:22mm;height:22mm}
+.fim{width:@FIM@;height:@FIM@}
 .fim--s{width:17mm;height:17mm}
 .fd{margin:0 0 1.3mm;font-size:2.45mm;color:#111;max-width:64em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .props{margin:0;font-size:2.2mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2814,8 +3306,8 @@ def css():
 .lt--mx td.mc a{display:block;font-weight:500}
 .lt--mx .sq{display:inline-block;width:1.8mm;height:1.8mm;background:var(--bolum);vertical-align:middle}
 .fam--s{border-top:.6mm solid var(--bolum);padding-top:1.3mm}
-.sx{display:grid;grid-template-columns:13mm minmax(0,1fr) auto;column-gap:3mm;align-items:center}
-.sxi{width:13mm;height:13mm}
+.sx{display:grid;grid-template-columns:@SXI@ minmax(0,1fr) auto;column-gap:3mm;align-items:center}
+.sxi{width:@SXI@;height:@SXI@}
 .sxt{min-width:0}
 .sxt .fh h3{font-size:3.6mm}
 .sxt .fh .ar{color:var(--slate);font-family:var(--fb);font-weight:500;font-size:2.6mm;margin-left:1mm}
@@ -2864,13 +3356,11 @@ def css():
 .cv-h span{display:inline-block;margin-top:2mm}
 .cv-s{margin:6mm 0 0;font-size:4.6mm;font-weight:500}
 .cv-n{margin:4mm 0 0;font-family:var(--fh);font-size:3.6mm;font-weight:600;font-variant-numeric:tabular-nums}
-.cv-l{position:absolute;left:16mm;bottom:30mm;margin:0;padding:0;list-style:none;font-size:2.8mm;font-weight:500;line-height:1.2;z-index:1;
+.cv-l{position:absolute;left:16mm;bottom:16mm;margin:0;padding:0;list-style:none;font-size:2.8mm;font-weight:500;line-height:1.2;z-index:1;
   display:grid;grid-template-columns:auto auto;column-gap:3mm;row-gap:1.1mm;align-items:center}
 .cv-l li{display:contents}
 .cv-l b{display:block;min-width:11mm;padding:.5mm 1.4mm;background:var(--bolum);color:var(--bolum-ust);font-family:var(--fh);font-weight:700;
   font-size:2.7mm;text-align:center;font-variant-numeric:tabular-nums}
-.cv-c{position:absolute;left:16mm;bottom:14mm;margin:0;font-size:3mm;line-height:1.4;font-variant-numeric:tabular-nums;z-index:1}
-.cv-c b{font-family:var(--fh);font-weight:700}
 .cv-a{position:absolute;left:48mm;top:95mm;height:215mm;width:237.3mm;fill:#111}
 
 /* içindekiler ve marka dizini: sütunlara akan sık liste */
@@ -2956,19 +3446,24 @@ def css():
 /* sipariş / arka kapak */
 .pg--order{padding:20mm 16mm 0}
 .or-h{font-weight:700;font-size:11mm;line-height:1}
-.or-s{list-style:none;margin:11mm 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:7mm}
+.or-s{list-style:none;margin:9mm 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:7mm}
 .or-s li{border-top:.6mm solid #111;padding-top:2.5mm}
-.or-s b{display:block;font-family:var(--fh);font-weight:700;font-size:20mm;line-height:1}
+.or-s b{display:block;font-family:var(--fh);font-weight:700;font-size:15mm;line-height:1}
 .or-s h3{font-weight:600;font-size:4.2mm;margin:3mm 0 1.6mm}
 .or-s p{margin:0;font-size:2.8mm;line-height:1.4}
-.or-c{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7mm;align-items:end;margin-top:14mm;padding-top:4mm;border-top:.6mm solid #111}
+.or-c{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7mm;align-items:end;margin-top:10mm;padding-top:4mm;border-top:.6mm solid #111}
+.or-t .ilt{grid-template-columns:repeat(2,minmax(0,1fr));gap:2.6mm 6mm;margin-top:3.4mm}
+.or-t .ilt span{font-size:2.6mm;color:#111;margin:0}
+.or-t .ilt i{font-size:1.8mm;color:var(--slate)}
+.or-t .ilt b,.or-t .ilt a{font-family:var(--fb);font-size:2.7mm;font-weight:600;letter-spacing:0;line-height:1.3;margin:0}
+.or-t>a b{margin-bottom:0}
 .or-t span{display:block;font-size:2.2mm;color:var(--slate)}
 .or-t b{display:block;font-family:var(--fh);font-weight:700;font-size:7.4mm;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-bottom:2.5mm}
 .or-t b:last-child{margin-bottom:0}
 .qr--l{width:32mm}
 .qr--l .qrc{width:30mm;height:30mm}
 .qr--l .mg{font-size:2.3mm}
-.or-n{margin:9mm 0 0;padding-top:3mm;border-top:.2mm solid #c9c9c4;font-size:2.8mm;line-height:1.4;max-width:125mm}
+.or-n{margin:7mm 0 0;padding-top:3mm;border-top:.2mm solid #c9c9c4;font-size:2.8mm;line-height:1.4;max-width:125mm}
 .or-n b{font-family:var(--fh);font-weight:600;margin-right:1.5mm}
 .or-m{margin-top:5mm;padding-top:2.4mm;border-top:.6mm solid #111;max-width:178mm}
 .or-m h3{font-weight:600;font-size:3mm}
@@ -2980,17 +3475,242 @@ def css():
 .or-band .or-sm{position:absolute;left:16mm;bottom:12mm;font-size:2.3mm}
 .or-a{position:absolute;left:112mm;top:24mm;height:98mm;width:108.2mm;fill:#111}
 
+/* bağlantı oku (satır içi SVG; telefonlarda emoji olmaz) */
+.ik{display:inline-block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:square;vertical-align:-.14em;overflow:visible}
+.lt td.go a{display:inline-flex;align-items:center;justify-content:flex-end;height:100%}
+.lt td.go .ik{width:2.3mm;height:2.3mm}
+
+/* satır düzeni (kalabalık aileler) */
+.lt tr.rs,.lt tr.rs td{height:@SROW_H@}
+.lt tr.rs td.nm a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt td.nm2 a{display:block;line-height:1.12}
+.lt td.nm2 b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.lt td.nm2 small{display:block;font-size:1.95mm;color:#4a4f59;overflow:hidden;text-overflow:ellipsis;margin-top:.25mm}
+
+/* iletişim */
+.ilt{font-style:normal;display:grid;gap:1.6mm;font-size:2.7mm;line-height:1.3;font-variant-numeric:tabular-nums}
+.ilt span{display:block;min-width:0}
+.ilt i{display:block;font-style:normal;font-size:1.9mm;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.ilt b,.ilt a{display:block;font-weight:600;color:#111}
+.op-c{position:absolute;left:16mm;right:16mm;bottom:4.2mm;margin:0;font-size:2.05mm;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3d414a;z-index:3}
+.op-c b{font-weight:700;color:#111}
+.op-c i{font-style:normal;margin:0 1.3mm;color:#a5a9b1}
+
+/* kapak (canlı): sağ üstte iletişim, solda kesik ürün görselleri */
+.ilt--sag{position:absolute;right:16mm;top:16mm;width:64mm;text-align:right;z-index:1}
+.ilt--cv i{color:#3d3a2c}
+.cvc-g{position:absolute;left:16mm;top:141mm;width:82mm;display:grid;grid-template-columns:repeat(3,25.4mm);grid-auto-rows:25.4mm;gap:2.4mm}
+.cvc-t{display:block;background:#fff;padding:1.6mm}
+.cvc-i{width:100%;height:100%;object-fit:contain}
+.cvc-i.kk,.cvg-i.kk,.cvk-i.kk{transform:scale(1.14)}
+.cv-l span{white-space:nowrap}
+
+/* fotoğraf dolgusu */
+.dl-g{display:grid;justify-content:start;align-content:start}
+.dl-k{display:block;overflow:hidden;background:#fff;border:.2mm solid #e6e6e2}
+.dl-k--b{grid-column:span 2;grid-row:span 2}
+.dli{width:100%;height:100%;object-fit:contain;padding:1mm;mix-blend-mode:multiply;background:transparent}
+
+/* görsel teması tür başlığı: büyük kahraman görseli */
+.tu-h{display:flex;gap:2mm;flex:none;align-items:center}
+.tu-hk{display:block;width:@TUR_KAHRAMAN@;height:@TUR_KAHRAMAN@;padding:1.5mm;background:#fff}
+.tu-hs{display:grid;grid-template-columns:repeat(2,@TUR_IMG@);grid-auto-rows:@TUR_IMG@;gap:2mm}
+
+/* bant açılışı (klasik, vitrin, görsel): ızgara görseller */
+.opg{position:absolute;display:grid;z-index:1}
+.opg-k{display:block;overflow:hidden;background:#fff}
+.opg-k--b{grid-column:span 2;grid-row:span 2}
+.opg-i{width:100%;height:100%;object-fit:contain;padding:1.2mm;mix-blend-mode:multiply;background:transparent}
+
 /* denetim çıktısı */
 #denetim-sonuc{display:none}
 """
     rep = {"@M_TOP@": fmt_mm(M_TOP), "@M_RIGHT@": fmt_mm(M_RIGHT), "@M_BOTTOM@": fmt_mm(M_BOTTOM), "@M_LEFT@": fmt_mm(M_LEFT),
            "@BODY_H@": fmt_mm(BODY_H), "@TH_H@": fmt_mm(TH_H), "@ROW_H@": fmt_mm(ROW_H), "@SG_H@": fmt_mm(SG_H),
            "@VTOP_H@": fmt_mm(VTOP_H), "@ROW_PH_H@": fmt_mm(ROW_PH_H), "@TH2_HALF@": fmt_mm(TH2_H / 2), "@HERO_PAD@": fmt_mm(HERO_PAD), "@VSG_H@": fmt_mm(VSG_H), "@TITLE_H_MINUS@": fmt_mm(TITLE_H), "@OP_TOP@": fmt_mm(OPENER_LIST_TOP), "@VIMG@": fmt_mm(VIMG),
-           "@TUR_IMG@": fmt_mm(TUR_IMG), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
+           "@TUR_IMG@": fmt_mm(TUR_IMG), "@FIM@": fmt_mm(FIM), "@SXI@": fmt_mm(SXI), "@LEAF_STRIP_IMG@": fmt_mm(LEAF_STRIP_IMG),
+           "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H)}
+    c += TEMA_CSS.get(TEMA_SU["ad"], "")
     for k, v in rep.items():
         c = c.replace(k, v)
     return c
+
+
+# Temaların CSS ekleri (taban CSS'in sonuna eklenir; ölçüler tema tablosundaki "olcu" ile aynı)
+TEMA_CSS = {
+    "canli": "",
+    "klasik": r"""
+/* ===== klasik: Uline gibi; renkli başlık çubukları, zebra satırlar, büyük harfli başlıklar ===== */
+.pg{--zebra:color-mix(in srgb,var(--bolum) 8%,#fff)}
+.ts{border-bottom-width:1mm}
+.crumb{text-transform:uppercase;letter-spacing:.08em;font-size:2.1mm}
+.crumb b{font-weight:700}
+.pg--ic .pno,.pno{background:#111;color:#fff}
+.tab{width:10.5mm;height:31mm;padding-top:2.6mm}
+.tab b{color:#fff;font-size:4.2mm}
+.tab--k b{font-size:3mm}
+.tab span{color:#fff;font-weight:700}
+.tu{clip-path:none;padding:0 2.5mm 0 4mm;border-left:2.4mm solid #111}
+.pg .tu h2{text-transform:uppercase;letter-spacing:.01em;font-size:4.8mm}
+.tu--f h2{font-size:5.4mm}
+.tu-s,.tu-m{text-transform:uppercase;letter-spacing:.07em;font-size:2mm}
+.tu-k{padding:.5mm}
+.lfh{text-transform:uppercase;letter-spacing:.05em;font-size:3.2mm;font-weight:700}
+.lfh span{letter-spacing:.08em}
+.lfb{width:3.2mm;height:3.2mm;align-self:center;margin-right:.4mm}
+.fam,.fam--s,.tf{border-top:1mm solid var(--bolum);padding-top:1.1mm}
+.fh h3{text-transform:uppercase;letter-spacing:.005em;font-size:3.8mm}
+.sxt .fh h3{font-size:3.2mm}
+.fam--d .fh h3{font-size:3mm}
+.fam--d .fh h3 span{text-transform:none}
+.lt th{background:var(--bolum);color:var(--bolum-ust);vertical-align:middle;padding:0 1.2mm;border-bottom:0;font-size:1.75mm;letter-spacing:.09em;font-weight:700}
+.lt th.im{background:var(--bolum)}
+.lt .c1{padding-left:1.2mm}
+.lt td.im.c1{padding-left:.6mm}
+.lt tbody tr:nth-child(even) td{background:var(--zebra)}
+.lt td{border-bottom:.15mm solid #d9d9d3}
+.lt tr.sg td{background:#fff!important;text-transform:uppercase;font-size:2.25mm;letter-spacing:.05em;border-bottom:.5mm solid #111}
+.lt--mx .th2a th.mt{color:var(--bolum-ust);border-bottom:.2mm solid color-mix(in srgb,var(--bolum-ust) 45%,transparent)}
+.lt td.go a{color:var(--bolum-yazi)}
+.lt td.nm2 small{color:#555a63}
+.vb{border-top-color:#111}
+.vc:nth-child(4n+3),.vc:nth-child(4n+4){background:transparent}
+.vsg,.sgh{text-transform:uppercase;font-size:2.25mm;letter-spacing:.05em;border-bottom:.5mm solid #111}
+.vn{font-size:2.8mm}
+.mg{border-bottom-color:var(--bolum)}
+.kv3 b{color:var(--bolum-yazi)}
+.toc-h,.pg--toc .toc-h{text-transform:uppercase;letter-spacing:-.01em}
+.tc li.tb b{text-transform:uppercase}
+.dl-k{border:0;border-top:.8mm solid var(--bolum);background:var(--zebra)}
+/* klasik açılış: üstte renk bloğu, beyaz liste, altta renk çizgili görsel kareleri */
+.pg--open-klasik{background:#fff;color:#111;padding:0}
+.pg--open-klasik .op-ust{position:absolute;left:0;right:0;top:0;height:104mm;background:var(--bolum);color:var(--bolum-ust);padding:14mm 20mm 0 16mm;border-bottom:2.4mm solid #111}
+.pg--open-klasik .op-h{text-transform:uppercase;font-size:10mm}
+.pg--open-klasik .op-top{color:var(--bolum-ust)}
+.pg--open-klasik .op-l li{color:#111;border-bottom:.2mm solid #d9d9d3}
+.pg--open-klasik .op-l b{text-transform:uppercase;font-size:3.1mm;letter-spacing:.01em}
+.pg--open-klasik .op-l i{color:var(--bolum-yazi)}
+.pg--open-klasik .op-m{color:#555a63}
+.pg--open-klasik .op-more{color:#111}
+.pg--open-klasik .opg-k{background:var(--zebra);border-top:1mm solid var(--bolum)}
+/* klasik kapak */
+.pg--cover-k{background:#fff;padding:0}
+.pg--cover-k::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5mm;background:var(--yellow)}
+.cvk-u{position:absolute;left:0;right:0;top:0;height:112mm;background:#111;color:#fff;padding:16mm}
+.lg--ters{filter:brightness(0) invert(1)}
+.cvk-h{margin-top:22mm!important;font-weight:700;font-size:15.5mm;line-height:.95;text-transform:uppercase;letter-spacing:-.02em!important;color:#fff}
+.cvk-h span{display:block;color:var(--yellow)}
+.cvk-s{margin:5mm 0 0;font-size:3.6mm;color:#d0d2d7}
+.cvk-s b{display:block;margin-top:1.6mm;font-family:var(--fh);font-weight:600;font-size:3.4mm;color:#fff}
+.cvk-k{position:absolute;left:16mm;right:16mm;top:122mm;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:61mm;gap:3.4mm}
+.cvk-k li{display:flex;flex-direction:column;background:color-mix(in srgb,var(--bolum) 7%,#fff)}
+.cvk-k b{display:block;background:var(--bolum);color:var(--bolum-ust);font-family:var(--fh);font-weight:700;font-size:4.6mm;line-height:1;padding:2mm 2.6mm;
+  text-transform:uppercase}
+.cvk-i{display:block;width:36mm;height:36mm;margin:3mm auto 0;object-fit:contain;mix-blend-mode:multiply;background:transparent}
+.cvk-k span{margin-top:auto;padding:0 2.6mm 2.4mm;font-size:2.1mm;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--bolum-yazi)}
+.pg--cover-k .ilt--cv{position:absolute;left:16mm;right:16mm;bottom:13mm;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:4mm;border-top:1mm solid #111;padding-top:3mm}
+""",
+    "vitrin": r"""
+/* ===== vitrin: v2 renk havası; sarı imza, açık renkli tür panelleri, gri karelerde büyük görseller ===== */
+.pg{--tint:color-mix(in srgb,var(--bolum) 11%,#fff);--gri:#f1f2f4}
+.pg--ic .pno,.pno{background:var(--yellow);color:#111}
+.ts{border-bottom-width:.4mm}
+.tu{clip-path:none;background:var(--tint);color:#111;padding:0 3mm 0 5mm;border-left:1.6mm solid var(--bolum)}
+.pg .tu h2{color:#111;display:inline-block;max-width:100%;box-shadow:inset 0 -1.7mm 0 var(--yellow);padding-right:.6mm}
+.tu--f h2{font-size:7mm}
+.tu-s{color:#3d414a}
+.tu-m{color:var(--bolum-yazi)}
+.tu-f{gap:1.6mm}
+.tu-k{background:#fff;padding:1.4mm}
+.lfb{background:var(--yellow);height:1.6mm}
+.fam,.fam--s,.tf{border-top:0;background:var(--gri);padding:2mm 2.6mm 0}
+.fam--d{border-top:0;background:var(--gri);padding:1.6mm 2.6mm 0}
+.tf .tfi{border:0}
+.mg{border-bottom:0;background:var(--yellow);padding:.5mm 1.3mm;line-height:1.2}
+.qrc{background:#fff}
+.lt .tim{border:0;background:var(--gri)}
+.lt .tim .timg{mix-blend-mode:multiply;background:transparent}
+.lt th{color:#5b606b}
+.vb{border-top-color:var(--bolum)}
+.vc{background:linear-gradient(var(--gri),var(--gri)) 0 50%/@VIMG@ @VIMG@ no-repeat;background-origin:content-box}
+.vi{mix-blend-mode:multiply;background:transparent;padding:.8mm}
+.vk .ar{color:#111}
+.sxi{background:transparent;mix-blend-mode:multiply}
+.sx{background:linear-gradient(#fff,#fff) 0 50%/@SXI@ @SXI@ no-repeat}
+.dl-k{border:0;background:var(--gri)}
+.tc li.tb b{color:#111;background:var(--yellow)}
+.tc li.tb{border-bottom-color:var(--bolum)}
+/* vitrin açılış: açık gri sayfa, beyaz liste paneli, beyaz görsel kareleri */
+.pg--open-vitrin{background:#eef0f3;color:#111;padding:0}
+.pg--open-vitrin::before{content:"";position:absolute;left:12mm;right:16mm;top:106mm;height:98mm;background:#fff}
+.pg--open-vitrin .op-ust{position:absolute;left:0;right:0;top:0;height:104mm;padding:14mm 20mm 0 16mm}
+.pg--open-vitrin .op-top{color:#5b606b}
+.pg--open-vitrin .op-n{color:var(--bolum)}
+.pg--open-vitrin .op-h{color:#111;display:inline-block;box-shadow:inset 0 -2.6mm 0 var(--yellow)}
+.pg--open-vitrin .op-s{color:#3d414a}
+.pg--open-vitrin .op-l{left:18mm;right:22mm;z-index:1}
+.pg--open-vitrin .op-l li{color:#111;border-bottom:.2mm solid #e2e2de}
+.pg--open-vitrin .op-l i{color:var(--bolum-yazi)}
+.pg--open-vitrin .op-m{color:#5b606b}
+.pg--open-vitrin .op-more{color:#111}
+.pg--open-vitrin .opg-k{background:#fff}
+/* vitrin kapak */
+.pg--cover-v{background:#eef0f3;padding:0}
+.cvv-u{position:absolute;left:14mm;right:14mm;top:14mm;height:84mm;background:#fff;padding:12mm 12mm 0}
+.cvv-h{margin-top:16mm!important;font-weight:700;font-size:16mm;line-height:1;letter-spacing:-.035em!important}
+.cvv-h em{font-style:normal;background:linear-gradient(transparent 60%,var(--yellow) 60%,var(--yellow) 92%,transparent 92%)}
+.cvv-s{margin:6mm 0 0;font-size:4.4mm;font-weight:500}
+.cvv-n{margin:6mm 0 0;font-family:var(--fh);font-size:3.4mm;font-weight:600;color:#5b606b}
+.cvv-g{position:absolute;left:14mm;top:106mm;width:126mm;display:grid;grid-template-columns:repeat(3,40mm);grid-auto-rows:40mm;gap:3mm}
+.cvv-t{display:block;background:#fff;padding:2.4mm}
+.cvv-i{width:100%;height:100%;object-fit:contain}
+.cvv-b{position:absolute;left:146mm;right:14mm;top:106mm;height:126mm;background:#fff;padding:6mm 6mm 0}
+.cvv-b h3{font-weight:600;font-size:3.4mm;margin-bottom:4mm!important}
+.cv-l--v{position:static;row-gap:2.2mm;font-size:2.9mm}
+.cvv-c{position:absolute;left:14mm;right:14mm;top:240mm;bottom:14mm;background:#111;color:#fff;padding:6mm 8mm 0}
+.cvv-c p{margin:0 0 4.4mm;font-family:var(--fh);font-weight:600;font-size:5mm;letter-spacing:-.01em;color:var(--yellow)}
+.cvv-c .ilt{grid-template-columns:1.5fr 1fr 1fr .8fr;gap:4mm 5mm}
+.cvv-c .ilt i{color:var(--yellow)}
+.cvv-c .ilt b,.cvv-c .ilt a{color:#fff}
+""",
+    "gorsel": r"""
+/* ===== görsel: canlı + bol ürün görseli ===== */
+.tu--f{padding:0 4mm 0 5mm}
+.tu--f .tu-t h2{font-size:8.4mm;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.02}
+.tu--f .tu-s{font-size:3mm;margin-top:2mm}
+.tu--f .tu-m{font-size:2.7mm;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.tu-k{padding:1.2mm}
+.lt .tim{border:0;background:#f4f4f1}
+.lt .tim .timg{mix-blend-mode:multiply;background:transparent;transform:scale(1.08)}
+.vi{padding:.6mm}
+.dl-k{border:0;background:#f4f4f1}
+/* görsel açılış: eğik kesimli renk bloğu, beyaz liste, altta görsel mozaiği */
+.pg--open-gorsel{background:#fff;color:#111;padding:0}
+.pg--open-gorsel .op-ust{position:absolute;left:0;right:0;top:0;height:106mm;background:var(--bolum);color:var(--bolum-ust);padding:14mm 20mm 0 16mm;
+  clip-path:polygon(0 0,100% 0,100% 86%,0 100%)}
+.pg--open-gorsel .op-l li{color:#111;border-bottom:.2mm solid #e2e2de}
+.pg--open-gorsel .op-l i{color:var(--bolum-yazi)}
+.pg--open-gorsel .op-m{color:#5b606b}
+.pg--open-gorsel .op-more{color:#111}
+.pg--open-gorsel .opg-k{background:#f4f4f1}
+/* görsel kapak: sarı zemin, üst üste binen kesik ürün görselleri, altta beyaz eğik alan */
+.pg--cover-g{background:var(--yellow);padding:16mm}
+.cvg-k{position:absolute;inset:0;overflow:hidden}
+.cvg-t{position:absolute;display:block;background:#fff;padding:2mm;outline:.25mm solid #e3d39a}
+.cvg-i{width:100%;height:100%;object-fit:contain}
+.cvg-h{position:relative;margin-top:14mm!important;font-weight:700;font-size:15mm;line-height:.95;letter-spacing:-.035em!important;max-width:120mm}
+.cvg-h span{display:block;margin-top:1.5mm}
+.cvg-s{position:relative;margin:5mm 0 0;font-size:4.2mm;font-weight:500;max-width:110mm}
+.cvg-s b{display:block;margin-top:1.4mm;font-family:var(--fh);font-size:3.4mm;font-weight:600}
+.cv-l--y{left:auto;right:16mm;top:17mm;bottom:auto}
+.cvg-c{position:absolute;left:0;right:0;bottom:0;z-index:2;background:#111;color:#fff;padding:6mm 16mm 9mm}
+.cvg-c .ilt{grid-template-columns:1.5fr 1fr 1fr .8fr;gap:5mm}
+.cvg-c .ilt i{color:var(--yellow)}
+.cvg-c .ilt b,.cvg-c .ilt a{color:#fff}
+""",
+}
 
 
 # ==========================================================================
@@ -3135,7 +3855,7 @@ def render_pages(pages, band_info, starts, ctx, R, fams, only_bant=None):
             else:
                 out.append(order_page(p, ctx, R))
         except Exception:
-            b = BT.BANT.get(p.get("bant"))
+            b = tbant(p["bant"]) if p.get("bant") in BT.BANT else None
             sec = p.get("sec") or {}
             bol = sec.get("no") or {"cover": "_kapak", "toc": "_icindekiler", "how": "_nasil", "opener": "_bant",
                                     "index": "_markalar", "order": "_siparis"}.get(k, "")
@@ -3326,7 +4046,12 @@ def _dizin(band_info, starts, renk):
     return out, bantlar
 
 
-def _kitap(yapi, urunler, gorsel, plain):
+def _kitap(yapi, urunler, gorsel, plain, tema=None):
+    with tema_baglami(tema):
+        return _kitap_ic(yapi, urunler, gorsel, plain)
+
+
+def _kitap_ic(yapi, urunler, gorsel, plain):
     y = temiz_yapi(yapi)
     ctx = Ctx(y, temiz_urunler(urunler))
     pages, band_info, starts, fams = paginate(ctx, plain=plain)
@@ -3346,23 +4071,39 @@ def _kitap(yapi, urunler, gorsel, plain):
     for p in pages:
         if p["kind"] in ("toc", "how", "index", "order") and p["kind"] not in ozel:
             ozel[{"toc": "icindekiler", "how": "nasil", "index": "markalar", "order": "siparis"}[p["kind"]]] = p["no"]
+    # tasarım karşılaştırma sayfası için örnek sayfalar: kapak, bir bant açılışı, tür başlığı ve birden çok marka taşıyan
+    # bir içerik sayfası, sipariş sayfası
+    acilis = next((bi["opener"]["no"] for bi in band_info if bi["no"] == 3), band_info[0]["opener"]["no"] if band_info else 1)
+    icerik = next((pg["no"] for pg in pages if pg["kind"] == "content" and any(
+        x["type"] == "tur" and x["fam"].sec.get("ad") == "Topping Sos" for x in pg.get("blocks", []))), None)
+    for pg in pages if icerik is None else []:
+        tipler = [x["type"] for x in pg.get("blocks", [])]
+        if pg["kind"] == "content" and "tur" in tipler and tipler.count("leaf") >= 2:
+            icerik = pg["no"]
+            break
+    if icerik is None:
+        icerik = next((pg["no"] for pg in pages if pg["kind"] == "content"), 1)
     return {"html": html_, "css": (font_css(CANLI_FONT) if cdn else "") + css(), "sayfa_sayisi": len(pages),
-            "dizin": dizin, "bantlar": bantlar, "ozel": ozel, "aileler": aileler}
+            "dizin": dizin, "bantlar": bantlar, "ozel": ozel, "aileler": aileler,
+            "tema": TEMA_SU["ad"], "temalar": temalar(), "iletisim": {k: v for k, v in ilt().items()},
+            "ornek": {"kapak": 1, "acilis": acilis, "icerik": icerik, "siparis": len(pages)}, "dolgu": list(R_.dolgu)}
 
 
-def kitap_uret(yapi, urunler, *, gorsel="cdn"):
+def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None):
     """Sayfa çevirmeli görünümün bütün A4 sayfaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
-    döner: {"html", "css", "sayfa_sayisi", "dizin", "bantlar", "ozel", "aileler"}"""
+    tema: TEMALAR'dan biri (canli, klasik, vitrin, gorsel); verilmezse ya da bilinmiyorsa varsayılan tema (tasarim.json).
+    döner: {"html", "css", "sayfa_sayisi", "dizin", "bantlar", "ozel", "aileler", "tema", "temalar", "iletisim", "ornek", "dolgu"}"""
     for plain in (False, True):
         try:
-            return _kitap(yapi, urunler, gorsel, plain)
+            return _kitap(yapi, urunler, gorsel, plain, tema)
         except Exception:
             continue
     # son çare: kapak ve sipariş sayfası
     try:
-        return _kitap({"bolumler": []}, [], gorsel, True)
+        return _kitap({"bolumler": []}, [], gorsel, True, tema)
     except Exception:
-        return {"html": "", "css": "", "sayfa_sayisi": 0, "dizin": [], "bantlar": [], "ozel": {}, "aileler": {}}
+        return {"html": "", "css": "", "sayfa_sayisi": 0, "dizin": [], "bantlar": [], "ozel": {}, "aileler": {}, "tema": tema_adi(tema),
+                "temalar": temalar(), "iletisim": iletisim(), "ornek": {}, "dolgu": []}
 
 
 def file_url(path, query=""):

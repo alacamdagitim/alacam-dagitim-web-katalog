@@ -66,7 +66,7 @@ kodu oraya da yapıştırabilirsiniz; bu yol betikleri her temada korur.
 
 Kataloğu tam ekranda, kendi sekmesinde açmak isterseniz:
 
-Shopify yönetimi › **Online Mağaza** › **Gezinme** › **Ana menü** › **Menü öğesi ekle** →
+Shopify yönetimi › **Online Mağaza** › **Gezinme** › **Ana menü** › **Menü öğesi ekle**:
 ad: `Katalog`, bağlantı: `https://KATALOG-ADRESI/` › **Kaydet**.
 
 ## Kullanışlı adresler
@@ -81,6 +81,11 @@ ad: `Katalog`, bağlantı: `https://KATALOG-ADRESI/` › **Kaydet**.
 | `https://KATALOG-ADRESI/liste.html#/b3` | Liste görünümünde 3. harf bandı (`liste.html?bant=3` de olur) |
 | `https://KATALOG-ADRESI/liste.html#/t/surup` | Liste görünümünde bir tür (`liste.html?tur=surup` de olur) |
 | `https://KATALOG-ADRESI/index.html?yazdir=1` | Yazdırma / PDF olarak kaydetme sayfası |
+| `https://KATALOG-ADRESI/?tema=klasik` | Kataloğu başka bir tasarımla açar: `canli`, `klasik`, `vitrin`, `gorsel` (liste görünümünde `liste.html?tema=klasik`; gömülü kodda `?gomulu=1&tema=klasik`) |
+| `https://KATALOG-ADRESI/tasarimlar.html` | Dört tasarımın karşılaştırması (kapak, bant açılışı, içerik, sipariş sayfası) |
+
+Varsayılan tasarım `veri/kaynak/tasarim.json` dosyasında (`"varsayilan": "canli"`), iletişim bilgileri
+`veri/kaynak/iletisim.json` dosyasında durur; ikisi de elle düzenlenebilir.
 
 Gömülü kodda da aynısı geçerlidir: `src="https://KATALOG-ADRESI/?gomulu=1#t-surup"` sayfayı doğrudan
 Şurup türüyle açar.

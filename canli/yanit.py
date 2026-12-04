@@ -164,29 +164,37 @@ def _kitap_govdesi(k, h, parca):
 
 
 def _katalog_uret(h, p, q, veri):
-    """-> (durum, gövde, tür)"""
+    """-> (durum, gövde, tür). ?tema=<ad> kitap, ornek, ana, bant-N ve css için (bilinmeyen ad: varsayılan tema)."""
+    tema = derle.tema_adi(q.get("tema"))
     if p == "kitap":
-        return 200, _kitap_govdesi(derle.kitap(veri), h, q.get("parca")), JSON_T
+        return 200, _kitap_govdesi(derle.kitap(veri, tema), h, q.get("parca")), JSON_T
+    if p == "ornek":
+        return 200, _json(derle.ornek(veri, tema)), JSON_T
+    if p == "temalar":
+        return 200, _json({"temalar": derle.temalar()}), JSON_T
     if p == "ana":
-        return 200, derle.ana(veri), HTML_T
+        return 200, derle.ana(veri, tema), HTML_T
     if p == "arama":
         return 200, derle.arama(veri), JSON_T
     if p == "css":
-        return 200, derle.liste_css(veri), CSS_T
+        return 200, derle.liste_css(veri, tema), CSS_T
+    if p == "iletisim":
+        return 200, derle.iletisim(veri), HTML_T
     m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
-        b = derle.bant(veri, m.group(1))
+        b = derle.bant(veri, m.group(1), tema)
         if b is None:
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
-    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ana", "bant-N", "arama", "css"]}), JSON_T
+    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ornek", "temalar", "ana", "bant-N", "arama", "css",
+                                                               "iletisim"]}), JSON_T
 
 
 def katalog_get(h):
     t0 = time.monotonic()
     q = _sorgu(h)
     p = (q.get("p") or "kitap").strip().lower()
-    anahtar = p if p != "kitap" else "kitap:%s" % (q.get("parca") or "1")
+    anahtar = (p if p != "kitap" else "kitap:%s" % (q.get("parca") or "1")) + "|" + derle.tema_adi(q.get("tema"))
     try:
         if p == "veri" and h.headers.get(IC_BASLIK):
             # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın

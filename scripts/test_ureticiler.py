@@ -9,6 +9,11 @@ verisinden kurulan yapılarla (yeni / kaybolan tür, 150 tür, 400 satırlı tü
 yapılarla çağrılır. Beklenen: hiçbir durumda istisna yok, sayfa sayısı geçerli (kapak + içindekiler + her harf bandı için
 açılış + marka dizini + sipariş sayfası en az), her A4 sayfa sözleşmedeki kabı taşır, içindekiler bütün türleri ve marka
 dizini bütün tür × marka çiftlerini sayfa numarasıyla verir, hiçbir satır kaybolmaz, dosya yazılmaz.
+Dört tasarım teması (canli, klasik, vitrin, gorsel) gerçek ve değiştirilmiş veriyle aynı kontrollerden geçer. Ayrıca: üretilen
+HTML/CSS/JS ile site/ altındaki statik dosyalarda ok karakteri (U+2190–U+21FF, U+2B00–U+2BFF; telefonlarda emoji olur) yoktur,
+kalabalık aileler (SATIR_ESIK ve üstü) satır olarak çizilir, iletişim bilgileri kapakta, her içerik sayfasının altında, bant
+açılışlarında ve sipariş sayfasındadır.
+    python3 -I scripts/test_ureticiler.py --tarayici    her tema × (gerçek, değiştirilmiş veri) headless Chrome'da: 0 taşma
 Python 3.9, yalnızca standart kütüphane.
 """
 import copy
@@ -250,9 +255,11 @@ def satir_sayisi(y):
     return sum(len(ku.rows_of(f)) for f in aileler(t)), len(t["bolumler"])
 
 
-def kontrol_kitap(ad, y, urunler, out):
+def kontrol_kitap(ad, y, urunler, out, tema=None):
     t0 = time.time()
-    r = ku.kitap_uret(y, urunler, gorsel="cdn")
+    r = ku.kitap_uret(y, urunler, gorsel="cdn", tema=tema)
+    if tema:
+        ad = ad + " [" + tema + "]"
     dt = time.time() - t0
     hatalar = []
     for k in ("html", "css", "sayfa_sayisi", "dizin", "aileler"):
@@ -273,12 +280,15 @@ def kontrol_kitap(ad, y, urunler, out):
         hatalar.append("kapak/içindekiler/marka dizini/sipariş yerinde değil")
     if [p[3] for p in pages if p[2] == "_bant"] != [str(k) for k in sorted({ku.sec_bant(s_)["no"] for s_ in t["bolumler"]})]:
         hatalar.append("bant açılışları eksik ya da sırasız")
-    for p in pages:
-        if p[2] and p[2][0] != "_":
-            b = next((s_ for s_ in t["bolumler"] if s_["no"] == p[2]), None)
-            if b is None or p[3] != str(ku.sec_bant(b)["no"]) or p[4].upper() != ku.sec_bant(b)["renk"].upper():
-                hatalar.append("içerik sayfası %s: tür/bant/renk tutarsız" % p[0])
-                break
+    if r.get("tema") != ku.tema_adi(tema):
+        hatalar.append("tema %r != %r" % (r.get("tema"), ku.tema_adi(tema)))
+    with ku.tema_baglami(tema):
+        for p in pages:
+            if p[2] and p[2][0] != "_":
+                b = next((s_ for s_ in t["bolumler"] if s_["no"] == p[2]), None)
+                if b is None or p[3] != str(ku.sec_bant(b)["no"]) or p[4].upper() != ku.sec_bant(b)["renk"].upper():
+                    hatalar.append("içerik sayfası %s: tür/bant/renk tutarsız" % p[0])
+                    break
     if len(r["dizin"]) != n_secs:
         hatalar.append("dizin %d != bölüm %d" % (len(r["dizin"]), n_secs))
     if len(r.get("bantlar") or []) != n_bant:
@@ -346,9 +356,11 @@ def yerlesen_satir(y, urunler):
     return len(seen)
 
 
-def kontrol_site(ad, y, urunler, out):
+def kontrol_site(ad, y, urunler, out, tema=None):
     t0 = time.time()
-    r = wu.site_uret(y, urunler)
+    r = wu.site_uret(y, urunler, tema=tema)
+    if tema:
+        ad = ad + " [" + tema + "]"
     dt = time.time() - t0
     hatalar = []
     for k in ("ana", "arama", "css"):
@@ -373,6 +385,135 @@ def kontrol_site(ad, y, urunler, out):
     out.append((ad, "site", len([k for k in r if k.startswith("bant-")]), round(dt, 2), rows, hatalar))
 
 
+# her tema bu vakalarla da sınanır (varsayılan tema bütün vakalarla)
+TEMA_VAKALARI = ("gerçek yapı", "yeni tür", "150 tür", "400 satırlı tür", "400 satırlı aile", "None alanlar", "çok uzun metin",
+                 "yanlış türler", "türü/markası boş ürün")
+OK_RE = re.compile("[\u2190-\u21ff\u2b00-\u2bff]")
+STATIK_UZANTI = {".html", ".js", ".css", ".md", ".svg", ".json", ".txt"}
+
+
+def ok_karakteri(ad, metin, hatalar):
+    m = OK_RE.search(metin or "")
+    if m:
+        i = m.start()
+        hatalar.append("%s: ok karakteri U+%04X: %r" % (ad, ord(m.group(0)), metin[max(0, i - 40):i + 10]))
+
+
+def ek_kontroller(out):
+    """Oklar, satır düzeni, iletişim, temalar."""
+    hatalar = []
+    t0 = time.time()
+    for tema in ku.TEMA_SIRASI:
+        r = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema=tema)
+        ok_karakteri("kitap " + tema + " html", r["html"], hatalar)
+        ok_karakteri("kitap " + tema + " css", r["css"], hatalar)
+        sr = wu.site_uret(YAPI, URUNLER, tema=tema)
+        for k, v in sr.items():
+            if isinstance(v, str):
+                ok_karakteri("site " + tema + " " + k, v, hatalar)
+        # iletişim: kapak, içerik sayfası altı, bant açılışı, sipariş sayfası
+        c = ku.iletisim()
+        parca = re.split(r'(?=<section class="sayfa)', r["html"])
+        for p in parca:
+            m = re.search(r'data-bolum="([^"]*)"', p)
+            if not m:
+                continue
+            b = m.group(1)
+            gerek = {"_kapak": ("eposta", "telefon", "adres", "web"), "_bant": ("eposta", "telefon", "web"),
+                     "_siparis": ("eposta", "telefon", "adres", "saatler", "instagram")}.get(b, ("eposta", "telefon", "web", "adres"))
+            for k in gerek:
+                if ku.e(c[k].split(" · ")[0]) not in p:
+                    hatalar.append("%s: %s sayfasında iletişim eksik: %s" % (tema, b, k))
+                    break
+        # E: kalabalık aileler satır olarak
+        if tema == "canli":
+            ctx = ku.Ctx(ku.temiz_yapi(YAPI), ku.temiz_urunler(URUNLER))
+            with ku.tema_baglami(tema):
+                _pg, _bi, _st, fams = ku.paginate(ctx)
+            for f in fams:
+                if f.kind != "vitrin":
+                    continue
+                for sg, rs in f.parts:
+                    seg = next((s_ for s_ in f.segs if any(u.get("row") is rs[0] or rs[0] in (u.get("cells") or []) for u in s_.units)), None) if rs else None
+                    satir = seg is not None and seg.kind == "table" and seg.extra.get("satir")
+                    if (len(rs) >= ku.SATIR_ESIK) != bool(satir):
+                        hatalar.append("satır düzeni: %s / %s (%d ürün) %s" % (f.title, (sg or {}).get("baslik") or "-", len(rs),
+                                                                                "satır olmalı" if len(rs) >= ku.SATIR_ESIK else "hücre olmalı"))
+            for adlar in (("Unicomix topping sosları",), ("Monin şurupları",), ("DaVinci Gourmet şurupları",), ("FO şurupları, 700 ml",),
+                          ("FO Fodekor şeker hamurları, 1 kg",), ("FO kek karışımları",)):
+                f = next((f for f in fams if f.title.startswith(adlar[0])), None)
+                if f is None or f.layout != "satir":
+                    hatalar.append("satır düzeni bekleniyordu: " + adlar[0])
+    # statik dosyalar
+    for p in sorted((ROOT / "site").rglob("*")):
+        if p.is_file() and p.suffix in STATIK_UZANTI:
+            ok_karakteri("site/" + str(p.relative_to(ROOT / "site")), p.read_text(encoding="utf-8", errors="replace"), hatalar)
+    for k, v in (("katalog_uret.JS", ku.JS), ("web_uret.CSS", wu.CSS), ("web_uret.JS", wu.JS)):
+        ok_karakteri(k, v, hatalar)
+    if ku.tema_adi("yok-boyle-tema") != ku.varsayilan_tema() or ku.tema_adi("KLASİK") != "klasik":
+        hatalar.append("tema adı çözümlemesi")
+    out.append(("oklar · satırlar · iletişim", "ek", len(ku.TEMA_SIRASI), round(time.time() - t0, 2), "-", hatalar))
+
+
+def tarayici_denetimi(out):
+    """Her tema × (gerçek veri, değiştirilmiş veri) headless Chrome'da çizilir; sayfa denetimi (katalog_uret.JS) 0 taşma vermeli."""
+    import functools
+    import html as H
+    import shutil
+    import subprocess
+    import tempfile
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    chrome = ku.CHROME
+    if not Path(chrome).exists():
+        out.append(("tarayıcı denetimi", "chrome", 0, 0, "-", ["Chrome yok: " + chrome]))
+        return
+    tmp = Path(tempfile.mkdtemp(prefix="katalog-denetim-"))
+    (tmp / "fontlar").symlink_to(ROOT / "site" / "fontlar")
+    for f in ("logo-yatay.png", "qrcode.min.js"):
+        (tmp / f).symlink_to(ROOT / "site" / f)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(type("I", (SimpleHTTPRequestHandler,), {"log_message": lambda *a: None}),
+                                                                  directory=str(tmp)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    veriler = [("gerçek", YAPI, URUNLER)]
+    for ad in ("400 satırlı tür", "çok uzun metin"):
+        yf, ur = next((v[1], v[2]) for v in VAKALAR if v[0] == ad)
+        y = yf()
+        if ur is None and isinstance(y, tuple):
+            y, ur = y
+        veriler.append((ad, y, ur))
+    try:
+        for tema in ku.TEMA_SIRASI:
+            for vad, y, ur in veriler:
+                t0 = time.time()
+                r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tema)
+                doc = ('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>' + r["css"] + ku.CSS_BELGE + '</style></head><body>' +
+                       r["html"] + '<script src="/qrcode.min.js"></script><script>' + ku.JS + '</script></body></html>')
+                f = tmp / ("k-%s.html" % tema)
+                f.write_text(doc, encoding="utf-8")
+                prof = tmp / ".profil"
+                res = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(prof),
+                                      "--virtual-time-budget=90000", "--window-size=1000,1400", "--dump-dom",
+                                      "http://127.0.0.1:%d/%s?denetim=1" % (port, f.name)], capture_output=True, timeout=600)
+                m = re.search(r'<pre id="denetim-sonuc">(.*?)</pre>', res.stdout.decode("utf-8", "replace"), re.S)
+                hatalar = []
+                if not m:
+                    hatalar.append("denetim okunamadı")
+                else:
+                    d = json.loads(H.unescape(m.group(1)))
+                    if d["pages"] != r["sayfa_sayisi"]:
+                        hatalar.append("sayfa %d != %d" % (d["pages"], r["sayfa_sayisi"]))
+                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap"):
+                        if d[k]:
+                            hatalar.append("%s %d: %s" % (k, len(d[k]), json.dumps(d[k][0], ensure_ascii=False)[:160]))
+                out.append(("tarayıcı · %s [%s]" % (vad, tema), "chrome", r["sayfa_sayisi"], round(time.time() - t0, 2),
+                            "dolgu %d" % len(r.get("dolgu") or []), hatalar))
+    finally:
+        srv.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     before = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     out = []
@@ -380,17 +521,25 @@ def main():
         y = yf()
         if ur is None and isinstance(y, tuple):
             y, ur = y
-        for fn in (kontrol_kitap, kontrol_site):
-            try:
-                fn(ad, y, ur, out)
-            except Exception as ex:      # üreticinin kendisi istisna fırlatmamalı
-                out.append((ad, fn.__name__, 0, 0, 0, ["İSTİSNA: %r" % ex]))
+        temalar = [None] + ([t for t in ku.TEMA_SIRASI if t != ku.varsayilan_tema()] if ad in TEMA_VAKALARI else [])
+        for tema in temalar:
+            for fn in (kontrol_kitap, kontrol_site):
+                try:
+                    fn(ad, y, ur, out, tema)
+                except Exception as ex:      # üreticinin kendisi istisna fırlatmamalı
+                    out.append((ad, fn.__name__, 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        ek_kontroller(out)
+    except Exception as ex:
+        out.append(("ek kontroller", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    if "--tarayici" in sys.argv:
+        tarayici_denetimi(out)
     after = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     bad = 0
-    print("%-28s %-6s %7s %7s %7s  %s" % ("vaka", "işlev", "sayfa", "sn", "satır", "sonuç"))
+    print("%-38s %-6s %7s %7s %9s  %s" % ("vaka", "işlev", "sayfa", "sn", "satır", "sonuç"))
     for ad, fn, n, dt, rows, h in out:
         bad += bool(h)
-        print("%-28s %-6s %7s %7s %7s  %s" % (ad, fn, n, dt, rows, "tamam" if not h else "; ".join(h[:4])))
+        print("%-38s %-6s %7s %7s %9s  %s" % (ad, fn, n, dt, rows, "tamam" if not h else "; ".join(h[:4])))
     if before != after:
         print("HATA: cikti/ altında dosya değişti")
         bad += 1

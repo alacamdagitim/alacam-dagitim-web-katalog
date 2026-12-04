@@ -10,6 +10,25 @@ Hedef: katalog, Shopify'daki güncel veriden kendiliğinden üretilir. Elle yeni
 5. Daha çok görsel, daha etkileşimli, daha renkli.
 6. Düzeni yalnız Shopify belirler (sahibin kararı, 4 Aralık 2026): bölüm = Shopify ürün türü (`productType`), grup = marka (`vendor`). Site menüsü, koleksiyonlar ve elle yazılmış yerleşim kuralları kullanılmaz (`site_menu.txt`, `tur_esleme.json` silindi). Aile mantığı yalnız satırların nasıl gruplanıp çizildiğini belirler, ürünün nerede durduğunu ya da görünüp görünmediğini belirlemez.
 
+## Kullanıcının istekleri (4 Aralık 2026, ikinci tur)
+1. Renk ve genel tasarımda seçenek: dört tema, tek üretici (aşağıda **Tasarım temaları**); karşılaştırma `site/tasarimlar.html`.
+2. Daha çok ürün görseli: sayfa sonu fotoğraf dolgusu, kapakta ve bant açılışlarında daha çok görsel.
+3. Adres ve e-posta her yerde: `veri/kaynak/iletisim.json` (sahibi düzenler) kapakta, her içerik sayfasının altında, bant açılışlarında, sipariş sayfasında, görüntüleyici çekmecesinde ve liste görünümünde.
+4. Telefonda ok karakteri (U+2197) renkli emoji olarak çiziliyordu: bütün ok işaretleri satır içi SVG (`stroke: currentColor`). `scripts/test_ureticiler.py` üretilen HTML/CSS/JS'de ve `site/` dosyalarında U+2190–U+21FF ve U+2B00–U+2BFF aralığını yasaklar.
+5. Çok ürünlü aileler satır olarak: tek varyantlı kardeşlerden oluşan aile ya da alt grup `SATIR_ESIK` (8) ve üstü ürün taşıyorsa her ürün kendi görselli satırında (8 mm satır, 7 mm görsel; sütunlar stok kodu, ürün + alt satır, hacim/ölçü, koli içi, barkod, bağlantı). Küçük kümeler hücre olarak kalır. Liste görünümü aynı kuralı izler.
+
+## Tasarım temaları
+`scripts/katalog_uret.py` > `TEMALAR` tablosu: her tema bant paleti (`palet`), ölçü geçersiz kılmaları (`olcu`: modül sabitleri, sayfalama aynı değerlerle yapılır), bayraklar (`bayrak`: kapak, açılış, tür başlığı türü, görsel sayıları, dolgu ızgarası) ve CSS ekleri (`TEMA_CSS`; liste görünümü için `web_uret.WEB_TEMA_CSS`). `tema_baglami(ad)` üretim süresince temayı etkin kılar (kilitli; çıkışta geri alır).
+| Tema | Fikir |
+|---|---|
+| `canli` | Bugünkü tasarım: doygun bant renkleri, beyaz sayfa; çizgi, hiza, boşluk. |
+| `klasik` | v1 ruhu, Uline gibi: v1 paleti (koyu tonlar), bant renginde tablo başlık çubukları ve beyaz büyük harf etiketler, zebra satırlar, büyük harfli aile başlıkları; mürekkep üst bloklu kapak ve harf bandı kartları. |
+| `vitrin` | v2 renk havası: sarı imza (sayfa numarası, "Mağazada gör", tür başlığı alt çizgisi), açık renkli tür panelleri, açık gri aile başı panelleri, gri karelerde büyük görseller. |
+| `gorsel` | Canlı + bol görsel: kesik ürün kartlarından kolaj kapak, 15 görselli açılış mozaiği, büyük kahraman görselli tür başlıkları, büyük satır görselleri. |
+Varsayılan tema `veri/kaynak/tasarim.json` > `"varsayilan"` (yoksa `VARSAYILAN_TEMA = "canli"`). Bilinmeyen tema adı varsayılana düşer. Köşeler her temada kare; hap etiket yok.
+
+**Fotoğraf dolgusu:** sayfalama bittikten sonra, `DOLGU_MIN` (30 mm) ya da daha çok boşlukla biten içerik sayfasına sayfadaki türlerin o sayfada görünmeyen görsellerinden ızgaraya oturan bir şerit / kolaj (2+ satırda ilk kare 2 × 2) eklenir; her görsel `.foto` + `data-galeri`/`data-url` taşır. İçeriği asla itmez (yalnız boş alana yerleşir). Kitap yanıtında `dolgu` dolgu alan sayfaların listesidir.
+
 ## Düzen: tür → marka, harf bantları
 - **Bölümler** ACTIVE ürünlerin `productType` değerleridir, Türkçe alfabeyle A–Z (büyük/küçük harf duyarsız; Ç C'den, Ğ G'den, İ I'dan, Ö O'dan, Ş S'den, Ü U'dan sonra). Türü boş ürünler en sonda tek bölümde: "Türü girilmemiş ürünler". Shopify'da yazımı farklı iki tür (ör. "Kapak" ve "KAPAK") iki ayrı bölümdür; birleştirme Shopify'da yapılır (`veri/yapi_raporu.md` > 4 yakın adları listeler).
 - **Gruplar** bir türdeki markalardır, Türkçe A–Z; markası boş ürünler en sonda "Markasız". Her grupta tek yaprak (aynı ad).
@@ -37,6 +56,8 @@ Her renkten `--bolum-yazi`, `--bolum-ust`, `--bolum-no` kontrast değişkenleri 
 - `GET /api/katalog?p=veri` → Shopify Admin API'den okunan, normalleştirilmiş ürün verisi (JSON).
 - `GET /api/katalog?p=kitap` → sayfa çevirmeli görünümün bütün A4 sayfaları (HTML parçası + meta).
 - `GET /api/katalog?p=bolum-03` (01–07), `?p=ana`, `?p=arama` → liste görünümünün parçaları.
+- `&tema=<canli|klasik|vitrin|gorsel>` → `kitap`, `ornek`, `ana`, `bant-N`, `css` o temayla (tema başına ayrı önbellek). `?p=ornek&tema=…` tasarım karşılaştırmasının dört örnek sayfası; `?p=temalar` tema listesi; `?p=iletisim` iletişim bloğu (HTML).
+- Görüntüleyici `index.html?tema=…` (gömülü `?gomulu=1&tema=…` ve baskı `?yazdir=1&tema=…` dahil), liste `liste.html?tema=…`, karşılaştırma `tasarimlar.html`.
 - `GET /api/durum` → bağlantı ve son derleme tanısı (gizli bilgi içermez).
 - Önbellek: her yanıt `Cache-Control: public, s-maxage=60, stale-while-revalidate=604800` ile döner. Ziyaretçi hep önbellekteki kopyayı anında alır; kopya bir dakikadan eskiyse arka planda yenilenir. Ayrı zamanlayıcı ya da webhook gerekmez.
 - Sayfa işlevleri veriyi önce kendi `?p=veri` adresinden (önbellekten) ister; olmazsa aynı süreç içinde Shopify'dan okur.
@@ -73,10 +94,10 @@ Her renkten `--bolum-yazi`, `--bolum-ust`, `--bolum-no` kontrast değişkenleri 
 - `meta`: `tur`, `marka`, `bant`, `bolum`, `grup`, `aile`, `kontrol` (ürün girdi = yerleşen, satır girdi = çıktı), `uyarilar`.
 
 ### Sayfa üreticileri (B üretir)
-- `katalog_uret.kitap_uret(yapi: dict, urunler: list, *, gorsel: str = "cdn") -> dict`
+- `katalog_uret.kitap_uret(yapi: dict, urunler: list, *, gorsel: str = "cdn", tema: str = None) -> dict` (ek anahtarlar: `tema`, `temalar`, `iletisim`, `ornek` {kapak, acilis, icerik, siparis}, `dolgu`)
   döner: `{"html": "<section class=\"sayfa\" …>…</section>…", "css": "…", "sayfa_sayisi": N, "dizin": [{"no","ad","sayfa","son","renk","bant","gruplar":[{"ad","sayfa","yapraklar":[]}]}], "bantlar": [{"no","etiket","harfler","renk","sayfa","son","turler":[no…]}], "ozel": {"icindekiler","markalar","siparis",…: sayfa}, "aileler": {aile_id: sayfa_no}}` — `dizin` türler (gruplar = markalar), `bantlar` harf bantları (sayfa = açılış).
   `gorsel="cdn"`: görseller doğrudan `cdn.shopify.com` adresleriyle (`width` parametresi) gelir, yerel dosya ya da `sips`/`curl` kullanılmaz. `gorsel="yerel"`: bugünkü davranış (PDF için).
-- `web_uret.site_uret(yapi: dict, urunler: list) -> dict[str, str]` : `{"ana": html_parcasi, "bant-1": …, "bant-8": …, "arama": json_metni, "css": …}` (yalnız ürünü olan bantlar). Arama dizini `s` satırları türlerdir: `[no, ad, bant sayfası, bant no]`.
+- `web_uret.site_uret(yapi: dict, urunler: list, *, tema: str = None) -> dict[str, str]` (ek: `iletisim`, `tema`) : `{"ana": html_parcasi, "bant-1": …, "bant-8": …, "arama": json_metni, "css": …}` (yalnız ürünü olan bantlar). Arama dizini `s` satırları türlerdir: `[no, ad, bant sayfası, bant no]`.
 - İkisi de dosya sistemine yazmaz, ağ kullanmaz, hiçbir veri durumunda istisna fırlatmaz.
 
 ### Sayfa HTML'i (B üretir, C kullanır)

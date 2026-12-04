@@ -1,13 +1,14 @@
 /* Alaçam katalog · ürün görsel galerisi (kitap ve liste görünümü ortak).
    window.AlacamGaleri.ac({gorseller:[url…], baslik, url, baslangic})
-   window.AlacamGaleri.ogeden(el) → .foto[data-galeri] (ya da yalnız <img>) öğesinden seçenekler */
+   window.AlacamGaleri.ogeden(el): .foto[data-galeri] (ya da yalnız <img>) öğesinden seçenekler */
 (function(){
 "use strict";
 var d=document,de=d.documentElement;
 var IKON={
   kapa:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>',
   geri:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg>',
-  ileri:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg>'
+  ileri:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg>',
+  ok:'<svg class="g-ok-i" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>'
 };
 var dlg,sahne,img,baslikEl,sayEl,magaza,seritler,okG,okI,ipucu;
 var liste=[],i=0,donus=null,acikti=false;
@@ -26,7 +27,7 @@ function kur(){
   if(dlg)return;
   dlg=d.createElement("dialog");dlg.className="g-kutu";dlg.setAttribute("aria-labelledby","g-baslik");
   dlg.innerHTML='<div class="g-bas"><h2 id="g-baslik"></h2><span class="g-say" aria-live="polite"></span>'+
-    '<a class="g-magaza" target="_blank" rel="noopener">Mağazada gör <span aria-hidden="true">↗</span></a>'+
+    '<a class="g-magaza" target="_blank" rel="noopener">Mağazada gör '+IKON.ok+'</a>'+
     '<button type="button" class="g-btn g-kapa" aria-label="Galeriyi kapat" title="Kapat (Esc)">'+IKON.kapa+'</button></div>'+
     '<div class="g-sahne"><img alt="" draggable="false"><button type="button" class="g-ok g-ok--geri" aria-label="Önceki görsel">'+IKON.geri+
     '</button><button type="button" class="g-ok g-ok--ileri" aria-label="Sonraki görsel">'+IKON.ileri+'</button><p class="g-ipucu"></p></div>'+

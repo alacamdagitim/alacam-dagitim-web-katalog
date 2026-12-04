@@ -7,6 +7,10 @@
 "use strict";
 var d=document,de=d.documentElement,W=window,qs=new URLSearchParams(location.search),GM=qs.get("gomulu")==="1";
 var API=de.getAttribute("data-api")||"/api/katalog";
+/* tasarım teması (?tema=…): parçalar ve CSS o temayla istenir; kitap görünümü bağlantısı da taşır */
+var TEMA=(qs.get("tema")||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,20);
+function tq(){return TEMA?"&tema="+TEMA:""}
+function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");if(TEMA)a.push("tema="+TEMA);if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 var PDF_DOSYA="/alacam-katalog.pdf";
 var icerik,parcaBellek={},simdiki=null,TUR_BANT=null;
 var BANT_AD={1:"A–B",2:"C–J",3:"K",4:"L–P",5:"R–S",6:"Ş",7:"T–Z",8:"Türü girilmemiş"};
@@ -45,7 +49,7 @@ function turBandi(tur){
 
 /* ---------- parça yükleme ---------- */
 function parcaGetir(p){
-  if(!parcaBellek[p])parcaBellek[p]=fetch(API+"?p="+encodeURIComponent(p),{credentials:"same-origin",headers:{"Accept":"application/json, text/html;q=0.9"}}).then(function(r){
+  if(!parcaBellek[p])parcaBellek[p]=fetch(API+"?p="+encodeURIComponent(p)+(p==="arama"?"":tq()),{credentials:"same-origin",headers:{"Accept":"application/json, text/html;q=0.9"}}).then(function(r){
     if(!r.ok)throw new Error("Sunucu yanıtı: "+r.status);
     var t=(r.headers.get("content-type")||"").toLowerCase();
     return r.text().then(function(m){
@@ -79,7 +83,7 @@ function parcaHazirla(p){
 /* liste CSS'i sunucudan (?p=css); gelmezse yerel kopya (liste-temel.css) kalır */
 var cssHazir=null;
 function cssYukle(){
-  if(!cssHazir)cssHazir=fetch(API+"?p=css",{credentials:"same-origin"}).then(function(r){
+  if(!cssHazir)cssHazir=fetch(API+"?p=css"+tq(),{credentials:"same-origin"}).then(function(r){
     if(!r.ok||!/css/i.test(r.headers.get("content-type")||""))return;
     return r.text().then(function(css){
       if(!/\{/.test(css))return;
@@ -91,7 +95,7 @@ function cssYukle(){
 }
 function yukleniyor(){icerik.innerHTML='<div class="w l-yuk" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="vh" role="status">Yükleniyor…</p>'}
 function hata(e,yeniden){
-  icerik.innerHTML='<div class="w l-hata" role="alert"><h2>Bu sayfa şu an yüklenemedi</h2><p>Bağlantınızı kontrol edip yeniden deneyin. Ürünlerin tamamı mağazamızda da yer alıyor.</p><button type="button">Tekrar dene</button> <a class="mg" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=web" target="_blank" rel="noopener">Mağazaya git ↗</a><p class="sr-say">'+esc(e&&e.message||"")+'</p></div>';
+  icerik.innerHTML='<div class="w l-hata" role="alert"><h2>Bu sayfa şu an yüklenemedi</h2><p>Bağlantınızı kontrol edip yeniden deneyin. Ürünlerin tamamı mağazamızda da yer alıyor.</p><button type="button">Tekrar dene</button> <a class="mg" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=web" target="_blank" rel="noopener">Mağazaya git <svg class="ik" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg></a><p class="sr-say">'+esc(e&&e.message||"")+'</p></div>';
   icerik.querySelector("button").addEventListener("click",yeniden);
 }
 function goster(r,ilk){
@@ -141,7 +145,7 @@ mq.addEventListener?mq.addEventListener("change",function(){var nv=d.getElementB
 /* kitap görünümü bağlantısı: bulunulan bandın açılışına (#bant-3) */
 function $kitap(){
   var a=d.getElementById("l-kitap");
-  a.href="index.html"+(GM?"?gomulu=1":"")+(simdiki&&simdiki.bant?"#bant-"+simdiki.bant:"");
+  a.href="index.html"+sorgu()+(simdiki&&simdiki.bant?"#bant-"+simdiki.bant:"");
 }
 
 /* ---------- arama (web/katalog.js uyarlaması; bütün sonuçlar gösterilebilir) ---------- */
@@ -274,8 +278,15 @@ function tik(e){
 
 /* ---------- PDF ---------- */
 var pdfHazir=false;
-function pdfAdresi(){return pdfHazir?PDF_DOSYA:"index.html?yazdir=1"}
+function pdfAdresi(){return pdfHazir?PDF_DOSYA:"index.html?yazdir=1"+tq()}
+/* iletişim bloğu: sunucudan (?p=iletisim, kaynağı veri/kaynak/iletisim.json); gelmezse sayfadaki kopya kalır */
+function iletisimYukle(){
+  fetch(API+"?p=iletisim",{credentials:"same-origin"}).then(function(r){return r.ok?r.text():""}).then(function(h){
+    if(h&&/<dl/.test(h)){var k=d.getElementById("l-iletisim");if(k)k.innerHTML=h}
+  }).catch(function(){});
+}
 function pdfKur(){
+  [d.getElementById("l-pdf"),d.getElementById("l-pb")].forEach(function(a){if(a)a.href=pdfAdresi()});
   fetch(PDF_DOSYA,{method:"HEAD",cache:"no-store"}).then(function(r){
     if(r.ok&&/pdf/i.test(r.headers.get("content-type")||"")){
       pdfHazir=true;
@@ -288,7 +299,7 @@ function pdfKur(){
 function init(){
   icerik=d.getElementById("l-icerik");
   d.addEventListener("click",tik);
-  initSearch();pdfKur();
+  initSearch();pdfKur();iletisimYukle();
   W.addEventListener("hashchange",function(){goster(rota())});
   goster(rota(),true).then(function(){if(qs.get("test")==="etkilesim")testi()});
 }
