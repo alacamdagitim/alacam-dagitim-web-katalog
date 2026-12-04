@@ -35,7 +35,9 @@ def main(argv):
     port = int(argv[argv.index("--port") + 1]) if "--port" in argv else 8780
     katalog = _modul("api_katalog", ROOT / "api" / "katalog.py").handler
     durum = _modul("api_durum", ROOT / "api" / "durum.py").handler
-    yollar = {"/api/katalog": katalog, "/api/durum": durum}
+    sayfa = _modul("api_sayfa", ROOT / "api" / "sayfa.py").handler
+    yollar = {"/api/katalog": katalog, "/api/durum": durum, "/api/sayfa": sayfa,
+              "": sayfa, "/index.html": sayfa}   # Vercel'deki rewrites ile aynı
 
     class Isleyici(SimpleHTTPRequestHandler):
         def _api(self):
@@ -55,7 +57,7 @@ def main(argv):
             super().do_HEAD()
 
         def end_headers(self):
-            if not urlsplit(self.path).path.startswith("/api/"):
+            if not urlsplit(self.path).path.startswith("/api/") and urlsplit(self.path).path not in ("/", "/index.html"):
                 self.send_header("Cache-Control", "no-store")
             super().end_headers()
 
