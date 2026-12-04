@@ -4117,9 +4117,16 @@ def kunye_puani(r, fam):
 
 
 def vurgu_adaylari(satirlar, R):
-    """C.2: görseli olan, daha önce öne çıkmamış, kapakta ya da kenarda kullanılmamış satırlar; sıralı. -> [(satır, aile, url, temiz)]"""
+    """C.2: görseli olan, daha önce öne çıkmamış, kapakta ya da kenarda kullanılmamış satırlar; sıralı. -> [(satır, aile, url, temiz)]
+    v3 (D.1): aynı sayfanın tür bandındaki ürünler seçilmez; yalnız bant türün bütün ürünlerini gösterdiği için hiç aday kalmıyorsa
+    (az ürünlü tür: Buz Kovası) bant ürünleri de aday olur, dar kolonun yanı boş kalmaz."""
     yasak = set(getattr(R, "vurgu_kul", {}) or {}) | set(getattr(R, "kapak_kul", set()) or set()) | set(getattr(R, "kenar_kul", set()) or set())
-    yasak |= set(getattr(R, "bant_sayfa", set()) or set())       # v3 (D.1): aynı sayfanın tür bandındaki ürünler
+    bant = set(getattr(R, "bant_sayfa", set()) or set())
+    ad = _vurgu_adaylari(satirlar, R, yasak | bant)
+    return ad if ad or not bant else _vurgu_adaylari(satirlar, R, yasak)
+
+
+def _vurgu_adaylari(satirlar, R, yasak):
     out, gorulen = [], set()
     for k, (r, fam, yc) in enumerate(satirlar):
         hd = r.get("handle")
