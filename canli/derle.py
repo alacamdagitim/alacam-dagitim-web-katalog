@@ -445,7 +445,8 @@ def ornek(veri, tema=None, kapak=None, renk=None):
         m = re.search(r'data-no="(\d+)"', sec)
         if m:
             sayfalar[int(m.group(1))] = sec
-    secim = [(a, o.get(a)) for a in ("kapak", "acilis", "icerik", "tur", "kenar", "surup", "siparis") if o.get(a) in sayfalar]
+    secim = [(a, o.get(a)) for a in ("kapak", "acilis", "icerik", "tur", "kenar", "surup", "siparis", "baz", "fo", "davinci", "cift", "dar",
+                                     "barsos", "teknik") if o.get(a) in sayfalar]
     if not secim and sayfalar:
         nos = sorted(sayfalar)
         secim = [("kapak", nos[0]), ("siparis", nos[-1])]
@@ -453,7 +454,7 @@ def ornek(veri, tema=None, kapak=None, renk=None):
             "renk": (k.get("meta") or {}).get("renk"), "sayfa_boyu": k.get("sayfa_boyu") or [210.0, 297.0],
             "temalar": k.get("temalar") or temalar(), "css": k.get("css") or "",
             "sayfa_sayisi": k.get("sayfa_sayisi"), "sayfalar": [{"ad": a, "no": n} for a, n in secim],
-            "html": "".join(sayfalar[n] for _a, n in secim)}
+            "html": "".join(sayfalar[n] for n in sorted({n for _a, n in secim}))}
 
 
 def _site(veri, tema=None, renk=None):

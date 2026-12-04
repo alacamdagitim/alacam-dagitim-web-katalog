@@ -13,7 +13,9 @@ Dokuz tasarım teması (atmosfer, secki, satir, urunkarti, yatay, canli, klasik,
 kartlar) × her palet (sakin, gecis, marka, canli) ile aynı kontrollerden geçer. Ayrıca: üretilen
 HTML/CSS/JS ile site/ altındaki statik dosyalarda ok karakteri (U+2190–U+21FF, U+2B00–U+2BFF; telefonlarda emoji olur) yoktur,
 kalabalık aileler (SATIR_ESIK ve üstü) satır olarak çizilir, iletişim bilgileri kapakta, her içerik sayfasının altında, bant
-açılışlarında ve sipariş sayfasındadır.
+açılışlarında ve sipariş sayfasındadır. Atmosfer v2: kart yok, dar kolon kuralı (her dar aile 110 mm'ye kesilmeden sığar, blokları dar
+çizilir, şartnamedeki örnekler), vurgu paneli yerleşimi (dar bölgenin içinde, bölgede en çok iki panel), her ürün bir kez öne çıkar
+(kapak ve kenar görseli hariç), aynı veriyle iki üretim bayt bayt aynı.
     python3 -I scripts/test_ureticiler.py --tarayici    her tema × (gerçek, değiştirilmiş veri) headless Chrome'da: 0 taşma
 Python 3.9, yalnızca standart kütüphane.
 """
@@ -495,9 +497,118 @@ def ek_kontroller(out):
     out.append(("oklar · satırlar · iletişim · kapak · renk", "ek", len(ku.TEMA_SIRASI), round(time.time() - t0, 2), "-", hatalar))
 
 
+# Atmosfer v2 (oneriler/atmosfer-v2-sartname.md): dar kolon kuralı, vurgu paneli yerleşimi, her ürün bir kez öne çıkar, belirlenimlilik
+V2_BEKLENEN = (("Unicomix bazları, 700 ml", True, None), ("FO Madame Sorrel", True, "single"), ("DaVinci Gourmet şurupları", True, None),
+               ("Unicomix bar sosları", True, None), ("Baskılı ıslak mendil", True, None), ("Şeffaf kilitsiz flat bottom torba", True, None),
+               ("Bakır çay kazanı demlik", True, "liste"), ("Decorelax bar standları", False, None), ("Rubikap kadehleri", False, None),
+               ("Bakır Pro Compact elektrikli çay makinesi", False, "teknik"))
+
+
+def atmosfer_v2_kontrolleri(out):
+    hatalar = []
+    t0 = time.time()
+    r1 = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer")
+    r2 = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer")
+    if r1["html"] != r2["html"] or r1.get("vurgu") != r2.get("vurgu"):
+        hatalar.append("belirlenimlilik: aynı veriyle iki üretim farklı")
+    h = r1["html"]
+    # 1. kart yok; aile başında görsel yok; tek ürün satırı 14 mm
+    for k in ("vc--k", 'class="vg"', "fims", "tub--k"):
+        if k in h:
+            hatalar.append("atmosfer HTML'inde olmamalı: " + k)
+    for m in re.finditer(r'<div class="blk (?:dar )?fam fam--s fam--t"[^>]*data-h="([\d.]+)"', h):
+        if abs(float(m.group(1)) - 14.0) > 0.01:
+            hatalar.append("tek ürün satırı %s mm" % m.group(1))
+            break
+    if 'fam--t' not in h:
+        hatalar.append("tek ürün satırı (fam--t) yok")
+    # 2. dar kuralı: her dar aile koşulları sağlar; bloklarının hepsi dar çizilir; şartnamedeki örnekler
+    ctx = ku.Ctx(ku.temiz_yapi(YAPI), ku.temiz_urunler(URUNLER))
+    with ku.tema_baglami("atmosfer"):
+        pages, _bi, _st, fams = ku.paginate(ctx)
+        body_h = ku.BODY_H
+        for f in fams:
+            if not f.dar:
+                continue
+            if f.layout not in ("liste", "satir", "single") or any(s_.kind != "table" or s_.twocol or s_.title for s_ in f.segs) or f.dropped:
+                hatalar.append("dar aile düzeni: " + f.title)
+                continue
+            bas = (1.70 if f.layout == "single" else 1.95) * len(f.title) + ((1.5 * len(f.brand) + 4.0) if f.dar_marka else 0.0)
+            if bas > ku.DAR_W - 18.0 + 1e-6:
+                hatalar.append("dar aile başı sığmıyor: " + f.title)
+            if f.layout != "single":
+                cols, pw = f.ham_cols
+                nm = next(c for c in cols if c["key"] == "nm")
+                aw = max(40.0, ku.ad_genisligi(nm["head"], nm["vals"]),
+                         max([len(x) for x in (nm.get("subs") or []) if x] + [0]) * 0.8 * ku.CH_VAL + ku.CELL_PAD)
+                main, second, dropped = ku.fit_split([dict(c) for c in cols], pw, aw, width=ku.DAR_W)
+                if second is not None or dropped:
+                    hatalar.append("dar aile 110 mm'ye sığmıyor: " + f.title)
+        dar_ids = {f.aile_id for f in fams if f.dar}
+        for p in pages:
+            for b in p.get("blocks") or []:
+                f = b.get("fam")
+                if f is not None and b["type"] in ("head", "seg", "cont") and f.layout == "teknik" and f.dar:
+                    hatalar.append("teknik föy dar olmamalı: " + f.title)
+        for ad, dar, duzen in V2_BEKLENEN:
+            f = next((f for f in fams if f.title.startswith(ad)), None)
+            if f is None:
+                continue                          # veri değişmiş: örnek aile yok
+            if bool(f.dar) != dar or (duzen and f.layout != duzen):
+                hatalar.append("şartname örneği: %s dar=%s düzen=%s (beklenen dar=%s %s)" % (ad, f.dar, f.layout, dar, duzen or ""))
+        # bölgeler (sayfa, y0) -> H
+        bolgeler = {}
+        for p in pages:
+            if p["kind"] == "content":
+                for z in ku.dar_bolgeler(p):
+                    bolgeler[(p["no"], round(z["y0"], 2))] = z["H"]
+    for blk_ in re.finditer(r'<div class="blk ([^"]*)"[^>]*data-aile="([^"]+)"', h):
+        if blk_.group(2) in dar_ids and not blk_.group(1).startswith("dar ") and not blk_.group(1).startswith("lf") and \
+                not blk_.group(1).startswith("tu"):
+            hatalar.append("dar ailenin bloğu dar çizilmemiş: " + blk_.group(2))
+            break
+    # 3. vurgu paneli yerleşimi: bölgenin içinde, gövdenin içinde, bölgede en çok iki panel, 30 mm altında panel yok
+    v = r1.get("vurgu") or []
+    pan = [x for x in v if x["tur"] in ("urun", "foto")]
+    say = {}
+    for x in pan:
+        k = (x["sayfa"], round(x["y0"], 2))
+        if k not in bolgeler or abs(bolgeler[k] - x["H"]) > 0.01:
+            hatalar.append("panel dar bölgeye oturmuyor: sayfa %s y0 %s" % k)
+            continue
+        say[k] = say.get(k, 0) + 1
+        if x["H"] < ku.VURGU_YALIN_MIN or x["top"] < -0.01 or x["top"] + x["h"] > x["H"] + 0.01 or x["y0"] + x["H"] > body_h + 0.01:
+            hatalar.append("panel taşıyor: %r" % x)
+        if x["bolge"] != ku._kademe(x["H"]):
+            hatalar.append("panel kademesi yanlış: %r" % x)
+    if any(n > 2 for n in say.values()):
+        hatalar.append("bir bölgede ikiden çok panel")
+    # 4. her ürün katalogda bir kez öne çıkar; kapakta ya da kenarda kullanılan ürün öne çıkmaz
+    hd = [x["handle"] for x in pan if x["tur"] == "urun"]
+    if len(hd) != len(set(hd)):
+        hatalar.append("aynı ürün iki kez öne çıktı")
+    kenar = {x["handle"] for x in v if x["tur"] == "kenar"}
+    if kenar & set(hd):
+        hatalar.append("kenar görselindeki ürün öne çıktı")
+    rr = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer", kapak="raf")
+    with ku.tema_baglami("atmosfer", "raf"):
+        raf = {x[1] for x in ku.raf_gorselleri(ctx, [])}
+    if raf & {x["handle"] for x in rr.get("vurgu") or [] if x["tur"] == "urun"}:
+        hatalar.append("raf kapağındaki ürün öne çıktı")
+    if 'class="cvr-k"' not in rr["html"] or 'class="cvc-f' not in h:
+        hatalar.append("kapak: çerçeve fotoğrafı ya da raf kutuları yok")
+    # 5. panelli içerik sayfası oranı (şartname: ≥ %25 beklenir, %15'in altı kabul edilmez)
+    icerik = [p for p in pages if p["kind"] == "content"]
+    oran = len({x["sayfa"] for x in pan}) / float(max(1, len(icerik)))
+    if oran < 0.15:
+        hatalar.append("panelli içerik sayfası oranı %%%.0f < %%15" % (100 * oran))
+    out.append(("atmosfer v2 · dar %d/%d · panel sayfa %%%.0f" % (len(dar_ids), len(fams), 100 * oran), "v2", r1["sayfa_sayisi"],
+                round(time.time() - t0, 2), "%d panel" % len(pan), hatalar))
+
+
 # tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
 TARAYICI_TASARIMLARI = (list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK] +
-                        ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["atmosfer|atmosfer|sakin", "secki|atmosfer|sakin", "yatay|serit|marka", "yatay|kartlar|marka",
+                        ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["atmosfer|atmosfer|sakin", "atmosfer|raf|marka", "atmosfer|cerceve|sakin", "secki|atmosfer|sakin", "yatay|serit|marka", "yatay|kartlar|marka",
                                                                              "urunkarti|serit|marka", "satir|kartlar|sakin"])
 
 
@@ -551,7 +662,7 @@ def tarayici_denetimi(out):
                     d = json.loads(H.unescape(m.group(1)))
                     if d["pages"] != r["sayfa_sayisi"]:
                         hatalar.append("sayfa %d != %d" % (d["pages"], r["sayfa_sayisi"]))
-                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap"):
+                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "darEllipsis"):
                         if d[k]:
                             hatalar.append("%s %d: %s" % (k, len(d[k]), json.dumps(d[k][0], ensure_ascii=False)[:160]))
                 out.append(("tarayıcı · %s [%s]" % (vad, tema), "chrome", r["sayfa_sayisi"], round(time.time() - t0, 2),
@@ -581,6 +692,10 @@ def main():
         ek_kontroller(out)
     except Exception as ex:
         out.append(("ek kontroller", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        atmosfer_v2_kontrolleri(out)
+    except Exception as ex:
+        out.append(("atmosfer v2", "v2", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     if "--tarayici" in sys.argv:
         tarayici_denetimi(out)
     after = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}

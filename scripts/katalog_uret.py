@@ -161,6 +161,19 @@ DOLGU_GAP = 7.0           # içerikle dolgu arası
 DOLGU_ARA = 2.4           # dolgu kareleri arası
 DOLGU_SUTUN = 7
 DOLGU_SATIR = 3           # en çok satır (2+ satırda ilk kare 2 × 2)
+# Atmosfer v2 (oneriler/atmosfer-v2-sartname.md): içerik yalnız satır; az sütunlu aileler dar kolonda (110 mm), sağdaki 65 mm'lik
+# vurgu kolonunda bir ürün büyük kesik görsel ve künyesiyle (Rubikap formülü). Sayfalama değişmez: panel sonradan boş kolona oturur.
+DAR_W = 110.0             # dar kolon (satırlar ve aile başı)
+DAR_ARA = 8.0             # dar kolon ile vurgu kolonu arası
+VURGU_W = 65.0            # vurgu kolonu
+VURGU_YALIN_MIN = 30.0    # bölge yüksekliği: altında kolon boş
+VURGU_ORTA_MIN = 58.0     # yalın (yalnız görsel) / orta (görsel + kısa künye) sınırı
+VURGU_TAM_MIN = 104.0     # orta / tam (görsel + tam künye) sınırı
+VURGU_CIFT_MIN = 180.0    # tam / çift (üstte tam panel, altta fotoğraf ya da ikinci panel) sınırı
+VURGU_KUNYE_TAM = 44.0    # tam künye (3 mm boşluk dahil)
+VURGU_KUNYE_ORTA = 24.0   # kısa künye
+VURGU_EK = 13.0           # ek açı küçük görselleri
+KENAR_TEK_MIN = 70.0      # tek kenar görseli için en az sayfa sonu boşluğu (yalnız panelsiz sayfada)
 
 
 # ==========================================================================
@@ -373,6 +386,9 @@ PALET_SECENEK = ["sakin", "gecis", "marka", "canli"]       # tasarım karşıla�
 
 # Kapak seçenekleri (?kapak=): her temada kullanılabilir; verilmezse temanın kendi kapağı
 KAPAKLAR = {
+    "cerceve": {"baslik": "Çerçeve", "aciklama": "Tipografi üstte ve baskın; ortada solda 104 × 104 mm kare ortam fotoğrafı, yanında harf "
+                                                 "bantları; altta iletişim ve sarı şerit."},
+    "raf": {"baslik": "Raf", "aciklama": "Çerçeve kapağın aynısı; fotoğrafın yerinde ortak taban çizgisinde duran dört temiz kesik ürün."},
     "atmosfer": {"baslik": "Atmosfer", "aciklama": "Üst yarıda kenardan kenara ortam fotoğrafı; altta logo, iki ağırlıklı başlık, sayılar, "
                                                     "harf bantları, iletişim ve sarı şerit."},
     "sade": {"baslik": "Sade", "aciklama": "Tipografik: logo, başlık, sayılar, logodaki eğik A, harf bantları ve iletişim; ürün fotoğrafı yok."},
@@ -384,7 +400,7 @@ KAPAKLAR = {
     "vitrin": {"baslik": "Vitrin", "aciklama": "Açık gri zemin, beyaz paneller, dokuz büyük görsel."},
     "gorsel": {"baslik": "Görsel", "aciklama": "Üst üste binen kesik ürün kartlarından kolaj."},
 }
-KAPAK_SIRASI = ["atmosfer", "sade", "serit", "kartlar", "canli", "klasik", "vitrin", "gorsel"]
+KAPAK_SIRASI = ["cerceve", "raf", "atmosfer", "sade", "serit", "kartlar", "canli", "klasik", "vitrin", "gorsel"]
 KAPAK_SECENEK = ["sade", "serit", "kartlar"]           # Seçki karşılaştırması
 
 TEMA_SIRASI = ["atmosfer", "secki", "satir", "urunkarti", "yatay", "canli", "klasik", "vitrin", "gorsel"]
@@ -405,14 +421,14 @@ TEMALAR = {
     "atmosfer": {
         "baslik": "Atmosfer",
         "aciklama": "Yatay'ın dili dikey A4'te: tek vurgu rengi, ince gri üst şerit, sarı alt şerit; bant açılışlarında üstte kenardan "
-                    "kenara ortam fotoğrafı, tür açılışlarında yatay fotoğraf bandı, boş kalan yerde dış kenara dayalı büyük kesik "
-                    "ürün görselleri; ürün kartları, kalabalık aileler satır.",
+                    "kenara ortam fotoğrafı, tür açılışlarında yatay fotoğraf bandı; içerik yalnız satır; az sütunlu aileler dar "
+                    "kolonda, sağda bir ürün büyük kesik görsel ve künyesiyle öne çıkar.",
         "palet": "marka",
         "olcu": {"TUR_H": 77.0, "TUR_H_C": 17.0, "TUR_GAP": 8.0, "TUR_AFTER": 4.0, "TUR_FREE_ZONE": 60.0, "ROW_H": 5.8, "ROW_PH_H": 9.0,
-                 "PHOTO_BOX_1": 8.0, "SROW_H": 9.0, "SROW_IMG": 8.0, "FAM_GAP": 6.0, "LEAF_GAP": 7.0, "VROW_H": 36.0, "VIMG": 31.0,
-                 "SINGLE_H": 36.0, "SXI": 31.0, "HEAD_IMG_H": 33.0, "FIM": 30.0},
-        "bayrak": {"kapak": "atmosfer", "acilis": "atmosfer", "tur": "rubikap", "kafa": "rubikap", "hucre": "kart", "serit": "atmosfer",
-                   "kenar": True, "acilis_foto": 1, "kapak_foto": 0, "dolgu_sutun": 6, "dolgu_satir": 0},
+                 "PHOTO_BOX_1": 8.0, "SROW_H": 9.0, "SROW_IMG": 8.0, "FAM_GAP": 6.0, "LEAF_GAP": 7.0, "SINGLE_H": 14.0, "SXI": 11.0,
+                 "SATIR_ESIK": 1},
+        "bayrak": {"kapak": "cerceve", "acilis": "atmosfer", "tur": "rubikap", "kafa": "rubikap", "hucre": "satir", "serit": "atmosfer",
+                   "dar": True, "kenar": "tek", "acilis_foto": 1, "kapak_foto": 0, "dolgu_sutun": 6, "dolgu_satir": 0},
     },
     "satir": {
         "baslik": "Satır",
@@ -604,7 +620,7 @@ def palet_css(kok=".pg"):
 # Temiz ürün görselleri (veri/kaynak/kapak_gorselleri.json; scripts/kapak_gorselleri.py çevrimdışı yazar)
 # ==========================================================================
 KAPAK_GORSEL_DOSYA = ROOT / "veri" / "kaynak" / "kapak_gorselleri.json"
-_KG = {"mtime": None, "kapak": [], "elenen": frozenset(), "temiz": frozenset()}
+_KG = {"mtime": None, "kapak": [], "elenen": frozenset(), "temiz": frozenset(), "puan": {}}
 
 
 def _kapak_gorsel_listesi():
@@ -617,10 +633,20 @@ def _kapak_gorsel_listesi():
             el = frozenset(cdn_base(x.get("gorsel")) for x in (j.get("elenen") or []) if isinstance(x, dict) and isinstance(x.get("gorsel"), str))
             tz = frozenset(cdn_base(x.get("gorsel")) for x in (j.get("temiz") or []) + kap if isinstance(x, dict)
                            and isinstance(x.get("gorsel"), str))
-            _KG.update(mtime=mt, kapak=kap, elenen=el, temiz=tz)
+            pn = {}
+            for x in (j.get("temiz") or []) + kap:
+                if isinstance(x, dict) and isinstance(x.get("gorsel"), str) and isinstance(x.get("puan"), (int, float)):
+                    b = cdn_base(x["gorsel"])
+                    pn[b] = max(pn.get(b, 0.0), float(x["puan"]))
+            _KG.update(mtime=mt, kapak=kap, elenen=el, temiz=tz, puan=pn)
     except Exception:
-        _KG.update(mtime=None, kapak=[], elenen=frozenset(), temiz=frozenset())
+        _KG.update(mtime=None, kapak=[], elenen=frozenset(), temiz=frozenset(), puan={})
     return _KG
+
+
+def temiz_puan(url):
+    """Temiz kesik görselin ölçüm puanı (kapak_gorselleri.json > temiz > puan); bilinmiyorsa 0."""
+    return _kapak_gorsel_listesi().get("puan", {}).get(cdn_base(url), 0.0)
 
 
 def elenen_gorseller():
@@ -1262,6 +1288,49 @@ def col_width(head, vals, bold=False):
     return round(min(COL_SPEC_MAX, max(COL_SPEC_MIN, w)), 1)
 
 
+def ad_genisligi(head, vals):
+    """Ad sütununun kesilmeden sığması için gereken genişlik (kalın yazı; col_width gibi ama üst sınırsız)."""
+    n = max([len(v or "") for v in vals] + [0])
+    return max(len(head or "") * CH_HEAD, n * CH_VAL * 1.2) + CELL_PAD
+
+
+_OLCU_ETIKET = ("hacim", "ağırlık", "agirlik", "net ağırlık", "net hacim", "gramaj", "net miktar")
+
+
+def tek_deger_sutunu(label, vals, n_rows):
+    """Atmosfer v2 (F.2): bütün satırlarda aynı (boş olmayan) hacim / ağırlık değeri taşıyan teknik sütun mu?"""
+    if n_rows < 2 or not vals:
+        return False
+    v = [str(x).strip() if x not in (None, "") else "" for x in vals]
+    if not v[0] or any(x != v[0] for x in v):
+        return False
+    lab = tr_lower(label or "").strip()
+    return any(lab.startswith(k) for k in _OLCU_ETIKET)
+
+
+def _olcu_anahtari(s):
+    """'750 ml' / '750ml' / 'Net ağırlık: 750 ML' -> '750ml' (sayı + birim; bulunamazsa '')."""
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(ml|cl|lt|l|kg|gr|g)\b", tr_lower(s or ""))
+    if not m:
+        return ""
+    u = {"lt": "l", "gr": "g"}.get(m.group(2), m.group(2))
+    return m.group(1).replace(",", ".") + u
+
+
+def alt_satir_temizle(sub, size):
+    """Atmosfer v2 (F.1): alt satırdaki 'Net ağırlık: …' parçası satırın hacim / ölçü değerini yineliyorsa atılır."""
+    k = _olcu_anahtari(size)
+    if not k:
+        return sub
+    out = []
+    for parca in (sub or "").split(" · "):
+        p = tr_lower(parca).strip()
+        if p.startswith(("net ağırlık", "net agirlik", "net hacim", "hacim")) and _olcu_anahtari(parca) == k:
+            continue
+        out.append(parca)
+    return " · ".join(out)
+
+
 class Ctx:
     """Veri kaynakları: ürünler (handle), satırlar (id)."""
 
@@ -1421,31 +1490,33 @@ def photo_runs(items, img_of):
     return spans
 
 
-def fit_split(cols, photo_w, label_min=COL_LABEL_MIN):
+def fit_split(cols, photo_w, label_min=COL_LABEL_MIN, width=None):
     """F: boş sütun kuralı + sığdırma. Önce barkod düşer; yine sığmazsa tablo ikiye bölünür:
-    ana tablo (stok kodu, etiket, sığan ilk teknik sütunlar) + 'Ölçü ve ambalaj' (stok kodu, etiket, kalanlar)."""
+    ana tablo (stok kodu, etiket, sığan ilk teknik sütunlar) + 'Ölçü ve ambalaj' (stok kodu, etiket, kalanlar).
+    width: tablo genişliği (varsayılan gövde, BODY_W; atmosfer temasının dar denemesi DAR_W)."""
+    W = BODY_W if width is None else width
     cols = [c for c in cols if c["key"] == "nm" or any(v not in (None, "") for v in c["vals"])]
     dropped = []
 
-    def width(cs, pw, lm):
+    def width_(cs, pw, lm):
         return pw + COL_GO + sum(c["w"] for c in cs if c["w"]) + lm
 
-    if width(cols, photo_w, label_min) > BODY_W:
+    if width_(cols, photo_w, label_min) > W:
         bc = next((c for c in cols if c["key"] == "barcode"), None)
         if bc:
             cols.remove(bc)
             dropped.append(bc["head"])
-    if width(cols, photo_w, label_min) <= BODY_W:
+    if width_(cols, photo_w, label_min) <= W:
         return cols, None, dropped
     base = [c for c in cols if c["key"] in ("sku", "nm")]
     rest = [c for c in cols if c["key"] not in ("sku", "nm")]
     main = list(base)
     k = 0
-    while k < len(rest) and rest[k]["key"] == "spec" and width(main + [rest[k]], photo_w, label_min) <= BODY_W:
+    while k < len(rest) and rest[k]["key"] == "spec" and width_(main + [rest[k]], photo_w, label_min) <= W:
         main.append(rest[k])
         k += 1
     second = list(base) + rest[k:]
-    while width(second, 0.0, SECOND_LABEL_MIN) > BODY_W and len(second) > len(base):
+    while width_(second, 0.0, SECOND_LABEL_MIN) > W and len(second) > len(base):
         dropped.append(second.pop()["head"])
     return main, second, dropped
 
@@ -1570,6 +1641,9 @@ class Family:
         elif self.kind == "teknik" and not self._is_finish_family():
             self.layout = "liste"            # G: farklı ürünlerden teknik koleksiyon
             self._liste(teknik=True)
+        elif self.kind == "teknik" and bayrak("dar") and len(key_figures(self.rows, self.props)) < 2:
+            self.layout = "liste"            # atmosfer v2 (D.4): kahraman bloklu föy yalnız gerçek makinelerde (en az iki ana değer)
+            self._liste(teknik=True)
         elif self.kind == "teknik":
             self.layout = "teknik"
             self._teknik()
@@ -1580,6 +1654,13 @@ class Family:
             self.layout = "liste"
             self._liste()
         self._head()
+        self.dar = False                     # atmosfer v2 (A.3): aile dar kolonda (110 mm) çizilir
+        self.dar_marka = True                # dar aile başında marka etiketi yazılır mı
+        if bayrak("dar") and not ctx.web:
+            try:
+                self.dar = self._dar_mi()
+            except Exception:
+                self.dar = False
 
     def href(self, row):
         return quote_link(self.title) if self.quote else with_utm(row.get("url") or SITE, "pdf")
@@ -1617,6 +1698,11 @@ class Family:
             return
         if self.layout == "teknik":
             self.head, self.head_h = "hero", HERO_H
+            return
+        if bayrak("dar"):
+            # atmosfer v2 (A.1): aile başında görsel yok; baş yalnız full (20,5) ya da compact (12), görselden bağımsız
+            self.head_imgs = []
+            self.head, self.head_h = ("full", HEAD_FULL_H) if has_text else ("compact", HEAD_COMPACT_H)
             return
         if self.layout == "vitrin" and has_text and len(self.rows) >= 12:
             seen = []
@@ -1670,7 +1756,14 @@ class Family:
         ctx = self.ctx
         rule = self.f.get("gorsel_kurali")
         img_of = {}
-        if rule != "aile" or teknik:
+        dar_tema = bool(bayrak("dar"))
+        if dar_tema:
+            # atmosfer v2 (A.1): görsel aile başına taşınmaz; tabloda birleşik hücre olarak kalır (PhotoPlan, 8 / 9 / 14,6 mm)
+            for it in self.items:
+                if it[0] == "row":
+                    sg = it[2]
+                    img_of[id(it[1])] = (sg.get("gorsel") if sg else None) or it[1].get("image") or self.f.get("gorsel")
+        elif rule != "aile" or teknik:
             for it in self.items:
                 if it[0] == "row":
                     sg = it[2]
@@ -1696,7 +1789,15 @@ class Family:
                          vals=sku_vals, must=True))
         cols.append(dict(key="nm", head=nm_head, w=None, cls="nm", vals=[label_of(r) for r in rows], must=True))
         for l in spec_labels:
-            h, vals, al = spec_column(l, [(r.get("teknik") or {}).get(l) for r in rows])
+            ham = [(r.get("teknik") or {}).get(l) for r in rows]
+            if dar_tema and tek_deger_sutunu(l, ham, len(rows)):
+                # atmosfer v2 (F.2): bütün satırlarda aynı hacim / ağırlık sütun olarak yinelenmez, aile başına çıkar
+                v = str(ham[0]).strip()
+                if l not in {k for k, _ in self.props}:
+                    self.props = [(l, v)] + self.props
+                    self.tasinan = getattr(self, "tasinan", 0) + 1
+                continue
+            h, vals, al = spec_column(l, ham)
             w = min(COL_TEXT_MAX, col_width(h, vals)) if al == "tx" else col_width(h, vals)
             cols.append(dict(key="spec", head=h, w=w, cls=al, vals=vals, must=False))
         if not teknik:
@@ -1722,7 +1823,14 @@ class Family:
                 v = case_vals[0]
                 extra_props.append(("Koli içi", v if unit_used else v + " adet"))
                 case_vals = [""] * len(rows)
-            self.props = self.props + [p for p in extra_props if p[0] not in {k for k, _ in self.props}]
+            yeni = [p for p in extra_props if p[0] not in {k for k, _ in self.props}]
+            if dar_tema:
+                # dar aile başında en çok 3 özellik: sütun yerine başa çıkan değerler önce gelir (yoksa sayfadan kaybolurlar)
+                n_t = getattr(self, "tasinan", 0)
+                self.props = self.props[:n_t] + yeni + self.props[n_t:]
+                self.tasinan = n_t + len(yeni)
+            else:
+                self.props = self.props + yeni
             cols.append(dict(key="pack", head="Paket içi", w=COL_PACK, cls="n", vals=pack_vals, must=True))
             cols.append(dict(key="case", head="Koli içi", w=COL_CASE_UNIT if unit_used else COL_CASE, cls="n", vals=case_vals, must=True))
             bd, bk = [], []
@@ -1745,6 +1853,7 @@ class Family:
                 if mx.extra.get("common") and not self.head_imgs and not sg:
                     self.head_imgs = [mx.extra["common"]]
         photo = PhotoPlan(img_of, self.items) if any(img_of.values()) else None
+        self.ham_cols = (cols, photo.col_w if photo else 0.0)      # dar denemesi aynı sütun kümesiyle (A.3/2)
         main, second, dropped = self._fit(cols, photo.col_w if photo else 0.0, COL_LABEL_MIN)
         self.dropped = dropped
         self.cols = main
@@ -1807,7 +1916,7 @@ class Family:
                                          img=r.get("image"), href=self.href(r), handle=r.get("handle"),
                                          sku=r.get("sku") or "", olcu=olcu_satiri(r, size), paket=paket_satiri(r), barkod=r.get("barcode") or "")
         # E: kalabalık aile / alt grup (SATIR_ESIK ve üstü) satır olarak; küçük kümeler hücre olarak kalır
-        buyuk = [len(rs) >= SATIR_ESIK for _sg, rs in self.parts]
+        buyuk = [len(rs) >= SATIR_ESIK or bool(bayrak("dar")) for _sg, rs in self.parts]
         self.segs = []
         if any(buyuk):
             cols, photo = self._satir_sutunlari()
@@ -1853,11 +1962,20 @@ class Family:
                     p = self.ctx.product(r)
                     b = [x for x in (p.get("bullets") if p else []) or [] if x and len(x) < 26][:2]
                     sub = " · ".join(sentence(x) for x in b)
+            if bayrak("dar") and sub:
+                sub = alt_satir_temizle(sub, size)      # atmosfer v2 (F.1): alt satır ölçüyü yinelemez
             names.append(r.get("etiket") or "")
             subs.append(sub)
             sizes.append(size or "")
+        self.row_size = {id(r): s_ for r, s_ in zip(rows, sizes)}
         units = {UNIT_NAME.get(m.group(2).lower()) for m in (UNIT_RE.match(v) for v in sizes if v) if m}
         sh = "Hacim" if units and units <= {"ml", "l", "lt", "cl"} else ("Ağırlık" if units and units <= {"g", "kg"} else "Ölçü")
+        if bayrak("dar") and len(rows) > 1 and sizes[0] and all(v == sizes[0] for v in sizes):
+            # atmosfer v2 (F.2): bütün satırlarda aynı hacim / ağırlık sütun olarak yinelenmez, aile başının özellik satırına çıkar
+            if sh not in {k for k, _ in self.props}:
+                self.props = [(sh, sizes[0])] + self.props
+                self.tasinan = getattr(self, "tasinan", 0) + 1
+            sizes = [""] * len(rows)
         h, svals, al = spec_column(sh, sizes)
         sku_vals = [r.get("sku") or "" for r in rows]
         case_vals = []
@@ -1874,7 +1992,54 @@ class Family:
         main, _second, dropped = self._fit(cols, photo.col_w, 50.0)
         self.dropped = dropped
         self.cols = main
+        self.ham_cols = (cols, photo.col_w)        # dar denemesi aynı sütun kümesiyle (A.3/2)
         return main, photo
+
+    # ---- atmosfer v2 (A.3): dar koşulu
+    def _dar_mi(self):
+        """Dördü birden: düzen (liste / satır / tek; matris, iki sütun, ikinci tablo, föy yok), sütunlar 110 mm'ye hiçbir şey
+        düşmeden ve ad kesilmeden sığar, aile başı sığar, en az bir satırda görsel var."""
+        if self.layout not in ("liste", "satir", "single"):
+            return False
+        if any(s.kind != "table" or s.twocol or s.title for s in self.segs):
+            return False
+        if self.dropped:
+            return False
+        # 3: aile başı (marka etiketi, başlık markanın adıyla başlıyorsa yazılmaz)
+        b, t = tr_lower(self.brand).strip(), tr_lower(self.title).strip()
+        self.dar_marka = bool(b) and not t.startswith(b)
+        # aile başı adı 4,6 mm (1,95 mm / karakter); tek ürün satırının adı 4,0 mm (aynı oranla 1,70 mm / karakter)
+        bas = (1.70 if self.layout == "single" else 1.95) * len(self.title) + ((1.5 * len(self.brand) + 4.0) if self.dar_marka else 0.0)
+        if bas > DAR_W - 18.0:
+            return False
+        if self.layout == "single":
+            if not self.single_img:
+                return False
+            # değerler satırı (2,4 mm): şartnamede 1,1 mm / karakter; tarayıcıda ölçülen genişlikle 1,3 mm / karakter ve öğe arası
+            # 4,4 mm (ayraç boşlukları) alınır, böylece barkod üç noktayla kesilmez
+            n = sum(len(str(a)) + 1 + len(str(v)) for a, v in self.single_bits)
+            return 1.3 * n + 4.4 * max(0, len(self.single_bits) - 1) <= 84.0
+        # 4: görsel
+        if not any(s.photo is not None and any(s.photo.img_of.get(id(u.get("row"))) for u in s.units if u["t"] == "u")
+                   for s in self.segs):
+            return False
+        # 2: sütunlar (aynı sütun kümesi; ad üç noktayla kesilmeden)
+        cols, photo_w = getattr(self, "ham_cols", (None, None))
+        if cols is None:
+            return False
+        nm = next((c for c in cols if c["key"] == "nm"), None)
+        if nm is None:
+            return False
+        ad_w = max(40.0, ad_genisligi(nm["head"], nm["vals"]))
+        subs = [s_ for s_ in (nm.get("subs") or []) if s_]
+        if subs:
+            ad_w = max(ad_w, max(len(s_) for s_ in subs) * 0.8 * CH_VAL + CELL_PAD)
+        main, second, dropped = fit_split([dict(c) for c in cols], photo_w, ad_w, width=DAR_W)
+        if second is not None or dropped:
+            return False
+        if [c["key"] for c in main] != [c["key"] for c in self.cols]:
+            return False
+        return True
 
     # ---- teknik föy (tek makine ya da aynı makinenin kaplamaları)
     def _teknik(self):
@@ -1987,7 +2152,7 @@ def build_matrix(eksenler, rows, img_of, fam):
                 photos[v] = r["image"]
                 break
     common = None
-    if len(set(photos.values())) == 1 and len(photos) > 1:
+    if len(set(photos.values())) == 1 and len(photos) > 1 and not bayrak("dar"):
         common = next(iter(photos.values()))    # bütün satırlar aynı görsel: tekrar etmesin, başta dursun
         photos = {}
     has_photo = bool(photos)
@@ -2346,6 +2511,12 @@ def tur_strip_imgs(sec, ctx=None):
     Atmosfer teması: türün atmosfer fotoğrafı ya da en az 3 temiz kesik ürün görseli varsa şerit (yoksa boş: sade başlık)."""
     if bayrak("serit") == "atmosfer":
         a = atmosfer_tur(sec, ctx)
+        if bayrak("dar"):
+            # atmosfer v2 (D.1): yalnız türün kullanılmamış atmosfer fotoğrafı (kapak ve bant açılışlarının aldıkları düşülür);
+            # gri zeminde kesik ürünlü bant yok, yoksa sade başlık
+            plan = getattr(ctx, "atm_plan", None) or set()
+            a = [x for x in a if cdn_base(x[0]) not in plan]
+            return [("atm", a, [])] if a else []
         k = temiz_tur(sec, ctx)
         return [("atm", a, k)] if (a or len(k) >= 3) else []
     fams = []
@@ -2390,7 +2561,8 @@ def paginate_bant(ctx, bant_no, secs, plain=False):
                     queue = [Family(ctx, sec, grp, leaf, plain_family(f)) for f in aileler_]
                 else:
                     queue = [make_family(ctx, sec, grp, leaf, f) for f in aileler_]
-                strip = leaf_strip_imgs(leaf) if cok_marka and not plain else []
+                # atmosfer v2: marka başlığında küçük görsel şeridi yok (görsel vurgu kolonunda, büyük ve verisiyle)
+                strip = leaf_strip_imgs(leaf) if cok_marka and not plain and not bayrak("dar") else []
                 for f_ in queue:
                     f_.leaf_strip = strip
                     f_.tur_strip = tur_strip
@@ -2555,6 +2727,27 @@ def dizin_ogeleri(band_groups):
     return items
 
 
+def atm_plani(ctx, groups):
+    """Atmosfer v2: kapağın ve bant açılışlarının alacağı atmosfer fotoğrafları (cdn_base kümesi), çizimdeki sırayla aynı kuralla.
+    Tür bandı yalnız kalan fotoğraflarla kurulur; sayfalama tür başlığının yüksekliğini buna göre ayırır."""
+    used = set()
+    try:
+        kp = TEMA_SU.get("kapak")
+        f = cerceve_fotografi(ctx) if kp == "cerceve" else (kapak_fotografi(ctx) if kp == "atmosfer" else None)
+        if f:
+            used.add(cdn_base(f[0]))
+        if bayrak("acilis") == "atmosfer":
+            for _bn, secs in groups:
+                for sec in sorted(secs, key=lambda s_: -sec_sayilari(s_)[1]):
+                    x = next(((u, hd) for u, hd in atmosfer_tur(sec, ctx) if cdn_base(u) not in used), None)
+                    if x:
+                        used.add(cdn_base(x[0]))
+                        break
+    except Exception:
+        pass
+    return used
+
+
 def paginate(ctx, plain=False):
     secs = ctx.yapi["bolumler"]
     groups = bant_gruplari(secs)
@@ -2569,6 +2762,8 @@ def paginate(ctx, plain=False):
         pages.append(dict(kind="how"))
     band_info = []
     all_fams = []
+    if bayrak("dar") and not plain:
+        ctx.atm_plan = atm_plani(ctx, groups)
     for bn, bsecs in groups:
         opener = dict(kind="opener", bant=bn)
         pages.append(opener)
@@ -2623,6 +2818,8 @@ class Cizim:
         self.dolgu_kul = set()    # dolgularda kullanılan görseller (sayfalar arasında çeşitlilik)
         self.tur_gor = {}         # tür no -> [(görsel, handle)]
         self.ornek = {}           # karşılaştırma sayfası için örnek sayfalar (tür bandı, kenar kümesi)
+        # atmosfer v2: tek kullanımlık seçimler (render_pages her çizimde sıfırlar)
+        self.atm_kul, self.kenar_kul, self.kapak_kul, self.vurgu_kul, self.vurgu, self.vurgu_satir = set(), set(), set(), {}, [], set()
 
 
 CUR = {"logo": "logo-yatay.png", "qr": True}     # o anki üretimin logo adresi ve QR kipi (render_doc ayarlar)
@@ -2759,7 +2956,7 @@ def tur_heading(b, R):
         n_urun, n_satir, markalar = sec_sayilari(sec)
         ban = ""
         if bayrak("serit") == "atmosfer" and fam.tur_strip and b["h"] >= TUR_H - 0.01:
-            ban = tur_banner(sec, fam.tur_strip[0], R)
+            ban = tur_banner(sec, fam.tur_strip[0], R, b.get("_ban"))
         inner = ban + ('<h2 class="tur-r"><b>' + e(sec["ad"]) + '</b><span>' + num_tr(n_urun) + ' ürün</span><i aria-hidden="true"></i></h2>'
                  '<p class="tur-m">' + num_tr(n_satir) + ' kalem · ' + e(" · ".join(markalar)) + '</p>')
         return blk("tu tu--r" + (" tu--b" if ban else ""), b["gap"], b["h"], inner, ' id="' + tur_kimligi(sec) + '"')
@@ -2768,14 +2965,23 @@ def tur_heading(b, R):
 TUR_BANNER_H = 55.0          # atmosfer teması: tür açılışı bandı (tam içerik genişliği)
 
 
-def tur_banner(sec, strip, R):
-    """Tür açılışı bandı: türün henüz kullanılmamış atmosfer fotoğrafı; yoksa 3–5 temiz kesik ürün görseli açık gri zeminde."""
+def tur_banner_sec(strip, R):
+    """Tür bandının fotoğrafı: türün henüz kullanılmamış atmosfer fotoğrafı (kullanılmış sayılır); yoksa None."""
     _t, atm, kes = strip
     if not hasattr(R, "atm_kul"):
         R.atm_kul = set()
     sec_a = next(((u, hd) for u, hd in atm if cdn_base(u) not in R.atm_kul), None)
     if sec_a is None and len(kes) < 3 and atm:
         sec_a = atm[0]
+    if sec_a is not None:
+        R.atm_kul.add(cdn_base(sec_a[0]))
+    return sec_a
+
+
+def tur_banner(sec, strip, R, secilen=None):
+    """Tür açılışı bandı: türün henüz kullanılmamış atmosfer fotoğrafı; yoksa 3–5 temiz kesik ürün görseli açık gri zeminde."""
+    _t, atm, kes = strip
+    sec_a = secilen if secilen is not None else tur_banner_sec(strip, R)
     if sec_a is not None:
         R.atm_kul.add(cdn_base(sec_a[0]))
         return ('<figure class="tub tub--a dek">' + R.img.tag(sec_a[0], HERO_IMG_W, "tubi", mm=(BODY_W, TUR_BANNER_H), handle=sec_a[1]) +
@@ -2815,18 +3021,21 @@ def slug(s):
 
 def fam_head(b, R):
     fam = b["fam"]
+    dar = getattr(fam, "dar", False)
+    marka = "" if (dar and not fam.dar_marka) else '<span class="br">' + e(fam.brand) + '</span>'
     if fam.head == "compact":
-        inner = ('<div class="fx fx--c"><div class="fh"><h3>' + e(fam.title) + '</h3><span class="br">' + e(fam.brand) +
-                 '</span></div>' + qr(fam.qr, fam.qr_label, "qr--c") + '</div>')
+        inner = ('<div class="fx fx--c"><div class="fh"><h3>' + e(fam.title) + '</h3>' + marka +
+                 '</div>' + qr(fam.qr, fam.qr_label, "qr--c") + '</div>')
         return blk("fam fam--c", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
     ims = ""
     if fam.head == "img":
         ims = '<div class="fims">' + "".join(R.img.tag(u, BIG_IMG_W, "fim", mm=(22, 22), handle=fam.img_handle(u))
                                              for u in fam.head_imgs) + '</div>'
+    props = fam.props[:3] if dar else fam.props          # dar aile başı: özellik satırında en çok 3 öğe
     txt = ('<div class="ft">' + ('<p class="fd">' + e(fam.aciklama) + '</p>' if fam.aciklama else "") +
-           (props_line(fam.props) if fam.props else "") + '</div>')
-    inner = ('<div class="fx' + (" fx--img" if ims else "") + '"><div class="fh"><h3>' + e(fam.title) + '</h3><span class="br">' +
-             e(fam.brand) + '</span></div>' + ims + txt + qr(fam.qr, fam.qr_label) + '</div>')
+           (props_line(props) if props else "") + '</div>')
+    inner = ('<div class="fx' + (" fx--img" if ims else "") + '"><div class="fh"><h3>' + e(fam.title) + '</h3>' + marka +
+             '</div>' + ims + txt + qr(fam.qr, fam.qr_label) + '</div>')
     return blk("fam", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
 
 
@@ -2922,6 +3131,11 @@ def table_html(fam, seg, units, R):
                 tds += '<td class="' + cls + '">' + e(v if v not in (None, "") else DASH) + '</td>'
         tds += '<td class="go"><a href="' + e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></td>'
         rc = "rs" if getattr(photo, "satir", False) else ("r8" if u["h"] > ROW_H + 0.01 else "")
+        if id(r) in (getattr(R, "vurgu_satir", None) or ()):
+            # atmosfer v2 (C.1): öne çıkan ürünün satırı; görsel sütununun solunda satır boyunca sarı çizgi
+            rc = (rc + " vr").strip()
+            if has_img and not tds.startswith('<td class="im'):
+                tds = tds.replace('<td class="', '<td class="vrk ', 1)     # görsel hücresi üstteki satırla birleşik
         body.append('<tr' + (' class="' + rc + '"' if rc else "") + '>' + tds + '</tr>')
     return ('<table class="lt"><colgroup>' + colgroup(cols, photo.col_w if has_img else 0) + '</colgroup>' + thead(cols, has_img) +
             '<tbody>' + "".join(body) + '</tbody></table>')
@@ -3049,6 +3263,18 @@ def single_block(b, R):
     fam = b["fam"]
     r = fam.rows[0]
     href = fam.href(r)
+    if bayrak("dar"):
+        # atmosfer v2 (A.4): 14 mm tek ürün satırı; 11 mm görsel, ad (tek satır) + bağlantı, altında değerler, sağda 8,6 mm QR
+        dar = getattr(fam, "dar", False)
+        marka = '<span class="br">' + e(fam.brand) + '</span>' if fam.brand and (not dar or fam.dar_marka) else ""
+        vr = id(r) in (getattr(R, "vurgu_satir", None) or ())
+        inner = ('<div class="sx sx--t' + (" vr" if vr else "") + '">' +
+                 R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(SXI, SXI), handle=r.get("handle")) +
+                 '<div class="sxt"><div class="sxa"><a class="sxn" href="' + e(href) + '">' + e(fam.title) + '</a><a class="ar" href="' +
+                 e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a>' + marka + '</div>' +
+                 (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' +
+                 qr(fam.qr, fam.qr_label, "qr--c" + (" qr--y" if dar else "")) + '</div>')
+        return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
     inner = ('<div class="sx">' + R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(13, 13), handle=r.get("handle")) +
              '<div class="sxt"><div class="fh"><h3><a href="' + e(href) + '">' + e(fam.title) + '</a> <a class="ar" href="' + e(href) +
              '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></h3><span class="br">' + e(fam.brand) + '</span></div>' +
@@ -3071,6 +3297,14 @@ def hero_block(b, R):
 
 
 def render_block(b, R):
+    h = _render_block(b, R)
+    fam = b.get("fam")
+    if b.get("type") in ("head", "seg", "cont") and fam is not None and getattr(fam, "dar", False):
+        h = h.replace('<div class="blk ', '<div class="blk dar ', 1)     # atmosfer v2: dar kolon (110 mm); yükseklik aynı
+    return h
+
+
+def _render_block(b, R):
     try:
         t = b["type"]
         if t == "tur":
@@ -3131,10 +3365,30 @@ def content_page(p, R):
     b = tbant(p.get("bant") if p.get("bant") in BT.BANT else 8)
     crumb = p.get("crumb")
     R.img.sayfa = set()
+    vz = ""
+    R.vurgu_satir = set()
+    if bayrak("dar"):
+        # atmosfer v2: tür bandının fotoğrafı önce ayrılır (vurgu kolonu türün kalan fotoğraflarından seçer); sonra dar bölgeler ve
+        # öne çıkan ürünler (satır işareti tablo çizilirken gerekir); panel sayfa blokları kesinleştikten sonra boş kolona oturur
+        for x in p["blocks"]:
+            f_ = x.get("fam")
+            if x["type"] == "tur" and f_ is not None and f_.tur_strip and x["h"] >= TUR_H - 0.01:
+                x["_ban"] = tur_banner_sec(f_.tur_strip[0], R)
+        try:
+            vz = vurgu_kolonu(p, R)
+        except Exception:
+            vz = ""
+            R.vurgu_satir = set()
     body = "".join(render_block(x, R) for x in p["blocks"])
     unused = BODY_H - p["used"]
     cls, panel = "pg--in pg--ic", ""
-    if bayrak("kenar"):
+    if bayrak("kenar") == "tek":
+        try:
+            body += kenar_tek(p, R, unused) if not vz else ""
+        except Exception:
+            pass
+        body += vz
+    elif bayrak("kenar"):
         cls += " pg--sag" if p["no"] % 2 else " pg--sol"
         try:
             panel = kenar_kumesi(p, R, unused)
@@ -3154,6 +3408,14 @@ def content_page(p, R):
         body += dl[0]
         unused -= dl[1]
         R.dolgu.append(p["no"])
+    if bayrak("dar"):
+        for key, ad in (("baz", "Unicomix bazları"), ("fo", "FO Madame Sorrel"), ("davinci", "DaVinci Gourmet şurupları"),
+                        ("teknik", "Bakır Pro Compact elektrikli")):
+            if key not in R.ornek and any(x.get("fam") is not None and x["fam"].title.startswith(ad) for x in p["blocks"]):
+                R.ornek[key] = p["no"]                # karşılaştırma örnekleri (şartname G)
+        for key, k in (("cift", 'data-kademe="cift"'), ("dar", 'data-kademe="tam"')):
+            if key not in R.ornek and k in vz:
+                R.ornek[key] = p["no"]
     if "tub tub--a" in body and not R.ornek.get("tur"):
         R.ornek["tur"] = p["no"]                      # karşılaştırma örneği: atmosfer bandıyla açılan tür
     if panel.count("kk-k") >= 2 and not R.ornek.get("kenar"):
@@ -3164,6 +3426,306 @@ def content_page(p, R):
 
 
 KENAR_MIN = 40.0            # atmosfer teması: kenar kümesi için en az boş yükseklik (mm)
+
+
+# ==========================================================================
+# Atmosfer v2: dar bölgeler ve vurgu kolonu (B, C), tek kenar görseli (D.2)
+# ==========================================================================
+def dar_bolgeler(p):
+    """Sayfadaki dar bölgeler: art arda gelen dar aile blokları (baş, tablo, devam, tek ürün satırı) ve aralarındaki boşluklar.
+    Tür / marka başlığı ve dar olmayan aile bloğu bölgeyi keser. -> [{"y0", "H", "bloklar": [(blok, üst)], "sec"}] (mm, gövdeye göre)"""
+    out, cur, y = [], None, 0.0
+    for b in p.get("blocks") or []:
+        top = y + b.get("gap", 0.0)
+        bot = top + b["h"]
+        y = bot
+        fam = b.get("fam")
+        if b["type"] in ("head", "seg", "cont") and fam is not None and getattr(fam, "dar", False):
+            if cur is None:
+                cur = {"y0": top, "y1": bot, "bloklar": [], "sec": fam.sec}
+            cur["y1"] = bot
+            cur["bloklar"].append((b, top))
+        elif cur is not None:
+            out.append(cur)
+            cur = None
+    if cur is not None:
+        out.append(cur)
+    for z in out:
+        z["H"] = round(z["y1"] - z["y0"], 2)
+    return out
+
+
+def bolge_satirlari(z):
+    """Bölgenin o sayfadaki satırları: [(satır, aile, dikey orta mm)] yukarıdan aşağıya."""
+    out = []
+    for b, top in z["bloklar"]:
+        fam = b["fam"]
+        if b["type"] == "head" and fam.layout == "single":
+            out.append((fam.rows[0], fam, top + b["h"] / 2.0))
+        elif b["type"] == "seg":
+            seg = b["seg"]
+            yy = top + (seg.start_over() if b.get("first") else seg.cont_over())
+            for u in b.get("units") or []:
+                if u["t"] == "u" and u.get("row") is not None:
+                    out.append((u["row"], fam, yy + u["h"] / 2.0))
+                yy += u["h"]
+    return out
+
+
+def _aday_gorseli(r, fam, R):
+    """Satırın öne çıkarılacak görseli ve temiz kesik olup olmadığı: (url, temiz) ya da (None, False)."""
+    p = R.img.ctx.product(r) if R.img.ctx is not None else None
+    imgs = [u for u in ((p or {}).get("images") or []) if isinstance(u, str) and "cdn.shopify.com" in u]
+    ilk = imgs[0] if imgs else (p or {}).get("image")
+    ri = r.get("image") if fam.layout != "single" else (r.get("image") or fam.single_img)
+    temiz = temiz_kume()
+    if isinstance(ri, str) and "cdn.shopify.com" in ri:
+        if cdn_base(ri) in temiz:
+            return ri, True
+        if isinstance(ilk, str) and cdn_base(ilk) == cdn_base(ri):
+            return ri, False
+        return ri, False
+    if isinstance(ilk, str) and "cdn.shopify.com" in ilk:
+        return ilk, cdn_base(ilk) in temiz
+    return None, False
+
+
+def _satir_olcusu(r, fam):
+    size = (getattr(fam, "row_size", None) or {}).get(id(r)) or size_of(fam.title)
+    return olcu_satiri(r, size)
+
+
+def kunye_puani(r, fam):
+    """Künyenin doluluğu: stok kodu, ölçü, koli/paket içi, barkod (her biri 1)."""
+    return sum(1 for x in (r.get("sku"), _satir_olcusu(r, fam), paket_satiri(r), r.get("barcode")) if x)
+
+
+def vurgu_adaylari(satirlar, R):
+    """C.2: görseli olan, daha önce öne çıkmamış, kapakta ya da kenarda kullanılmamış satırlar; sıralı. -> [(satır, aile, url, temiz)]"""
+    yasak = set(getattr(R, "vurgu_kul", {}) or {}) | set(getattr(R, "kapak_kul", set()) or set()) | set(getattr(R, "kenar_kul", set()) or set())
+    out, gorulen = [], set()
+    for k, (r, fam, yc) in enumerate(satirlar):
+        hd = r.get("handle")
+        if not hd or hd in yasak or hd in gorulen:
+            continue
+        u, tz = _aday_gorseli(r, fam, R)
+        if not u:
+            continue
+        gorulen.add(hd)
+        out.append((r, fam, u, tz, k))
+    out.sort(key=lambda t: (not t[3], -(temiz_puan(t[2]) if t[3] else 0.0), -kunye_puani(t[0], t[1]), t[4]))
+    return [(r, fam, u, tz) for r, fam, u, tz, _k in out]
+
+
+def _ek_acilar(r, ana, R):
+    p = R.img.ctx.product(r) if R.img.ctx is not None else None
+    kotu = elenen_gorseller()
+    out = []
+    for u in ((p or {}).get("images") or [])[1:4]:
+        if isinstance(u, str) and "cdn.shopify.com" in u and cdn_base(u) != cdn_base(ana) and cdn_base(u) not in kotu:
+            out.append(u)
+    return out
+
+
+def _urun_adi(r, fam, R):
+    p = R.img.ctx.product(r) if R.img.ctx is not None else None
+    ad = ((p or {}).get("title") or "").strip() or fam.title
+    if p is not None and len([x for x in (p.get("rows") or []) if isinstance(x, dict)]) > 1:
+        lab = label_of(r)
+        if lab and tr_lower(lab) not in tr_lower(ad):
+            ad += " · " + lab
+    return ad
+
+
+def vurgu_paneli(aday, kademe, top, img_h, R, ek=None):
+    """Bir vurgu paneli (65 mm): büyük görsel; orta ve tam panelde Rubikap künyesi. -> (html, yükseklik)"""
+    r, fam, u, tz = aday
+    href = fam.href(r)
+    h = 1.0 + img_h
+    g = (R.img.tag(u, BIG_IMG_W, "vpi", mm=(VURGU_W - (8 if not tz else 0), img_h - (8 if not tz else 0)), handle=r.get("handle")))
+    html_ = '<a class="vp-g' + ("" if tz else " vp-g--z") + '" href="' + e(href) + '" style="height:' + fmt_mm(img_h) + '">' + g + '</a>'
+    if ek:
+        html_ += '<div class="vp-e">' + "".join('<span class="vp-ek">' + R.img.tag(x, ROW_IMG_W, "vpi-e", mm=(VURGU_EK, VURGU_EK),
+                                                                                    handle=r.get("handle")) + '</span>' for x in ek) + '</div>'
+        h += 2.0 + VURGU_EK
+    if kademe in ("orta", "tam"):
+        sku = r.get("sku") or ""
+        ad = _urun_adi(r, fam, R)
+        olcu = _satir_olcusu(r, fam)
+        paket = paket_satiri(r)
+        mg = '<a class="vp-m" href="' + e(href) + '"><span class="mg">' + e(fam.qr_label) + '</span>' + OK_SVG + '</a>'
+        k = ('<b class="vp-kod">' + e(sku) + '</b>' if sku else "") + '<a class="vp-ad' + ("" if sku else " vp-ad--b") + '" href="' + e(href) + '">' + e(ad) + '</a>'
+        if kademe == "tam":
+            alt = (r.get("alt_etiket") or "").strip()
+            if alt and tr_lower(alt) not in tr_lower(ad) and _olcu_anahtari(alt) != _olcu_anahtari(olcu or "-"):
+                k += '<span class="vp-alt">' + e(alt) + '</span>'
+            if olcu:
+                k += '<span class="vp-o">' + e(olcu) + '</span>'
+            if paket:
+                k += '<span class="vp-o">' + e(paket) + '</span>'
+            if r.get("barcode"):
+                k += '<span class="vp-b"><i>Barkod</i> ' + e(r["barcode"]) + '</span>'
+            h += VURGU_KUNYE_TAM
+        else:
+            bir = " · ".join(x for x in (olcu, paket) if x)
+            if bir:
+                k += '<span class="vp-o">' + e(bir) + '</span>'
+            h += VURGU_KUNYE_ORTA
+        html_ += '<div class="vp-k vp-k--' + kademe + '">' + k + mg + '</div>'
+    return ('<div class="vp vp--' + kademe + '" style="top:' + fmt_mm(top) + ';height:' + fmt_mm(h) + '">' + html_ + '</div>'), h
+
+
+def _atm_sec(sec, R):
+    """Bölgedeki türün kullanılmamış atmosfer fotoğrafı (kullanılmış sayılır) ya da None."""
+    if not hasattr(R, "atm_kul"):
+        R.atm_kul = set()
+    for u, hd in atmosfer_tur(sec, R.img.ctx):
+        if cdn_base(u) not in R.atm_kul:
+            R.atm_kul.add(cdn_base(u))
+            return (u, hd)
+    return None
+
+
+def _foto_paneli(f, top, h, R):
+    return ('<figure class="vp vp--f" style="top:' + fmt_mm(top) + ';height:' + fmt_mm(h) + '">' +
+            R.img.tag(f[0], HERO_IMG_W, "vpf", mm=(VURGU_W, h), handle=f[1]) + '</figure>')
+
+
+def _kademe(H):
+    if H < VURGU_YALIN_MIN:
+        return None
+    if H < VURGU_ORTA_MIN:
+        return "yalin"
+    if H < VURGU_TAM_MIN:
+        return "orta"
+    if H < VURGU_CIFT_MIN:
+        return "tam"
+    return "cift"
+
+
+def _tek_panel(z, satirlar, kademe, top, H, R, kayit, ek_izin=True):
+    """Bir yuva için panel: önce temiz kesik görselli aday (C.2), yoksa türün atmosfer fotoğrafı (C.3/1), yoksa temiz olmayan en iyi
+    aday (C.3/2). -> (html, yükseklik) ya da ("", 0)"""
+    ad = vurgu_adaylari(satirlar, R)
+    temiz = [a for a in ad if a[3]]
+    secim = temiz[0] if temiz else None
+    if secim is None:
+        f = _atm_sec(z["sec"], R)
+        if f is not None:
+            hh = min(H - 1.0, 86.0)
+            kayit.append(dict(tur="foto", handle=f[1], kademe=kademe, top=round(top + 1.0, 2), h=round(hh, 2)))
+            return _foto_paneli(f, top + 1.0, hh, R), hh + 1.0
+        secim = ad[0] if ad else None
+    if secim is None:
+        return "", 0.0
+    r, fam, u, tz = secim
+    ek = None
+    if kademe == "yalin":
+        img_h = min(H - 2.0, 50.0)
+    elif kademe == "orta":
+        img_h = max(30.0, min(74.0, H - 28.0))
+    else:
+        img_h = min(78.0, H - 46.0)
+        ek_ = _ek_acilar(r, u, R) if (ek_izin and H >= 130.0 and tz) else []
+        if ek_:
+            # ek açılar yalnız sığarsa (görsel en az 58 mm kalır); panel bölgeden taşmaz
+            img2 = min(78.0, H - 46.0 - 2.0 - VURGU_EK)
+            if img2 >= 58.0:
+                img_h, ek = img2, ek_
+    R.vurgu_kul[r.get("handle")] = R.sayfa_no
+    R.vurgu_satir.add(id(r))
+    html_, h = vurgu_paneli(secim, kademe, top, img_h, R, ek)
+    kayit.append(dict(tur="urun", handle=r.get("handle"), kademe=kademe, top=round(top, 2), h=round(h, 2), temiz=bool(tz)))
+    return html_, h
+
+
+def vurgu_kolonu(p, R):
+    """B, C: her dar bölgenin sağındaki 65 mm'lik kolonda bölge yüksekliğine göre panel (yalın / orta / tam / çift). İçeriği itmez;
+    .body içinde mutlak konumla çizilir. -> html"""
+    if not hasattr(R, "vurgu_kul"):
+        R.vurgu_kul = {}
+    R.sayfa_no = p.get("no")
+    out = []
+    for z in dar_bolgeler(p):
+        H = z["H"]
+        kademe = _kademe(H)
+        satirlar = bolge_satirlari(z)
+        kayit = []
+        parca = ""
+        if kademe in ("yalin", "orta", "tam"):
+            parca, _h = _tek_panel(z, satirlar, kademe, 0.0, H, R, kayit)
+        elif kademe == "cift":
+            orta_y = z["y0"] + H / 2.0
+            ust = [x for x in satirlar if x[2] < orta_y]
+            alt = [x for x in satirlar if x[2] >= orta_y]
+            # üst panel: tam; görsel min(78, H − 122), en az 58; alt yuva bölgenin altına hizalı
+            ad = vurgu_adaylari(ust, R)
+            temiz = [a for a in ad if a[3]]
+            h1 = 0.0
+            if temiz or ad:
+                secim = temiz[0] if temiz else ad[0]
+                r, fam, u, tz = secim
+                img_h = max(58.0, min(78.0, H - 122.0))
+                ek = _ek_acilar(r, u, R) if tz else []
+                if not (ek and H - (1.0 + img_h + 2.0 + VURGU_EK + VURGU_KUNYE_TAM) - 12.0 >= 65.0):
+                    ek = None
+                R.vurgu_kul[r.get("handle")] = R.sayfa_no
+                R.vurgu_satir.add(id(r))
+                h_, h1 = vurgu_paneli(secim, "tam", 0.0, img_h, R, ek)
+                kayit.append(dict(tur="urun", handle=r.get("handle"), kademe="cift", top=0.0, h=round(h1, 2), temiz=bool(tz)))
+                parca += h_
+            else:
+                h_, h1 = _tek_panel(z, ust, "tam", 0.0, min(H, VURGU_CIFT_MIN - 1.0), R, kayit)
+                parca += h_
+            h2 = H - h1 - 12.0
+            f = _atm_sec(z["sec"], R) if h2 >= 60.0 else None
+            if f is not None:
+                ph = min(96.0, h2)
+                parca += _foto_paneli(f, H - ph, ph, R)
+                kayit.append(dict(tur="foto", handle=f[1], kademe="cift-alt", top=round(H - ph, 2), h=round(ph, 2)))
+            elif h2 >= VURGU_ORTA_MIN:
+                ad2 = vurgu_adaylari(alt, R)
+                if ad2:
+                    temiz2 = [a for a in ad2 if a[3]]
+                    s2 = temiz2[0] if temiz2 else ad2[0]
+                    img_h2 = max(30.0, min(74.0, h2 - 28.0))
+                    hh = 1.0 + img_h2 + VURGU_KUNYE_ORTA
+                    R.vurgu_kul[s2[0].get("handle")] = R.sayfa_no
+                    R.vurgu_satir.add(id(s2[0]))
+                    h_, hh = vurgu_paneli(s2, "orta", H - hh, img_h2, R)
+                    parca += h_
+                    kayit.append(dict(tur="urun", handle=s2[0].get("handle"), kademe="cift-alt", top=round(H - hh, 2), h=round(hh, 2),
+                                      temiz=bool(s2[3])))
+        if not parca:
+            continue
+        for k in kayit:
+            k.update(sayfa=p.get("no"), y0=round(z["y0"], 2), H=H, bolge=kademe)
+        R.vurgu.extend(kayit)
+        out.append('<div class="vz dek" data-kademe="' + kademe + '" style="top:' + fmt_mm(z["y0"]) + ';height:' + fmt_mm(H) + '">' +
+                   parca + '</div>')
+    return "".join(out)
+
+
+def kenar_tek(p, R, bos):
+    """D.2 (kenar "tek"): yalnız panelsiz sayfada ve sayfa sonu boşluğu ≥ 70 mm ise, sayfanın son türünden tek temiz kesik görsel
+    (46–60 mm), gövdenin sağ kenarına ve altına hizalı; sayfadan taşmaz. Seçilen ürün sonradan vurgu adayı olmaz."""
+    if bos < KENAR_TEK_MIN or not p.get("blocks"):
+        return ""
+    if not hasattr(R, "kenar_kul"):
+        R.kenar_kul = set()
+    son = next((x["fam"].sec for x in reversed(p["blocks"]) if x.get("fam") is not None), None)
+    if son is None:
+        return ""
+    yasak = set(getattr(R, "vurgu_kul", {}) or {}) | R.kenar_kul | set(getattr(R, "kapak_kul", set()) or set())
+    for u, hd in temiz_tur(son, R.img.ctx, 12):
+        if hd in yasak or cdn_base(u) in R.img.sayfa:
+            continue
+        m = min(60.0, bos - 14.0)
+        R.kenar_kul.add(hd)
+        R.vurgu.append(dict(tur="kenar", sayfa=p.get("no"), handle=hd, h=m))
+        return ('<span class="kk1 dek" style="width:' + fmt_mm(m) + ';height:' + fmt_mm(m) + '">' +
+                R.img.tag(u, BIG_IMG_W, "kki", mm=(m, m), handle=hd) + '</span>')
+    return ""
 
 
 def kenar_kumesi(p, R, bos):
@@ -3365,7 +3927,9 @@ KOLAJ = [(10, 121, 44, -4), (47, 113, 52, 3), (94, 125, 40, -2), (127, 110, 58, 
 
 
 # kapak başına görsel sayısı
-KAPAK_FOTO = {"atmosfer": 0, "sade": 0, "serit": 5, "kartlar": 8, "canli": 6, "klasik": 8, "vitrin": 9, "gorsel": 16}
+RAF_BOY = (60.0, 88.0, 52.0, 74.0)    # raf kapağı: dört kesik ürünün kutu yükseklikleri (soldan sağa)
+RAF_W, RAF_ARA = 23.0, 4.0           # kutu genişliği, aralık (16…120 mm)
+KAPAK_FOTO = {"cerceve": 0, "raf": 0, "atmosfer": 0, "sade": 0, "serit": 5, "kartlar": 8, "canli": 6, "klasik": 8, "vitrin": 9, "gorsel": 16}
 SERIT_ADET = 5
 
 
@@ -3385,6 +3949,41 @@ def serit_gorselleri(ctx, band_info, adet=SERIT_ADET):
                 out.append((u, hd))
                 turler.add(t)
                 bantlar.add(b)
+    return out[:adet]
+
+
+RAF_TURLERI = ("Şurup", "Bar Sos", "Baz", "Püre", "Topping Sos", "Dekor Sos", "Sos", "PET Şişe")   # dikey (şişe) ürünlü türler
+
+
+def raf_gorselleri(ctx, band_info, adet=4):
+    """Raf kapağı: dört temiz kesik ürün, ortak taban çizgisinde farklı yükseklikte durur. CDN görselleri kırpılmadan (kare) geldiği için
+    yükseklik farkı yalnız dikey ürünlerle okunur: şişe ürünlü türlerden (her türden bir, farklı markalar önce) temiz görselin en
+    yüksek puanlısı; yetmezse şerit kapağının görselleri (serit_gorselleri). -> [(url, handle)]"""
+    temiz = temiz_kume()
+    prods = getattr(ctx, "products", None) or {}
+    out, markalar = [], set()
+    for tur in RAF_TURLERI:
+        en, en_p = None, -1.0
+        for hd, p in prods.items():
+            if not isinstance(p, dict) or (p.get("type") or "") != tur:
+                continue
+            imgs = [u for u in (p.get("images") or []) if isinstance(u, str) and "cdn.shopify.com" in u]
+            u = imgs[0] if imgs else p.get("image")
+            if not isinstance(u, str) or cdn_base(u) not in temiz:
+                continue
+            pn = temiz_puan(u) - (50.0 if (p.get("brand") or "") in markalar else 0.0)
+            if pn > en_p or (pn == en_p and en is not None and hd < en[1]):
+                en, en_p = (u, hd), pn
+        if en is not None:
+            out.append(en)
+            markalar.add(prods[en[1]].get("brand") or "")
+        if len(out) >= adet:
+            return out
+    for x in serit_gorselleri(ctx, band_info, adet=adet + 4):
+        if len(out) >= adet:
+            break
+        if x[1] not in {h for _u, h in out}:
+            out.append(x)
     return out[:adet]
 
 
@@ -3429,6 +4028,39 @@ def cover_page(p, band_info, secs, R):
         uu, hd = pics[i]
         return R.img.tag(uu, BIG_IMG_W, cls, style=style, trim=trim, mm=mm_, handle=hd)
 
+    if tur == "cerceve" and not cerceve_fotografi(ctx):
+        tur = "raf"                       # hiç atmosfer fotoğrafı yok: raf kapağı
+    if tur in ("cerceve", "raf"):
+        # atmosfer v2 (E): tipografi üstte ve baskın; ortada solda 104 × 104 mm kare fotoğraf (çerçeve) ya da ortak taban
+        # çizgisinde dört temiz kesik ürün (raf); yanında harf bantları; altta iletişim ve sarı şerit (bugünkü alt kısım)
+        if not hasattr(R, "atm_kul"):
+            R.atm_kul = set()
+        R.kapak_kul = set()
+        if tur == "cerceve":
+            f = cerceve_fotografi(ctx)
+            R.atm_kul.add(cdn_base(f[0]))
+            R.kapak_kul.add(f[1])
+            gor = ('<figure class="cvc-f dek">' + R.img.tag(f[0], HERO_IMG_W, "cvc-fi", mm=(104, 104), handle=f[1]) + '</figure>')
+        else:
+            raf = raf_gorselleri(ctx, band_info)
+            kut = ""
+            for i, ((uu, hd), h_) in enumerate(zip(raf, RAF_BOY)):
+                R.kapak_kul.add(hd)
+                # CDN görselleri kırpılmadan (kare, beyaz paylı) gelir: kare görsel kutu yüksekliğinde, kutunun ortasında; beyaz pay
+                # multiply ile kaybolur, ürün taban çizgisine oturur (yerel PDF üretiminde görsel ayrıca kırpılır)
+                kut += ('<span class="cvr-k" style="left:' + fmt_mm(i * (RAF_W + RAF_ARA)) + ';height:' + fmt_mm(h_) + '">' +
+                        R.img.tag(uu, BIG_IMG_W, "cvr-i", trim=True, mm=(h_, h_), style="width:" + fmt_mm(h_), handle=hd) + '</span>')
+            gor = ('<div class="cvr dek">' + kut.replace('loading="lazy"', 'loading="eager"') +    # kutudan taşan kare görsel de yüklensin
+                   '<i class="cvr-c" aria-hidden="true"></i></div>')
+        bl = ('<ol class="cvc-l">' + "".join(
+            '<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "–") + '</b><span>' +
+            e(("%d ürün türü" % len(bi["secs"])) if bi["no"] != 8 else "Türü girilmemiş") + '</span></li>' for bi in band_info) + '</ol>')
+        return page_wrap(p["no"], "pg--cover pg--cover-c pg--cover-" + tur,
+                         logo("lg--cvc") + '<h2 class="cvc-h"><b>Ürün Kataloğu</b><span>2027</span></h2><i class="cvc-c" aria-hidden="true"></i>'
+                         '<p class="cvc-s">Tüm ihtiyaçlarınız, tek adres.<b>' + sayi + '</b></p>' + gor +
+                         '<div class="cvc-b"><h3>Ürün türleri, harf bantlarında</h3>' + bl + '</div>' + iletisim_blok("ilt--cva") +
+                         '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu 2027</span><span class="fb-t">' + e(ilt()["web"]) +
+                         '</span></div>', "_kapak")
     if tur == "atmosfer":
         # üst yarıda kenardan kenara atmosfer fotoğrafı; altta logo, iki ağırlıklı başlık, sayılar, harf bantları, iletişim, sarı şerit
         f = kapak_fotografi(ctx)
@@ -3502,8 +4134,69 @@ def cover_page(p, band_info, secs, R):
                      bant_listesi() + a_mark("cv-a"), "_kapak")
 
 
+HOW_V2_H = 60.0           # atmosfer v2 örneği: dar bölge + orta panel (mm)
+
+
+def how_to_read_v2(ctx, R, fams):
+    """Atmosfer v2 (D.6): örnek bir dar bölge (aile başı + üç satır, 110 mm) ve sağında orta vurgu paneli; kart örneği yok."""
+    temiz = temiz_kume()
+    ex = None
+    for f in fams:
+        if not (getattr(f, "dar", False) and f.layout in ("satir", "liste") and f.segs and f.segs[0].photo is not None):
+            continue
+        us = [u for u in f.segs[0].units if u["t"] == "u"][:3]
+        if len(us) == 3 and all(u["row"].get("sku") for u in us) and not any(u2["t"] == "sg" for u2 in f.segs[0].units[:4]):
+            if any(cdn_base(f.segs[0].photo.img_of.get(id(u["row"])) or "") in temiz for u in us):
+                ex = (f, us)
+                break
+    if ex is None:
+        return ""
+    fam, us = ex
+    satirlar = [(u["row"], fam, k) for k, u in enumerate(us)]
+    ad = sorted([(r, fam, _aday_gorseli(r, fam, R)) for r, fam, _k in satirlar], key=lambda t: (not t[2][1], -temiz_puan(t[2][0] or "")))
+    r0, _f, (u0, tz0) = ad[0]
+    eski = R.vurgu_satir
+    R.vurgu_satir = {id(r0)}
+    try:
+        tbl = table_html(fam, fam.segs[0], us, R)
+    finally:
+        R.vurgu_satir = eski
+    th = re.search(r"<thead>.*?</thead>", tbl, re.S)
+    if th:
+        t = th.group(0)
+        t = t.replace('>Stok kodu</th>', '><b class="mk">1</b> Stok kodu</th>', 1)
+        t = re.sub(r'(<th class="nm[^"]*">)', r'\1<b class="mk">2</b> ', t, count=1)
+        t = re.sub(r'(<th class="(?:n|tx)">)', r'\1<b class="mk">3</b> ', t, count=1)
+        t = t.replace('<th class="go"></th>', '<th class="go"><b class="mk">4</b></th>', 1)
+        tbl = tbl.replace(th.group(0), t)
+    head = ('<div class="fx fx--c"><div class="fh"><h3>' + e(fam.title) + '</h3></div>' + qr(fam.qr, fam.qr_label, "qr--c", mark="5") + '</div>')
+    img_h = HOW_V2_H - 1.0 - VURGU_KUNYE_ORTA
+    pan, _h = vurgu_paneli((r0, fam, u0, tz0), "orta", 0.0, img_h, R)
+    pan = pan.replace('<div class="vp ', '<div class="vp vp--how ', 1).replace('<b class="vp-kod">', '<b class="vp-kod"><b class="mk">6</b>', 1)
+    legend = [
+        ("1", "Stok kodu", "Siparişte ve aramada kullanılan kod. Kodu olmayan satırda “—” görünür."),
+        ("2", "Ürün", "Aynı ailenin ürünleri alt alta; adın altında kısa açıklama."),
+        ("3", "Ölçü ve ambalaj", "Hacim, koli içi, barkod. Bütün satırlarda aynı olan değer ailenin başında yazar."),
+        ("4", "Bağlantı oku", "PDF'te satır ürün sayfasına gider: fiyat, stok, sepet."),
+        ("5", "QR ve Mağazada gör", "Basılı sayfada telefonla okutun; aile sayfası açılır."),
+        ("6", "Öne çıkan ürün", "Sağdaki büyük görsel ve künye, solda sarı çizgiyle işaretli satırın ürünüdür."),
+    ]
+    lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b) + (" " + OK_SVG if a == "4" else "") + '</strong> ' + e(c) +
+                 '</div></li>' for a, b, c in legend)
+    return ('<section class="how how--v2"><h2>Bu katalog nasıl okunur</h2><div class="how-v2" style="height:' + fmt_mm(HOW_V2_H) + '">'
+            '<div class="how-l fam">' + head + tbl + '</div><div class="vz how-p" style="top:0;height:' + fmt_mm(HOW_V2_H) + '">' + pan +
+            '</div></div><ol class="lgd">' + lg + '</ol></section>')
+
+
 def how_to_read(ctx, R, fams):
     """Örnek: stok kodlu ve teknik sütunlu gerçek bir liste ailesinden iki satır."""
+    if bayrak("dar"):
+        try:
+            h = how_to_read_v2(ctx, R, fams)
+            if h:
+                return h
+        except Exception:
+            pass
     ex = None
     for f in fams:
         if f.layout == "liste" and getattr(f, "cols", None) and "tabak-kapagi-16-17" in (f.f.get("id") or ""):
@@ -3872,6 +4565,41 @@ def kapak_fotografi(ctx, anahtar="kapak_gorseli", sira=0):
         if h == hd:
             return (u, h)
     return (tum[sira][0], tum[sira][1]) if len(tum) > sira else None
+
+
+CERCEVE_ORAN_MIN = 0.95      # çerçeve kapak fotoğrafı: kareye yakın (kırpma kaybı yok)
+
+
+def cerceve_adaylari(ctx):
+    """Çerçeve kapağın fotoğraf adayları (E.1 seçim kuralı): oran ≥ 0,95 ve puan ≥ 78, puan sırasıyla; sipariş sayfasının
+    fotoğrafı ve tasarim.json > atmosfer > kapak_haric / haric dışında. -> [(url, handle)]"""
+    ayar = _tasarim_ayar().get("atmosfer")
+    ayar = ayar if isinstance(ayar, dict) else {}
+    kh = ayar.get("kapak_haric")
+    haric = atmosfer_haric() | ({x for x in kh if isinstance(x, str)} if isinstance(kh, list) else set())
+    sip = kapak_fotografi(ctx, "siparis_gorseli", 2)
+    sip_b = cdn_base(sip[0]) if sip else None
+    prods = getattr(ctx, "products", None) or {}
+    out = []
+    for x in sorted(_atmosfer_listesi(), key=lambda x: -(x.get("puan") or 0)):
+        if (x.get("puan") or 0) < ATMOSFER_MIN_PUAN or (x.get("oran") or 0) < CERCEVE_ORAN_MIN or x["handle"] in haric:
+            continue
+        p = prods.get(x["handle"])
+        u = next((u for u in ((p or {}).get("images") or []) if isinstance(u, str) and cdn_base(u) == cdn_base(x["gorsel"])), None)
+        if u and cdn_base(u) != sip_b and x["handle"] not in {h for _u, h in out}:
+            out.append((u, x["handle"]))
+    return out
+
+
+def cerceve_fotografi(ctx):
+    """Çerçeve kapağın fotoğrafı: tasarim.json > atmosfer > kapak_gorseli geçerliyse o; yoksa adaylardan ilki; hiç yoksa None (raf)."""
+    ayar = _tasarim_ayar().get("atmosfer")
+    hd = ayar.get("kapak_gorseli") if isinstance(ayar, dict) else None
+    for u, h, _t in atmosfer_tum(ctx):
+        if h == hd:
+            return (u, h)
+    ad = cerceve_adaylari(ctx)
+    return ad[0] if ad else None
 
 
 def siparis_alti(ctx, R):
@@ -4276,7 +5004,8 @@ def css():
            "@BODY_H@": fmt_mm(BODY_H), "@TH_H@": fmt_mm(TH_H), "@ROW_H@": fmt_mm(ROW_H), "@SG_H@": fmt_mm(SG_H),
            "@VTOP_H@": fmt_mm(VTOP_H), "@ROW_PH_H@": fmt_mm(ROW_PH_H), "@TH2_HALF@": fmt_mm(TH2_H / 2), "@HERO_PAD@": fmt_mm(HERO_PAD), "@VSG_H@": fmt_mm(VSG_H), "@TITLE_H_MINUS@": fmt_mm(TITLE_H), "@OP_TOP@": fmt_mm(OPENER_LIST_TOP), "@VIMG@": fmt_mm(VIMG),
            "@TUR_IMG@": fmt_mm(TUR_IMG), "@FIM@": fmt_mm(FIM), "@SXI@": fmt_mm(SXI), "@LEAF_STRIP_IMG@": fmt_mm(LEAF_STRIP_IMG),
-           "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TUR_BANNER_H@": fmt_mm(TUR_BANNER_H), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
+           "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TUR_BANNER_H@": fmt_mm(TUR_BANNER_H), "@DAR_W@": fmt_mm(DAR_W), "@VURGU_W@": fmt_mm(VURGU_W), "@VURGU_EK@": fmt_mm(VURGU_EK),
+           "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H)}
     c += TEMA_CSS.get(TEMA_SU["ad"], "")
     c += ACILIS_CSS.get(bayrak("acilis"), "") + TUR_CSS.get(bayrak("tur"), "") + KAPAK_CSS.get(TEMA_SU.get("kapak"), "")
@@ -4733,6 +5462,58 @@ ATMOSFER_CSS = r"""
 .pg--sol .kk-g{left:-7mm}
 .kk-k{display:block;flex:none}
 .kki{width:100%;height:100%;object-fit:contain;object-position:50% 100%;mix-blend-mode:multiply;filter:brightness(1.045)}
+/* ===== atmosfer v2: dar kolon, vurgu kolonu, tek ürün satırı, tek kenar görseli ===== */
+.blk.dar{width:@DAR_W@}
+.fam--t{border-top:.35mm solid #111;padding-top:1.3mm}
+.sx--t{grid-template-columns:@SXI@ minmax(0,1fr) auto;column-gap:3mm}
+.sx--t .sxi{width:@SXI@;height:@SXI@;object-fit:contain}
+.sxa{display:flex;align-items:baseline;gap:1.2mm;min-width:0}
+.sxn{flex:0 1 auto;min-width:0;font-family:var(--fb);font-stretch:75%;font-weight:700;font-size:4mm;line-height:1.15;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.sxa .ar{flex:none;color:#8a8f98}
+.sxa .ar .ik{width:2.4mm;height:2.4mm}
+.sxa .br{margin-left:auto;padding-left:3mm;flex:none}
+.sx--t .props{margin-top:.9mm;font-size:2.4mm}
+.qr--y .mg{display:none}
+.lt tr.vr>td:first-child{box-shadow:-1.4mm 0 0 -.5mm var(--vurgu,var(--yellow))}
+.lt tr.vr>td.vrk{box-shadow:inset .9mm 0 0 var(--vurgu,var(--yellow));padding-left:2mm}
+.sx--t.vr .sxi{box-shadow:-1.4mm 0 0 -.5mm var(--vurgu,var(--yellow))}
+.vz{position:absolute;right:0;width:@VURGU_W@;z-index:1}
+.vp{position:absolute;left:0;width:@VURGU_W@;margin:0;display:flex;flex-direction:column;overflow:hidden}
+.vp-g{display:block;flex:none;margin-top:1mm;width:@VURGU_W@}
+.vp-g .vpi{display:block;width:100%;height:100%;object-fit:contain;object-position:left bottom;mix-blend-mode:multiply;background:transparent}
+.vp-g--z{background:#F3F3F1;padding:4mm}
+.vp-e{display:flex;gap:2mm;margin-top:2mm;flex:none;height:@VURGU_EK@}
+.vp-ek{display:block;width:@VURGU_EK@;height:@VURGU_EK@}
+.vpi-e{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;background:transparent}
+.vp-k{flex:none;display:flex;flex-direction:column;align-items:flex-start;padding-top:3mm;min-width:0;width:100%;overflow:hidden}
+.vp-k--tam{height:@VURGU_KUNYE_TAM@}
+.vp-k--orta{height:@VURGU_KUNYE_ORTA@}
+.vp-k>*{max-width:100%}
+.vp-kod{font-family:var(--fb);font-stretch:75%;font-weight:700;font-size:6mm;line-height:1.05;letter-spacing:.005em;color:#111;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.vp-ad{margin-top:.8mm;font-family:var(--fb);font-weight:600;font-size:3.1mm;line-height:1.2;color:#111;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
+.vp-k--orta .vp-ad{-webkit-line-clamp:1;display:block;white-space:nowrap;text-overflow:ellipsis}
+.vp-ad--b{margin-top:0;font-stretch:75%;font-weight:700;font-size:4.4mm;line-height:1.1}
+.vp-alt{margin-top:.5mm;font-size:2.4mm;color:#5b606b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vp-o{margin-top:.9mm;font-stretch:87%;font-size:2.5mm;line-height:1.3;color:#3d414a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums}
+.vp-b{margin-top:.9mm;font-stretch:87%;font-size:2.5mm;line-height:1.3;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vp-b i{font-style:normal;color:#8a8f98;margin-right:.8mm}
+.vp-m{display:inline-flex;align-items:center;gap:1mm;margin-top:2.2mm;color:#111}
+.vp-m .mg{font-size:2.4mm;font-weight:600;border-bottom-width:.5mm}
+.vp-m .ik{width:2.4mm;height:2.4mm}
+.vp-k--orta .vp-m{margin-top:1.4mm}
+.vp--f{overflow:hidden;background:#eceef0}
+.vpf{display:block;width:100%;height:100%;object-fit:cover}
+.kk1{position:absolute;right:0;bottom:0;display:block;z-index:1}
+.how-v2{position:relative;flex:none}
+.how-l{width:@DAR_W@;border-top:.35mm solid #111;padding-top:1.3mm}
+.how-l .fx--c{height:10.7mm}
+.how-l .lt th .mk{margin-right:.6mm}
+.how-l .lt th{overflow:visible;color:#111}
+.how-p .vp-kod .mk{font-size:1.9mm;vertical-align:middle;margin-right:1.4mm}
 /* sipariş sayfası: altta yatay ortam fotoğrafı, sarı şerit */
 .orf{position:absolute;left:0;right:0;bottom:6mm;height:74mm;margin:0;overflow:hidden;background:#eceef0}
 .orf-i{width:100%;height:100%;object-fit:cover}
@@ -4741,6 +5522,39 @@ ATMOSFER_CSS = r"""
 .orf-l b{font-family:var(--fh);font-weight:600;font-size:3.6mm;white-space:nowrap}
 .pg--order .fb-r{justify-content:space-between}
 """
+KAPAK_CSS["cerceve"] = r"""
+/* atmosfer v2 kapağı (çerçeve, raf): tipografi üstte; ortada solda 104 × 104 mm fotoğraf ya da raf; harf bantları; iletişim, sarı şerit */
+.pg--cover-c{background:#fff;padding:0}
+.lg--cvc{position:absolute;left:16mm;top:18mm;height:11mm;width:auto}
+.pg .cvc-h{position:absolute;left:16mm;top:50mm;display:flex;flex-direction:column;line-height:.98;letter-spacing:-.035em}
+.cvc-h b{font-family:var(--fh);font-weight:700;font-size:20mm;white-space:nowrap}
+.cvc-h span{font-family:var(--fb);font-weight:400;font-size:20mm;color:#8a8f98;letter-spacing:-.02em}
+.cvc-c{position:absolute;left:16mm;top:97mm;width:16mm;height:1.6mm;background:var(--vurgu,var(--yellow))}
+.cvc-s{position:absolute;left:16mm;top:103mm;margin:0;font-size:4.2mm;line-height:1.25;font-weight:500;width:178mm}
+.cvc-s b{display:block;margin-top:1.6mm;font-family:var(--fh);font-weight:600;font-size:3.5mm;font-variant-numeric:tabular-nums}
+.cvc-f{position:absolute;left:16mm;top:128mm;width:104mm;height:104mm;margin:0;overflow:hidden;background:#eceef0}
+.cvc-fi{display:block;width:100%;height:100%;object-fit:cover}
+.cvr{position:absolute;left:16mm;top:128mm;width:104mm;height:104mm}
+.cvr-k{position:absolute;bottom:0;width:@RAF_W@;display:block}
+.cvr-i{position:absolute;left:50%;bottom:0;height:100%;object-fit:contain;object-position:50% 100%;mix-blend-mode:multiply;background:transparent;
+  transform:translateX(-50%)}
+.cvr-i.kk{transform:translate(-50%,4%)}
+.cvr-c{position:absolute;left:0;right:0;bottom:-.35mm;height:.35mm;background:#111}
+.cvc-b{position:absolute;left:132mm;right:16mm;top:128mm}
+.pg .cvc-b h3{font-family:var(--fb);font-size:2mm;line-height:1;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin:0 0 3.4mm;color:#6c7280}
+.cvc-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:14mm max-content;column-gap:3mm;row-gap:2.2mm;align-items:center;
+  font-size:3.1mm;font-weight:500;font-variant-numeric:tabular-nums}
+.cvc-l li{display:contents}
+.cvc-l b{display:block;padding:.8mm 0;background:var(--bolum);color:var(--bolum-ust);font-family:var(--fh);font-weight:700;font-size:3.1mm;
+  line-height:1.2;text-align:center}
+.cvc-l span{white-space:nowrap}
+.pg--cover-c .ilt--cva{position:absolute;left:16mm;right:16mm;top:246mm;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:4mm;border-top:.35mm solid #111;
+  padding-top:3mm}
+.pg--cover-c .fb-r{position:absolute;left:0;right:0;bottom:0;height:8mm;background:var(--vurgu,var(--yellow));display:flex;align-items:center;
+  justify-content:space-between;padding:0 16mm}
+.pg--cover-c .fb-t{font-size:2mm;font-weight:600;letter-spacing:.08em;color:#111}
+"""
+KAPAK_CSS["raf"] = KAPAK_CSS["cerceve"]
 KAPAK_CSS["kartlar"] = KAPAK_CSS["klasik"]
 KAPAK_CSS["serit"] = KAPAK_CSS["sade"]
 
@@ -4783,7 +5597,7 @@ JS = r"""
   function txt(el){ return (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90); }
   function audit(){
     var out = {pages: 0, overflow: [], blockOverflow: [], wideTables: [], heightMismatch: [], imgFailed: [], qrEmpty: [],
-               openerOverlap: [], ellipsis: [], unused: []};
+               openerOverlap: [], ellipsis: [], darEllipsis: [], unused: []};
     var pgs = document.querySelectorAll('.pg');
     out.pages = pgs.length;
     pgs.forEach(function(p){
@@ -4818,6 +5632,22 @@ JS = r"""
             var d2 = mm(sum) + 0.3 - ph2;
             if (Math.abs(d2) > 0.3) out.heightMismatch.push({page: +no, predicted: ph2, actual: mm(sum) + 0.3, text: txt(b).slice(0, 50)});
           }
+        });
+        // atmosfer v2: vurgu kolonu ve kenar görseli bölgesinin / gövdenin dışına taşmaz
+        body.querySelectorAll(':scope > .vz, :scope > .kk1').forEach(function(z){
+          var zr = z.getBoundingClientRect();
+          if (zr.bottom > br.bottom + 1 || zr.right > br.right + 1 || zr.top < br.top - 1) out.overflow.push({page: +no, el: 'vz', below: mm(zr.bottom - br.bottom), right: mm(zr.right - br.right), text: txt(z)});
+          z.querySelectorAll('.vp, .vp img, .vp-k, .vp-k > *').forEach(function(el){
+            var r = el.getBoundingClientRect();
+            if (!r.width && !r.height) return;
+            if (r.bottom > zr.bottom + 1 || r.right > zr.right + 1 || r.top < zr.top - 1) out.overflow.push({page: +no, el: 'vz ' + (el.className && el.className.baseVal === undefined ? el.className : el.tagName), below: mm(r.bottom - zr.bottom), right: mm(r.right - zr.right), text: txt(el)});
+          });
+          z.querySelectorAll('.vp-k').forEach(function(k){ if (k.scrollHeight > k.clientHeight + 1) out.overflow.push({page: +no, el: 'vp-k', below: mm(k.scrollHeight - k.clientHeight), right: 0, text: txt(k)}); });
+        });
+        body.querySelectorAll('.blk.dar').forEach(function(b){
+          b.querySelectorAll('.lt td.nm a, .lt td.nm2 b, .sxn, .fh h3').forEach(function(el){
+            if (el.scrollWidth > el.clientWidth + 1) out.darEllipsis.push({page: +no, cls: el.className || el.tagName.toLowerCase(), text: txt(el)});
+          });
         });
         if (body.getAttribute('data-bos') !== null) out.unused.push({page: +no, mm: last ? mm(br.bottom - last.getBoundingClientRect().bottom) : mm(br.height)});
       } else {
@@ -4866,6 +5696,8 @@ def render_pages(pages, band_info, starts, ctx, R, fams, only_bant=None):
     order_no = pages[-1]["no"]
     index_no = next((p["no"] for p in pages if p["kind"] == "index"), order_no)
     bi_of = {bi["no"]: bi for bi in band_info}
+    # tek kullanımlık seçimler her çizimde baştan (iki geçişli PDF üretimi aynı sayfaları verir)
+    R.atm_kul, R.kenar_kul, R.kapak_kul, R.vurgu_kul, R.vurgu, R.vurgu_satir = set(), set(), set(), {}, [], set()
     out = []
     for p in pages:
         k = p["kind"]
@@ -5122,8 +5954,10 @@ def _kitap_ic(yapi, urunler, gorsel, plain):
             "tema": TEMA_SU["ad"], "kapak": TEMA_SU["kapak"], "renk": TEMA_SU["renk"], "temalar": temalar(),
             "sayfa_boyu": [PAGE_W, PAGE_H],
             "iletisim": {k: v for k, v in ilt().items()},
+            "vurgu": list(getattr(R_, "vurgu", []) or []),
             "ornek": dict({"kapak": 1, "acilis": acilis, "icerik": icerik, "siparis": len(pages)},
-                          **({"surup": starts[("t", "surup")]} if ("t", "surup") in starts else {}), **R_.ornek), "dolgu": list(R_.dolgu)}
+                          **({"surup": starts[("t", "surup")]} if ("t", "surup") in starts else {}),
+                          **({"barsos": starts[("t", "bar-sos")]} if ("t", "bar-sos") in starts else {}), **R_.ornek), "dolgu": list(R_.dolgu)}
 
 
 def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None, kapak=None, renk=None):
