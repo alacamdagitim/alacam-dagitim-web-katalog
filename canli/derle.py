@@ -375,13 +375,18 @@ def kitap(veri):
         if sonuc is None:
             sonuc = _yedek_kitap(y, veri["urunler"])
         sonuc = dict(sonuc)
-        m = _meta(veri, y)
-        m["sayfa_sayisi"] = sonuc.get("sayfa_sayisi")
-        if uyari:
-            m["uretici_uyarisi"] = uyari
-        sonuc["meta"] = m
+        sonuc["_uyari"] = uyari
         return sonuc
-    return _onbellekli("kitap", veri, uret)
+    # sayfalar veri sürümüne göre önbelleklenir; meta (kaynak, zaman) her istekte o anki veriden yazılır:
+    # yedek kopya ile Shopify verisi aynı sürümdeyse önbellekteki "yedek" damgası canlı yanıta taşınmaz
+    sonuc = dict(_onbellekli("kitap", veri, uret))
+    uyari = sonuc.pop("_uyari", None)
+    m = _meta(veri, y)
+    m["sayfa_sayisi"] = sonuc.get("sayfa_sayisi")
+    if uyari:
+        m["uretici_uyarisi"] = uyari
+    sonuc["meta"] = m
+    return sonuc
 
 
 def _site(veri):
