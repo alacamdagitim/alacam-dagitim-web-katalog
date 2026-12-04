@@ -568,6 +568,10 @@ def atmosfer_v2_kontrolleri(out):
     # çizgiler (sahip, 4 Aralık: v2'nin yatay çizgileri ölçülü): aile adının üstünde 0,25 mm çizgi (2,75 mm ara), üst şeritte 0,2 mm kıl
     # (4 mm boşluk), devam başlığından sonra 0,2 mm kıl; ölçüler tema tablosunda. Her aile başı (tam, küçük, tek ürün, föy) çizgiyle
     # başlar; devam başında ve alt grupta çizgi yok; başka temada yok
+    # künyesiz ürün görseli yok (sahip, 5 Aralık: "boşlukta süzülüyor"): alçak bölgedeki küçük panel de kod + adla çizilir
+    yalin_p, yalin_k = h.count('class="vp vp--yalin"'), h.count('class="vp-k vp-k--yalin"')
+    if not yalin_p or yalin_p != yalin_k:
+        hatalar.append("künyesiz küçük panel: %d panel, %d künye" % (yalin_p, yalin_k))
     olc = ku.TEMALAR["atmosfer"]["olcu"]
     for k, v in (("FAM_KURAL", 0.25), ("FAM_KURAL_ARA", 2.75), ("RH_KIL", 0.2), ("RH_KIL_ARA", 4.0), ("DEVAM_KIL", 0.2)):
         if olc.get(k) != v:

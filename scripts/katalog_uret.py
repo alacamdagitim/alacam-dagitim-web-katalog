@@ -210,6 +210,7 @@ VURGU_TAM_MIN = 104.0     # orta / tam (görsel + tam künye) sınırı
 VURGU_CIFT_MIN = 180.0    # tam / çift (üstte tam panel, altta fotoğraf ya da ikinci panel) sınırı
 VURGU_KUNYE_TAM = 44.0    # tam künye (3 mm boşluk dahil)
 VURGU_KUNYE_ORTA = 24.0   # kısa künye
+VURGU_KUNYE_YALIN = 0.0   # v3: alçak bölgedeki küçük panelin künyesi (kod + ad); 0 ise künyesiz (eski temalar)
 VURGU_EK = 13.0           # ek açı küçük görselleri
 KENAR_TEK_MIN = 70.0      # tek kenar görseli için en az sayfa sonu boşluğu (yalnız panelsiz sayfada)
 # Atmosfer v3 (oneriler/atmosfer-v3-sartname.md): tür başlığı üç biçim (F fotoğraf + bant, B bant, C kompakt), her satırda kare görsel,
@@ -529,6 +530,8 @@ TEMALAR = {
                  "SATIR_ESIK": 1, "HEAD_FULL_H": 17.0, "HEAD_COMPACT_H": 10.0, "HEAD_CONT_H": 7.0,
                  "VURGU_YALIN_MIN": 45.0, "VURGU_ORTA_MIN": 70.0, "VURGU_TAM_MIN": 104.0, "VURGU_CIFT_MIN": 180.0,
                  "VURGU_KUNYE_TAM": 34.0, "VURGU_KUNYE_ORTA": 20.0,
+                 # sahip, 5 Aralık: "künyesiz görsel boşlukta süzülüyor": alçak bölgedeki (45–70 mm) panel de kod + adla çizilir
+                 "VURGU_KUNYE_YALIN": 15.0,
                  # çizgiler (sahip, 4 Aralık: dört seçenekten "ince siyah"): aile adının üstünde 0,25 mm m1 çizgi, 2,75 mm ara (çizgi + ara
                  # = 3 mm); üst şeritte 0,2 mm kıl, 4 mm boşlukla; devam başlığından sonra 0,2 mm kıl. Aile başı yükseklikleri çizgiyle:
                  # tam 17 + 3, küçük (QR'lı) 10 + 3, QR'sız küçük 7 (çizgi + ara + ad satırı + 0,35), föy 57 + 3 (blok); tek ürün satırı
@@ -4335,7 +4338,8 @@ def vurgu_paneli3(aday, kademe, top, g, R):
     3 mm boşlukla künye (kod · ad · ölçü · ambalaj · barkod). "Mağazada gör" ve ek açılar yok (görsel ve ad bağlantı). -> (html, yükseklik)"""
     r, fam, u, tz = aday
     href = fam.href(r)
-    k = round(min(VURGU_W, g) - 10.0, 2)
+    kunyeli_yalin = kademe == "yalin" and VURGU_KUNYE_YALIN > 0
+    k = round(min(VURGU_W, g) - (4.0 if kunyeli_yalin else 10.0), 2)      # alçak panelde görsel kutuyu daha çok doldurur
     im = R.img.tag(u, BIG_IMG_W, "vpi", style="width:" + fmt_mm(k) + ";height:" + fmt_mm(k), mm=(k, k), handle=r.get("handle"))
     html_ = '<a class="vp-g kare" href="' + e(href) + '" style="height:' + fmt_mm(g) + '">' + im + '</a>'
     h = 1.0 + g
@@ -4360,16 +4364,23 @@ def vurgu_paneli3(aday, kademe, top, g, R):
                 kk += '<span class="vp-o">' + e(bir) + '</span>'
             h += VURGU_KUNYE_ORTA
         html_ += '<div class="vp-k vp-k--' + kademe + '">' + kk + '</div>'
+    elif kunyeli_yalin:
+        # görsel hiçbir zaman tek başına durmaz: alçak panelde de kod + ad (iki satıra dek), ikisi de ürün sayfasına bağlı
+        sku = r.get("sku") or ""
+        kk = ('<b class="vp-kod">' + e(sku) + '</b>' if sku else "") + '<a class="vp-ad' + ("" if sku else " vp-ad--b") + '" href="' + \
+            e(href) + '">' + e(_urun_adi(r, fam, R)) + '</a>'
+        h += VURGU_KUNYE_YALIN
+        html_ += '<div class="vp-k vp-k--yalin">' + kk + '</div>'
     return ('<div class="vp vp--' + kademe + '" style="top:' + fmt_mm(top) + ';height:' + fmt_mm(h) + '">' + html_ + '</div>'), h
 
 
 def _vurgu_g(kademe, H):
-    """v3 (F.1): kutu yüksekliği: tam 65 (kare); orta clamp(H − 26, 40, 65); yalın min(H − 2, 65)."""
+    """v3 (F.1): kutu yüksekliği: tam 65 (kare); orta clamp(H − 26, 40, 65); yalın min(H − 2 − künye, 65) (künye: kod + ad)."""
     if kademe in ("tam", "cift"):
         return VURGU_W
     if kademe == "orta":
         return max(40.0, min(VURGU_W, H - 26.0))
-    return min(H - 2.0, VURGU_W)
+    return min(H - 2.0 - VURGU_KUNYE_YALIN, VURGU_W)
 
 
 def _tek_panel3(z, satirlar, kademe, top, H, R, kayit):
@@ -5823,7 +5834,7 @@ def css():
            "@VTOP_H@": fmt_mm(VTOP_H), "@ROW_PH_H@": fmt_mm(ROW_PH_H), "@TH2_HALF@": fmt_mm(TH2_H / 2), "@TH2_H@": fmt_mm(TH2_H), "@HERO_PAD@": fmt_mm(HERO_PAD), "@VSG_H@": fmt_mm(VSG_H), "@TITLE_H_MINUS@": fmt_mm(TITLE_H), "@OP_TOP@": fmt_mm(OPENER_LIST_TOP), "@VIMG@": fmt_mm(VIMG),
            "@TUR_IMG@": fmt_mm(TUR_IMG), "@FIM@": fmt_mm(FIM), "@SXI@": fmt_mm(SXI), "@LEAF_STRIP_IMG@": fmt_mm(LEAF_STRIP_IMG),
            "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TUR_BANNER_H@": fmt_mm(TUR_BANNER_H), "@DAR_W@": fmt_mm(DAR_W), "@VURGU_W@": fmt_mm(VURGU_W), "@VURGU_EK@": fmt_mm(VURGU_EK),
-           "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
+           "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@VURGU_KUNYE_YALIN@": fmt_mm(VURGU_KUNYE_YALIN), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H),
            "@TUR_FOTO_H@": fmt_mm(TUR_FOTO_H), "@TUR_H_B@": fmt_mm(TUR_H_B), "@TUR_H_C@": fmt_mm(TUR_H_C), "@TUR_KARE@": fmt_mm(TUR_KARE),
            "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA, "@ZEBRA_BASKI@": ZEBRA_BASKI,
@@ -6549,7 +6560,8 @@ ATMOSFER_V3_CSS = r"""
 .vp-ad{margin-top:.8mm;font-family:var(--fb);font-weight:500;font-size:2.8mm;line-height:1.25;color:var(--m2)}
 .vp-ad--b{margin-top:0;font-stretch:85%;font-weight:600;font-size:3.6mm;line-height:1.15;color:var(--m1)}
 /* T9: ürün adı orta panelde iki, tam panelde üç satıra dek sarar (künye yüksekliği VURGU_KUNYE_* bunu taşır); ötesi üç noktayla */
-.vp-k--orta .vp-ad,.vp-k--tam .vp-ad{display:-webkit-box;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;text-overflow:clip;
+.vp-k--yalin{height:@VURGU_KUNYE_YALIN@;padding-top:2.4mm}
+.vp-k--orta .vp-ad,.vp-k--tam .vp-ad,.vp-k--yalin .vp-ad{display:-webkit-box;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;text-overflow:clip;
   -webkit-line-clamp:2;flex:none}
 .vp-k--tam .vp-ad{-webkit-line-clamp:3}
 .vp-o{margin-top:.7mm;font-stretch:100%;font-size:2.3mm;font-weight:400;line-height:1.3;color:var(--m3)}
