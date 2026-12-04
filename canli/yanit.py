@@ -164,25 +164,27 @@ def _kitap_govdesi(k, h, parca):
 
 
 def _katalog_uret(h, p, q, veri):
-    """-> (durum, gövde, tür). ?tema=<ad> kitap, ornek, ana, bant-N ve css için (bilinmeyen ad: varsayılan tema)."""
-    tema = derle.tema_adi(q.get("tema"))
+    """-> (durum, gövde, tür). ?tema=<ad>&kapak=<ad>&renk=<ad> kitap ve ornek için; tema ve renk ana, bant-N ve css için
+    (bilinmeyen ad: temanın varsayılanı)."""
+    c = derle.tasarim(q.get("tema"), q.get("kapak"), q.get("renk"))
+    tema, kapak, renk = c["tema"], c["kapak"] or None, c["renk"] or None
     if p == "kitap":
-        return 200, _kitap_govdesi(derle.kitap(veri, tema), h, q.get("parca")), JSON_T
+        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk), h, q.get("parca")), JSON_T
     if p == "ornek":
-        return 200, _json(derle.ornek(veri, tema)), JSON_T
+        return 200, _json(derle.ornek(veri, tema, kapak, renk)), JSON_T
     if p == "temalar":
-        return 200, _json({"temalar": derle.temalar()}), JSON_T
+        return 200, _json(derle.secenekler()), JSON_T
     if p == "ana":
-        return 200, derle.ana(veri, tema), HTML_T
+        return 200, derle.ana(veri, tema, renk), HTML_T
     if p == "arama":
         return 200, derle.arama(veri), JSON_T
     if p == "css":
-        return 200, derle.liste_css(veri, tema), CSS_T
+        return 200, derle.liste_css(veri, tema, renk), CSS_T
     if p == "iletisim":
         return 200, derle.iletisim(veri), HTML_T
     m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
-        b = derle.bant(veri, m.group(1), tema)
+        b = derle.bant(veri, m.group(1), tema, renk)
         if b is None:
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
@@ -194,7 +196,7 @@ def katalog_get(h):
     t0 = time.monotonic()
     q = _sorgu(h)
     p = (q.get("p") or "kitap").strip().lower()
-    anahtar = (p if p != "kitap" else "kitap:%s" % (q.get("parca") or "1")) + "|" + derle.tema_adi(q.get("tema"))
+    anahtar = (p if p != "kitap" else "kitap:%s" % (q.get("parca") or "1")) + "|" + derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk"))
     try:
         if p == "veri" and h.headers.get(IC_BASLIK):
             # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın

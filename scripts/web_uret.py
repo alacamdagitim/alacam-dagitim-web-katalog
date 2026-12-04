@@ -558,9 +558,9 @@ def _hazirla(yapi, urunler):
     return ctx, secs, fam_list, fams_by_leaf, brands
 
 
-def _parcalar(yapi, urunler, kip, tema=None):
+def _parcalar(yapi, urunler, kip, tema=None, renk=None):
     """Ana sayfa ve bant parçaları, arama dizini. kip: 'dosya' (web/ klasörü) ya da 'canli' (#/bN bağlantıları)."""
-    with _KILIT, ku.tema_baglami(tema):
+    with _KILIT, ku.tema_baglami(tema, None, renk):
         _BAG["kip"] = kip
         try:
             ctx, secs, fam_list, fams_by_leaf, brands = _hazirla(yapi, urunler)
@@ -582,30 +582,34 @@ def _parcalar(yapi, urunler, kip, tema=None):
             _BAG["kip"], _BAG["ctx"], _BAG["renk"] = "dosya", None, {}
 
 
-def liste_css(tema=None):
-    """Liste görünümünün CSS'i: taban + temanın ekleri."""
-    return CSS.strip() + "\n" + WEB_TEMA_CSS.get(ku.tema_adi(tema), "").strip() + "\n"
+def liste_css(tema=None, renk=None):
+    """Liste görünümünün CSS'i: taban + temanın ekleri + renk paletinin sabit değişkenleri."""
+    with ku.tema_baglami(tema, None, renk):
+        return CSS.strip() + "\n" + WEB_TEMA_CSS.get(ku.TEMA_SU["ad"], "").strip() + "\n" + ku.palet_css(":root")
 
 
-def site_uret(yapi, urunler, *, tema=None):
+def site_uret(yapi, urunler, *, tema=None, renk=None):
     """Liste görünümünün parçaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
-    tema: katalog_uret.TEMALAR'dan biri; verilmezse varsayılan tema.
-    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "css": metin, "js": metin, "iletisim": html, "tema": ad}"""
-    ad = ku.tema_adi(tema)
+    tema: katalog_uret.TEMALAR'dan biri; renk: katalog_uret.PALETLER'den biri; verilmezse varsayılan seçim.
+    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "css": metin, "js": metin, "iletisim": html, "tema": ad, "renk": ad}"""
+    c = ku.tasarim_coz(tema, None, renk)
+    ad = c["tema"]
+    renk = c["renk"]
     try:
-        secs, _fl, ana, bantlar, idx = _parcalar(yapi, urunler, "canli", ad)
+        secs, _fl, ana, bantlar, idx = _parcalar(yapi, urunler, "canli", ad, renk)
         out = {"ana": ana}
         for no, h in bantlar.items():
             out["bant-%d" % no] = h
         out["arama"] = json.dumps(idx, ensure_ascii=False, separators=(",", ":"))
-        out["css"] = ku.font_css(ku.CANLI_FONT) + liste_css(ad)
+        out["css"] = ku.font_css(ku.CANLI_FONT) + liste_css(ad, renk)
         out["js"] = JS.strip() + "\n"
         out["iletisim"] = iletisim_html()
         out["tema"] = ad
+        out["renk"] = renk
         return out
     except Exception:
-        return {"ana": "", "arama": json.dumps({"s": [], "f": [], "r": []}), "css": liste_css(ad), "js": JS.strip() + "\n",
-                "iletisim": "", "tema": ad}
+        return {"ana": "", "arama": json.dumps({"s": [], "f": [], "r": []}), "css": liste_css(ad, renk), "js": JS.strip() + "\n",
+                "iletisim": "", "tema": ad, "renk": renk}
 
 
 def build():
@@ -865,9 +869,9 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .tu+.lf{margin-top:18px}
 .lh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:22px;margin-bottom:10px}
 .lh span{margin-left:auto;font:600 11px var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--s)}
-.lfb{display:inline-block;width:20px;height:4px;background:var(--bolum);align-self:center}
+.lfb{display:inline-block;width:20px;height:4px;background:var(--imle,var(--bolum));align-self:center}
 .lh.vh+.fm{margin-top:0}
-.fm{position:relative;border-top:2px solid var(--bolum);padding-top:9px;margin-top:28px}
+.fm{position:relative;border-top:2px solid var(--cizgi,var(--bolum));padding-top:9px;margin-top:28px}
 .lh+.fm{margin-top:0}
 .fm.hit::before{content:"";position:absolute;left:-12px;top:-2px;bottom:0;width:4px;background:var(--y)}
 .fh{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap}
@@ -876,7 +880,7 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .fh h3 a i{font-style:normal;font-family:var(--fb);font-weight:500;color:var(--s);font-size:15px}
 .fh-r{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
 .fh--c+.tw,.fh--c+.vg,.fh--c+.sgh,.fh--c+.l2h{margin-top:8px}
-.br{font:600 11px var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--bolum-yazi);white-space:nowrap}
+.br{font:600 11px var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--aksan,var(--bolum-yazi));white-space:nowrap}
 .fb{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:6px}
 .fi{display:flex;gap:8px}
 .fim{width:72px;height:72px;object-fit:contain}
@@ -887,7 +891,7 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .pr span:last-child{border-right:0;margin-right:0;padding-right:0}
 .pr i{font-style:normal;color:var(--s)}
 .pr b{font-weight:600}
-.sgh,.tt{font:600 15px var(--fh);letter-spacing:-.01em;padding:16px 0 5px;border-bottom:1.5px solid var(--bolum)}
+.sgh,.tt{font:600 15px var(--fh);letter-spacing:-.01em;padding:16px 0 5px;border-bottom:1.5px solid var(--cizgi,var(--bolum))}
 .tt{border-bottom:0;padding-bottom:0}
 
 /* vitrin */
@@ -906,7 +910,7 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .tw{position:relative;overflow-x:auto;margin-top:6px;-webkit-overflow-scrolling:touch}
 .lt{width:100%;border-collapse:collapse;font-size:14px;font-stretch:87%;font-variant-numeric:tabular-nums}
 .lt thead th{padding:8px 8px 5px;font:600 11px/1.2 var(--fb);font-stretch:87%;letter-spacing:.06em;text-transform:uppercase;color:var(--s);text-align:left;
-  border-bottom:1.5px solid var(--bolum);white-space:nowrap;vertical-align:bottom}
+  border-bottom:1.5px solid var(--cizgi,var(--bolum));white-space:nowrap;vertical-align:bottom}
 .lt td,.lt tbody th{padding:6px 8px;border-bottom:1px solid var(--l);white-space:nowrap;vertical-align:middle;text-align:left;font-weight:400}
 .lt:not(.lt--p) tr>:first-child,.lt .im,.lt tr.sg>th{padding-left:0}
 .lt .n{text-align:right}
@@ -919,22 +923,22 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .lt .im{width:52px;padding-right:10px}
 .ti{width:40px;height:40px;object-fit:contain}
 .lt td.im .ti{border:1px solid #ececE8}
-.lt tr.sg th{padding:16px 0 5px;border-bottom:1.5px solid var(--bolum);font:600 14px var(--fh);letter-spacing:-.01em;text-align:left;white-space:normal}
+.lt tr.sg th{padding:16px 0 5px;border-bottom:1.5px solid var(--cizgi,var(--bolum));font:600 14px var(--fh);letter-spacing:-.01em;text-align:left;white-space:normal}
 .sgi{display:inline-block;vertical-align:bottom;width:28px;height:28px;object-fit:contain;margin-right:8px}
 /* matris */
 .mx .nm{position:sticky;left:0;z-index:1;background:#fff}
 .mx tbody th.nm{display:table-cell}
 .mx tbody th.nm .ti{display:inline-block;vertical-align:middle;width:32px;height:32px;margin-right:8px}
 .mx .mt{text-align:center;border-bottom:1px solid var(--l)}
-.mx thead tr+tr th{border-bottom:1.5px solid var(--bolum)}
+.mx thead tr+tr th{border-bottom:1.5px solid var(--cizgi,var(--bolum))}
 .mx thead tr:first-child th.mt{border-bottom:1px solid var(--m)}
 .mx .mc{text-align:center;min-width:76px}
 .mx td,.mx tbody th{padding-top:4px;padding-bottom:4px}
 .mx td.mc a{display:inline-block;padding:4px 6px;text-decoration:none;font-weight:600}
 .mx td.mc a:hover{background:var(--y)}
-.sq{display:inline-block;width:9px;height:9px;background:var(--bolum);vertical-align:middle}
+.sq{display:inline-block;width:9px;height:9px;background:var(--imle,var(--bolum));vertical-align:middle}
 /* iki sütunlu liste */
-.l2h{margin-top:6px;padding:8px 0 5px;font:600 11px var(--fb);letter-spacing:.06em;text-transform:uppercase;color:var(--s);border-bottom:1.5px solid var(--bolum)}
+.l2h{margin-top:6px;padding:8px 0 5px;font:600 11px var(--fb);letter-spacing:.06em;text-transform:uppercase;color:var(--s);border-bottom:1.5px solid var(--cizgi,var(--bolum))}
 .l2{display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px;font-size:14px;font-stretch:87%}
 .l2 li{border-bottom:1px solid var(--l)}
 .l2 a{display:flex;align-items:center;gap:10px;padding:7px 0;text-decoration:none;min-height:34px}
@@ -1081,6 +1085,7 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 
 # Temaların liste görünümü ekleri (katalog_uret.TEMALAR ile aynı adlar)
 WEB_TEMA_CSS = {
+    "secki": "",
     "canli": "",
     "klasik": r"""
 /* klasik: renkli tablo başlık çubukları, zebra satırlar, büyük harfli başlıklar */

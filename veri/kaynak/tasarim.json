@@ -1,4 +1,5 @@
 {
-  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse). Seçenekler: canli, klasik, vitrin, gorsel. Karşılaştırma: /tasarimlar.html",
-  "varsayilan": "canli"
+  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: secki, canli, klasik, vitrin, gorsel. Kapaklar: sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: sakin, gecis, marka, canli (ve klasik). Karşılaştırma: /tasarimlar.html",
+  "varsayilan": "secki",
+  "secki": {"kapak": "sade", "renk": "sakin"}
 }

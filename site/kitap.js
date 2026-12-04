@@ -6,10 +6,14 @@
 var d=document,de=d.documentElement,W=window;
 var qs=new URLSearchParams(location.search);
 var GM=qs.get("gomulu")==="1",YAZDIR=qs.get("yazdir")==="1",TEST=qs.get("test")||"";
-/* tasarım teması (?tema=canli|klasik|vitrin|gorsel): sunucuya iletilir; verilmezse sunucunun varsayılanı */
-var TEMA=(qs.get("tema")||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,20);
-function tq(){return TEMA?"&tema="+TEMA:""}
-function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");if(TEMA)a.push("tema="+TEMA);if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
+/* tasarım (?tema=secki|canli|klasik|vitrin|gorsel, ?kapak=sade|serit|kartlar, ?renk=sakin|gecis|marka|canli): sunucuya iletilir;
+   verilmezse sunucunun varsayılanı (veri/kaynak/tasarim.json) */
+function tp(k){return(qs.get(k)||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,20)}
+var TEMA=tp("tema"),KAPAK=tp("kapak"),RENK=tp("renk");
+/* tasarım parametreleri sırayla (tema, kapak, renk); boş olanlar yazılmaz */
+function tpar(){var a=[];if(TEMA)a.push("tema="+TEMA);if(KAPAK)a.push("kapak="+KAPAK);if(RENK)a.push("renk="+RENK);return a}
+function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
+function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 var IKON_OK='<svg class="k-ok-i" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 var API=de.getAttribute("data-api")||"/api/katalog";
 var PDF_DOSYA="/alacam-katalog.pdf";
@@ -908,7 +912,7 @@ function onizleme(){
 /* ---------- PDF düğmesi ---------- */
 function pdfKur(){
   var a=$("k-pdf");
-  var u=new URL("index.html",location.href);u.searchParams.set("yazdir","1");if(TEMA)u.searchParams.set("tema",TEMA);a.href=u.pathname+u.search;
+  var u=new URL("index.html",location.href);u.searchParams.set("yazdir","1");if(TEMA)u.searchParams.set("tema",TEMA);if(KAPAK)u.searchParams.set("kapak",KAPAK);if(RENK)u.searchParams.set("renk",RENK);a.href=u.pathname+u.search;
   if(TEST)return;
   fetch(PDF_DOSYA,{method:"HEAD",cache:"no-store"}).then(function(r){
     var t=(r.headers.get("content-type")||"").toLowerCase();

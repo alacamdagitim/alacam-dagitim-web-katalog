@@ -1,0 +1,774 @@
+{
+ "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
+ "olcum": {
+  "zaman": "2026-12-04T15:20:17",
+  "aday": 200,
+  "gecen": 122,
+  "elenen": 78,
+  "esik": {
+   "beyaz_kanal": 247,
+   "kenar_halkasi": 0.06,
+   "kenar_beyaz_min": 0.975,
+   "kenar_sapma_max": 9.0,
+   "doluluk": [
+    0.07,
+    0.72
+   ]
+  },
+  "sure_sn": 8.3
+ },
+ "kapak": [
+  {
+   "handle": "paket-ketcap-dolum",
+   "tur": "",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/paket-ketcap-dolum-1.png?v=1795971173",
+   "puan": 99.87,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.315
+  },
+  {
+   "handle": "baskili-ketcap-ve-mayonez",
+   "tur": "Sos",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/paket-ketcap-dolum-1.png?v=1795971173",
+   "puan": 99.87,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.315
+  },
+  {
+   "handle": "rubikap-polistiren-sampanya-kovasi",
+   "tur": "Buz Kovası",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polistiren-sampanya-kovasi-26-5x19-5-cm-3l-berrak.jpg?v=1795971863",
+   "puan": 99.76,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.31
+  },
+  {
+   "handle": "dogus-keyf-i-dem",
+   "tur": "Siyah Çay",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-keyf-i-dem-harman-1000-gr.jpg?v=1795971588",
+   "puan": 99.75,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.31
+  },
+  {
+   "handle": "filtre-kahve-ethiopia-yirgacheffe-ethiopia-yirgacheffe-filtre-kahve-500-gram",
+   "tur": "Kahve",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ethiopia-yirgacheffe-filtre-kahve-1.png?v=1795972711",
+   "puan": 99.71,
+   "kenar": 1.0,
+   "sapma": 0.28,
+   "dolu": 0.315
+  },
+  {
+   "handle": "exclusive-sampanya-kovasi-28-x-24-x-25-cm-5l",
+   "tur": "Buz Kovası",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/exclusive-sampanya-kovasi-28x24x25-cm-5l-1.jpg?v=1795971934",
+   "puan": 99.67,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.307
+  },
+  {
+   "handle": "fo-antep-fistigi-aromali-kadife-kek-karisimi-1-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-antep-fistigi-aromali-kadife-kek-karisimi-1-kg.webp?v=1795969720",
+   "puan": 99.55,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.302
+  },
+  {
+   "handle": "fo-cilek-taneli-sos-6-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-cilek-taneli-sos-6-kg.webp?v=1795969837",
+   "puan": 99.54,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.338
+  },
+  {
+   "handle": "2-katli-6-bolmeli-surup-model-3-sos-standi-cafe-bar-ve-restaurant",
+   "tur": "Şurup Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/2-katli-6-bolmeli-surup-standi-1.webp?v=1795973431",
+   "puan": 99.47,
+   "kenar": 1.0,
+   "sapma": 0.01,
+   "dolu": 0.341
+  },
+  {
+   "handle": "paket-mayonez-dolum",
+   "tur": "",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/paket-mayonez-dolum-1.png?v=1795971176",
+   "puan": 99.16,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.353
+  },
+  {
+   "handle": "fo-beyaz-first-class-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-1-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-beyaz-first-class-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-1-kg.webp?v=1795969723",
+   "puan": 99.08,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.357
+  },
+  {
+   "handle": "fo-bebek-mavisi-fodekor-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-1-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-bebek-mavisi-fodekor-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-1-kg.webp?v=1795969714",
+   "puan": 99.06,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.357
+  },
+  {
+   "handle": "fo-civciv-sarisi-high-class-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-1-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-civciv-sarisi-high-class-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-1-kg.webp?v=1795969765",
+   "puan": 99.06,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.357
+  },
+  {
+   "handle": "brazil-santos-brazilya-santos-filtre-kahve-500-gram",
+   "tur": "Kahve",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/brezilya-santos-filtre-kahve-1.png?v=1795972710",
+   "puan": 98.97,
+   "kenar": 1.0,
+   "sapma": 0.24,
+   "dolu": 0.355
+  },
+  {
+   "handle": "bakir-odunlu-semaver",
+   "tur": "Semaver",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-odunlu-semaver.jpg?v=1795972637",
+   "puan": 98.96,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.278
+  },
+  {
+   "handle": "adacayi",
+   "tur": "Bitki Çayı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/adacayi-1.png?v=1795973115",
+   "puan": 98.95,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.362
+  },
+  {
+   "handle": "kenya-aa-kenya-aa-filtre-kahve-500-gram",
+   "tur": "Kahve",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kenya-savana-filtre-kahve-1.png?v=1795972709",
+   "puan": 98.93,
+   "kenar": 1.0,
+   "sapma": 0.37,
+   "dolu": 0.354
+  },
+  {
+   "handle": "fast-food-menu-kutusu-hazir-tasarimli",
+   "tur": "",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fast-food-menu-kutusu-hazir-tasarimli-1.png?v=1795971090",
+   "puan": 98.9,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.276
+  },
+  {
+   "handle": "bakir-pro-max-elektrikli-cay-makinesi",
+   "tur": "Çay Kazanı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-pro-max-elektrikli-cay-makinesi.jpg?v=1795972643",
+   "puan": 98.87,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.275
+  },
+  {
+   "handle": "rubikap-yuvarlak-polikarbonat-tabak",
+   "tur": "Tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-yuvarlak-polikarbonat-tabak-1.png?v=1795972250",
+   "puan": 98.69,
+   "kenar": 1.0,
+   "sapma": 0.4,
+   "dolu": 0.277
+  },
+  {
+   "handle": "frenli-palet-streci-el-sarim-aparati",
+   "tur": "Streç Film",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/frenli-palet-streci-el-sarim-aparati-1.webp?v=1795965471",
+   "puan": 98.69,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.372
+  },
+  {
+   "handle": "supercut-kozmetik-aluminyum-folyo",
+   "tur": "Alüminyum Folyo",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/supercut-kozmetik-aluminyum-sac-kuafor-folyosu-1.jpg?v=1795972683",
+   "puan": 98.59,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.264
+  },
+  {
+   "handle": "christmas-blend-espresso-cekirdek-kahve-1000-gram",
+   "tur": "Kahve",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/christmas-blend-espresso-cekirdek-kahve-1000-gr-1.png?v=1795970646",
+   "puan": 98.54,
+   "kenar": 1.0,
+   "sapma": 0.02,
+   "dolu": 0.378
+  },
+  {
+   "handle": "eska-aile-pocket-kilitli-kraft-metalize-flat-bottom-torba",
+   "tur": "Flat Bottom",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/pocket-kilitli-kraft-metalize-flat-bottom-torba-11-5x21-5-8-cm.jpg?v=1795965919",
+   "puan": 98.53,
+   "kenar": 1.0,
+   "sapma": 0.13,
+   "dolu": 0.264
+  },
+  {
+   "handle": "fo-antep-fistik-aromali-toz-dondurma-karisimi-1250-gr",
+   "tur": "Toz Dondurma",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-antep-fistik-aromali-toz-dondurma-karisimi-1250-gr.webp?v=1795969804",
+   "puan": 98.5,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.38
+  },
+  {
+   "handle": "supercut-gida-aluminyum-folyo",
+   "tur": "Alüminyum Folyo",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/supercut-gida-aluminyum-folyo-1.jpg?v=1795972698",
+   "puan": 98.46,
+   "kenar": 0.994,
+   "sapma": 1.04,
+   "dolu": 0.307
+  },
+  {
+   "handle": "14-oz-beyaz-karton-bardak",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-karton-bardak-14-oz-400-ml.png?v=1795971292",
+   "puan": 98.31,
+   "kenar": 1.0,
+   "sapma": 0.25,
+   "dolu": 0.382
+  },
+  {
+   "handle": "fo-antep-fistikli-dondurma-ve-pastacilik-icin-karisim-1600-gr",
+   "tur": "Toz Dondurma",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-antep-fistikli-dondurma-ve-pastacilik-icin-karisim-1600-gr.webp?v=1795969532",
+   "puan": 98.28,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.251
+  },
+  {
+   "handle": "fo-biskuvi-aromali-icecek-tozu-milkshake-1-kg",
+   "tur": "Milkshake",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-biskuvi-aromali-icecek-tozu-milkshake-1-kg.webp?v=1795969538",
+   "puan": 98.28,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.251
+  },
+  {
+   "handle": "fo-bitter-cikolata-aromali-soguk-pasta-jeli-1-5-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-bitter-cikolata-aromali-soguk-pasta-jeli-1-5-kg.webp?v=1795969719",
+   "puan": 98.28,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.251
+  },
+  {
+   "handle": "fo-koyu-yesil-fodekor-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-2-5-kg",
+   "tur": "Pastacılık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-koyu-yesil-fodekor-kaplama-dekor-ve-cicek-yapimi-icin-seker-hamuru-2-5-kg.webp?v=1795969754",
+   "puan": 98.24,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.25
+  },
+  {
+   "handle": "cook-kaka-torbasi-yedegi",
+   "tur": "Torba",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-kaka-torbasi-yedegi-30lu-rulo-1.webp?v=1795972971",
+   "puan": 98.15,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.246
+  },
+  {
+   "handle": "2-bolmeli-kulplu-karton-bardak-tasiyici-50-adet",
+   "tur": "Bardak Taşıyıcı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/2-bolmeli-kulplu-karton-bardak-tasiyici-50-adet-1.webp?v=1795965576",
+   "puan": 97.92,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.237
+  },
+  {
+   "handle": "14-16-oz-karton-sicak-icecek-kapagi-beyaz",
+   "tur": "Kapak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/14-16-karton-sicak-icecek-kapagi-beyaz-16-oz-480-ml-1.jpg?v=1795966181",
+   "puan": 97.84,
+   "kenar": 1.0,
+   "sapma": 0.56,
+   "dolu": 0.393
+  },
+  {
+   "handle": "renkli-karton-bardak-8-oz-230-ml",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/renkli-double-wall-karton-bardak-8-oz-230-ml-kirmizi.png?v=1795966887",
+   "puan": 97.71,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.228
+  },
+  {
+   "handle": "dogus-fonksiyonel-cay-serisi",
+   "tur": "Bitki Çayı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-fonksiyonel-cay-serisi-enerji.jpg?v=1795971553",
+   "puan": 97.7,
+   "kenar": 1.0,
+   "sapma": 0.02,
+   "dolu": 0.412
+  },
+  {
+   "handle": "7-oz-beyaz-karton-bardak",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-karton-bardak-7-oz-200-ml.png?v=1795971288",
+   "puan": 97.59,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.224
+  },
+  {
+   "handle": "cin-bufe-kasigi",
+   "tur": "Kaşık",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cin-bufe-kasigi.jpg?v=1795971906",
+   "puan": 97.57,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.223
+  },
+  {
+   "handle": "rubikap-polistiren-tabak",
+   "tur": "Tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polistiren-tabak-19-cm-beyaz.jpg?v=1795972047",
+   "puan": 97.47,
+   "kenar": 1.0,
+   "sapma": 0.0,
+   "dolu": 0.219
+  },
+  {
+   "handle": "dogus-form-cayi",
+   "tur": "Bitki Çayı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-form-caylari-serisi-karisik.jpg?v=1795971554",
+   "puan": 97.46,
+   "kenar": 1.0,
+   "sapma": 0.05,
+   "dolu": 0.42
+  }
+ ],
+ "elenen": [
+  {
+   "handle": "nice-match-artizan-bitki-cayi-cesitleri",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/nice-match-artizan-bitki-cayi-cesitleri-sleep-tight-melisali-uyku-cayi-50-g-teneke.png?v=1795969986",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 14.8; kenardan kenara 1.00"
+  },
+  {
+   "handle": "eska-aile-beyaz-kraft-pencereli-kilitsiz-flat-bottom-torba",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-kraft-pencereli-kilitsiz-flat-bottom-torba-1.png?v=1795971509",
+   "neden": "kenar beyaz değil 0.88; kenar dokulu 9.4"
+  },
+  {
+   "handle": "dokme-pipet",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ekonomik-dokme-pipet-bronz-frozen-8-mm-24-cm.png?v=1795973141",
+   "neden": "kenar beyaz değil 0.95; kenar dokulu 11.3"
+  },
+  {
+   "handle": "cook-kopuk-tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-kopuk-tabak.jpg?v=1795972837",
+   "neden": "kenar beyaz değil 0.03; kenar dokulu 53.6; kenardan kenara 0.95"
+  },
+  {
+   "handle": "ofset-baskili-kilitli-doypack",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ofset-baskili-kilitli-doypack-1.png?v=1795971677",
+   "neden": "kenar beyaz değil 0.88"
+  },
+  {
+   "handle": "baskili-baharatlar-ve-tuz",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/b95ee1f04089dd920ad7ad19bc768a74.jpg?v=1796072474",
+   "neden": "kenar beyaz değil 0.53; kenar dokulu 47.3; kenardan kenara 0.78"
+  },
+  {
+   "handle": "ayakli-tatli-kasesi-duz-kapak-200-cc",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ayakli-tatli-kasesi-duz-kapak-200-cc-1.jpg?v=1795966085",
+   "neden": "kenar beyaz değil 0.95"
+  },
+  {
+   "handle": "badem-surubu-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-badem-surubu-700-ml-1.jpg?v=1795970788",
+   "neden": "kenar beyaz değil 0.94; kenar dokulu 20.5"
+  },
+  {
+   "handle": "karton-bardak-soguk-i-cecek",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/karton-bardak-soguk-icecek-1.png?v=1795971094",
+   "neden": "kenar beyaz değil 0.83"
+  },
+  {
+   "handle": "2-bolmeli-16-oz-karton-bardaklik-seti",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/2-bolmeli-16-oz-karton-bardaklik-seti-1.png?v=1795973638",
+   "neden": "kenar beyaz değil 0.96; kenar dokulu 22.8"
+  },
+  {
+   "handle": "cupcycle-tekli-kutu-kapak-355-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cupcycle-tekli-kutu-kapak-355-ml.jpg?v=1795972225",
+   "neden": "kenar beyaz değil 0.13; kenar dokulu 17.8; kenardan kenara 0.81"
+  },
+  {
+   "handle": "dogus-avantaj-demlik-poset",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-avantaj-bergamot-aromali-demlik-poset-cay-25x40-gr.jpg?v=1795971528",
+   "neden": "kenar dokulu 12.7"
+  },
+  {
+   "handle": "davinci-gourmet-ahududu-rapsodisi-surubu-750-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/davinci-gourmet-ahududu-rapsodisi-surubu-750-ml-1.jpg?v=1795970539",
+   "neden": "kenar beyaz değil 0.91; kenar dokulu 36.7"
+  },
+  {
+   "handle": "masa-karti-tent-card",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/masa-karti-tent-card-1.png?v=1795971149",
+   "neden": "kenar beyaz değil 0.87"
+  },
+  {
+   "handle": "bakir-pro-plus-hibrit-smart-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-pro-plus-hibrit-smart-cay-makinesi-20-lt-2-demlik.jpg?v=1795972449",
+   "neden": "kenar beyaz değil 0.11; kenardan kenara 0.95"
+  },
+  {
+   "handle": "ekonomik-amerikan-servis-90-gr",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ekonomik-amerikan-servis-90-gr-1.png?v=1795971113",
+   "neden": "kenar beyaz değil 0.87"
+  },
+  {
+   "handle": "fo-hindistan-cevizi-aromali-icecek-blue-hawai-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-hindistan-cevizi-aromali-icecek-blue-hawai-700-ml.webp?v=1795969651",
+   "neden": "kenar beyaz değil 0.97; kenar dokulu 19.0"
+  },
+  {
+   "handle": "bakir-cay-kazani-davlumbaz",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-cay-kazani-davlumbaz.jpg?v=1795972633",
+   "neden": "kenar beyaz değil 0.92; kenar dokulu 33.2"
+  },
+  {
+   "handle": "dogus-black-label-bardak-poset",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-black-label-bardak-poset-100x2-gr.jpg?v=1795971535",
+   "neden": "kenar beyaz değil 0.92; kenar dokulu 21.0; kenardan kenara 0.79"
+  },
+  {
+   "handle": "dogus-klasik-bitki-meyve-caylari",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-klasik-bitki-ve-meyve-caylari-kusburnu.jpg?v=1795971591",
+   "neden": "kenar beyaz değil 0.97; kenar dokulu 18.0"
+  },
+  {
+   "handle": "bakir-izgara-ocagi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-izgara-ocagi.jpg?v=1795972651",
+   "neden": "kenar beyaz değil 0.90; kenar dokulu 41.5"
+  },
+  {
+   "handle": "rubikap-exclusive-shot-polikarbonat-bardagi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-exclusive-shot-polikarbonat-bardagi-20-ml.png?v=1795971958",
+   "neden": "ürün çok küçük 0.05"
+  },
+  {
+   "handle": "kasaonu-bar-onu-tezgah-onu-aperatif-standi-tezgahonu-organizer-raf-25-cm-2-katli-model-siyah",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/2-katli-tezgah-onu-organizer-raf-25-cm-1.png?v=1795973315",
+   "neden": "kenar beyaz değil 0.91"
+  },
+  {
+   "handle": "black-pro-compact-elektrikli-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/black-pro-compact-elektrikli-cay-makinesi-20-lt-2-demlik.jpg?v=1795972367",
+   "neden": "kenar beyaz değil 0.00; kenardan kenara 1.00"
+  },
+  {
+   "handle": "dogus-alaturka-siyah-cay-1000-gr",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-alaturka-siyah-cay.jpg?v=1795971526",
+   "neden": "kenar beyaz değil 0.85; kenar dokulu 71.0"
+  },
+  {
+   "handle": "black-pro-compact-hibrit-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/black-pro-compact-hibrit-cay-makinesi-20-lt-2-demlik.jpg?v=1795972364",
+   "neden": "kenar beyaz değil 0.00; kenardan kenara 1.00"
+  },
+  {
+   "handle": "kaptan-bergamot-aromali-cay-suzen-demlik-poset-yesil-koli-6-kg",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kaptan-cay-suzen-demlik-poset-yesil-koli-6-kg.png?v=1795971472",
+   "neden": "kenar beyaz değil 0.88; kenar dokulu 46.2"
+  },
+  {
+   "handle": "dondurma-kabi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dondurma-kabi-1.png?v=1795971077",
+   "neden": "kenar beyaz değil 0.86"
+  },
+  {
+   "handle": "inoks-turbo-hibrit-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/inoks-turbo-hibrit-cay-makinesi-20-lt-2-demlik.jpg?v=1795972519",
+   "neden": "kenar beyaz değil 0.00; kenardan kenara 1.00"
+  },
+  {
+   "handle": "ayder-timya-demlik",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ayder-timya-demlik-300-g-1.png?v=1795971269",
+   "neden": "kenar beyaz değil 0.88; kenar dokulu 31.0"
+  },
+  {
+   "handle": "lime-juice-cordial-misket-limonu-konsantresi-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/lime-juice-cordial-misket-limonu-konsantresi-700ml-1.jpg?v=1795970886",
+   "neden": "kenar beyaz değil 0.93; kenar dokulu 20.1"
+  },
+  {
+   "handle": "goddard-s-gumus-cilasi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/goddards-gumus-cilasi-1.webp?v=1795973010",
+   "neden": "kenar beyaz değil 0.95; kenar dokulu 25.7"
+  },
+  {
+   "handle": "fo-karisik-meyveli-icecek-aphrodite-800-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-karisik-meyveli-icecek-aphrodite-800-ml.webp?v=1795969859",
+   "neden": "kenar beyaz değil 0.97; kenar dokulu 25.4"
+  },
+  {
+   "handle": "monin-ahududu-puresi-1000ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-ahududu-puresi-1000ml-1.png?v=1795970997",
+   "neden": "kenar dokulu 11.4"
+  },
+  {
+   "handle": "dogus-avantaj-demlik-poset-cay",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-avantaj-demlik-poset-cay-35x30-gr.jpg?v=1795971529",
+   "neden": "kenar beyaz değil 0.95; kenar dokulu 29.4"
+  },
+  {
+   "handle": "baskili-stick-seker",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/stick_seker_3g_1.jpg?v=1795865428",
+   "neden": "kenar beyaz değil 0.55; kenar dokulu 26.3; kenardan kenara 0.77"
+  },
+  {
+   "handle": "davinci-gourmet-butterscotch-sosu-2-l",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/davinci-gourmet-butterscotch-sosu-2-l-1.jpg?v=1795970592",
+   "neden": "kenar beyaz değil 0.88; kenar dokulu 34.7"
+  },
+  {
+   "handle": "karton-bardak-sicak-i-cecek",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/baskili-karton-bardak-2.webp?v=1795972755",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 65.1; kenardan kenara 1.00"
+  },
+  {
+   "handle": "hamburger-kutusu-hazir-tasarimli",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/hamburger-kutusu-1.png?v=1795971102",
+   "neden": "kenar beyaz değil 0.87"
+  },
+  {
+   "handle": "eska-aile-seffaf-metalize-kilitli-doypack",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-metalize-kilitli-doypack-1.webp?v=1795971834",
+   "neden": "kenar beyaz değil 0.95; kenar dokulu 11.6"
+  },
+  {
+   "handle": "sekersiz-findik-surubu-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-sekersiz-findik-surubu-700-ml.jpg?v=1795970952",
+   "neden": "kenar beyaz değil 0.94; kenar dokulu 22.8"
+  },
+  {
+   "handle": "karton-bardak-tasiyici-2li-100-adet-kopya",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/karton-bardak-tasiyici-1.png?v=1795971199",
+   "neden": "kenar beyaz değil 0.00; kenardan kenara 1.00"
+  },
+  {
+   "handle": "dogus-yesil-cay-bardak-poset",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-yesil-caylar-serisi-sade.jpg?v=1795971619",
+   "neden": "kenar beyaz değil 0.96"
+  },
+  {
+   "handle": "rubikap-polikarbonat-tabak-kapagi-16-17-cm-32-cm",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polikarbonat-tabak-kapagi-16-17-cm-32-cm-16-17-cm.jpg?v=1795971885",
+   "neden": "ürün çok küçük 0.04"
+  },
+  {
+   "handle": "jelatinli-plastik-frozen-pipet-8-mm-24-cm",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/jelatinli-plastik-frozen-pipet-8-mm-24-cm-kirmizi.jpg?v=1795972771",
+   "neden": "kenar beyaz değil 0.96"
+  },
+  {
+   "handle": "suzer-altin-serisi-demlik-poset-cayi-5kg",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/suzer-altin-serisi-demlik-poset-cayi-5-kg-1.png?v=1795971448",
+   "neden": "kenar beyaz değil 0.88; kenar dokulu 59.8"
+  },
+  {
+   "handle": "kurdan-bayrak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kurdan-bayrak-1.png?v=1795971074",
+   "neden": "kenar beyaz değil 0.87"
+  },
+  {
+   "handle": "rubikap-polikarbonat-tabak-kapagi-12-24-cm",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polikarbonat-tabak-kapagi-12-24-cm-12-cm.jpg?v=1795971898",
+   "neden": "ürün çok küçük 0.05"
+  },
+  {
+   "handle": "davinci-gourmet-ananas-meyve-karisimi-1-l",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/davinci-gourmet-ananas-meyve-karisimi-1-l.png?v=1795971661",
+   "neden": "kenar beyaz değil 0.95; kenar dokulu 27.9"
+  },
+  {
+   "handle": "basarslan-vera-demlik-poset-cay-3-kg",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/basarslan-vera-demlik-poset-cay-3-kg.png?v=1795969522",
+   "neden": "kenar beyaz değil 0.88; kenar dokulu 57.2"
+  },
+  {
+   "handle": "cay-city-premium-3-kg",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cay-city-premium-demlik-poset-cayi-3-kg.png?v=1795969525",
+   "neden": "kenar beyaz değil 0.77; kenar dokulu 37.8"
+  },
+  {
+   "handle": "bakir-pro-kapali-izgara",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-pro-kapali-izgara-1.jpg?v=1795972646",
+   "neden": "kenar beyaz değil 0.73; kenar dokulu 58.8; kenardan kenara 0.72"
+  },
+  {
+   "handle": "plastik-frozen-pipet-8-mm-24-cm",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/plastik-frozen-pipet-8-mm-24-cm-kirmizi.webp?v=1795966546",
+   "neden": "kenar beyaz değil 0.97"
+  },
+  {
+   "handle": "dogus-gurme-siyah-cay",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-gurme-siyah-cay-1000-gr.jpg?v=1795971564",
+   "neden": "kenar beyaz değil 0.84; kenar dokulu 54.9"
+  },
+  {
+   "handle": "beyaz-cikolata-sosu-1890-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-beyaz-cikolata-sosu-1890-ml-1.png?v=1795970815",
+   "neden": "kenar beyaz değil 0.96; kenar dokulu 14.2"
+  },
+  {
+   "handle": "bakir-pro-ocakbasi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-pro-ocakbasi-1.jpg?v=1795972648",
+   "neden": "kenar beyaz değil 0.91; kenar dokulu 24.4"
+  },
+  {
+   "handle": "cook-standart-cop-torbasi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-standart-cop-torbasi-kucuk-boy-40x47-cm-30lu-rulo-1.webp?v=1795972910",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 42.0; kenardan kenara 1.00"
+  },
+  {
+   "handle": "unver-demlik-poset-cay-3kg",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/unver-demlik-poset-cay-3-kg.png?v=1795969523",
+   "neden": "kenar beyaz değil 0.84; kenar dokulu 55.7"
+  },
+  {
+   "handle": "cook-buzdolabi-poseti",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-buzdolabi-poseti-20x30-cm-40-yaprak.webp?v=1795972882",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 28.1; kenardan kenara 1.00"
+  },
+  {
+   "handle": "paslanmaz-ocakbasi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/paslanmaz-ocakbasi.jpg?v=1795972650",
+   "neden": "kenar beyaz değil 0.95; kenar dokulu 12.1"
+  },
+  {
+   "handle": "cook-aluminyum-folyo",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-aluminyum-folyo-30-cm-x-8-m-1.webp?v=1795972858",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 33.1; kenardan kenara 1.00"
+  },
+  {
+   "handle": "pro-chef-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/pro-chef-cay-makinesi-1.jpg?v=1795972467",
+   "neden": "kenar beyaz değil 0.09; kenardan kenara 0.91"
+  },
+  {
+   "handle": "cook-kuafor-folyosu",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-kuafor-folyosu.webp?v=1795972820",
+   "neden": "kenar beyaz değil 0.01; kenar dokulu 51.6; kenardan kenara 0.98"
+  },
+  {
+   "handle": "bakir-yeni-nesil-jumbo-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-yeni-nesil-jumbo-cay-makinesi-12-lt-1-demlik.jpg?v=1795972334",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 11.1; kenardan kenara 1.00"
+  },
+  {
+   "handle": "kaphi-damla-sakizli-turk-kahvesi-500-gr",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/turk-kahvesi-500-gr-1.png?v=1795970537",
+   "neden": "kenar beyaz değil 0.78; kenar dokulu 56.4"
+  },
+  {
+   "handle": "ayder-timya-demlik-suzen-poset-cay-6-kg-kopya",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ayder-timya-demlik-suzen-poset-cay-6-kg.png?v=1795971455",
+   "neden": "kenar beyaz değil 0.91; kenar dokulu 26.7"
+  },
+  {
+   "handle": "kahveci-tezgahi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kahveci-tezgahi.jpg?v=1795972665",
+   "neden": "kenar beyaz değil 0.78; kenar dokulu 19.3"
+  },
+  {
+   "handle": "cook-strec-film-30-cmx100-mt-kayar-bicak-hediyeli",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-strec-film-30-cmx100-mt-kayar-bicak-hediyeli-1.webp?v=1795972849",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 29.8; kenardan kenara 1.00"
+  },
+  {
+   "handle": "cook-plastik-tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-plastik-tabak-orta-boy-1.webp?v=1795973034",
+   "neden": "kenar beyaz değil 0.95"
+  },
+  {
+   "handle": "eska-aile-seffaf-kilitsiz-flat-bottom-torba",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-kilitsiz-flat-bottom-torba.png?v=1795971521",
+   "neden": "kenar beyaz değil 0.94"
+  },
+  {
+   "handle": "waffle-kraft-karton-bardak-8-oz-230-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/waffle-kraft-karton-bardak-8-oz-230-ml-kahverengi.jpg?v=1795971068",
+   "neden": "kenar beyaz değil 0.83; kenar dokulu 40.7"
+  },
+  {
+   "handle": "fo-koi-kokteyl-kopurtucu-damla-foamer-100-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-koi-kokteyl-kopurtucu-damla-foamer-100-ml.webp?v=1795969745",
+   "neden": "kenar beyaz değil 0.92; kenar dokulu 40.1"
+  },
+  {
+   "handle": "islak-mendil",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/4212a8e9cb4beb5ced54251cbfd3292e.jpg?v=1796070098",
+   "neden": "kenar beyaz değil 0.00; kenardan kenara 1.00"
+  },
+  {
+   "handle": "waffle-kraft-karton-bardak-12-oz-350-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/waffle-kraft-karton-bardak-14-oz-400-ml-kahverengi.jpg?v=1795971072",
+   "neden": "kenar beyaz değil 0.83; kenar dokulu 40.7"
+  },
+  {
+   "handle": "cook-strec-film",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-strec-film-pvc-30-cm-x-15-m-1.webp?v=1795972842",
+   "neden": "kenar beyaz değil 0.00; kenar dokulu 29.2; kenardan kenara 1.00"
+  },
+  {
+   "handle": "mini-yuvarlak-tabak-105-mm",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/mini-yuvarlak-tabak-105-mm-1.jpg?v=1795972011",
+   "neden": "ürün çok küçük 0.05"
+  },
+  {
+   "handle": "2li-ekmek-sepeti-ve-pecetelik-seti",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/2li-ekmek-sepeti-ve-pecetelik-seti-silver.jpg?v=1795973657",
+   "neden": "kenar beyaz değil 0.96; kenar dokulu 21.7"
+  },
+  {
+   "handle": "bakir-pro-compact-elektrikli-cay-makinesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bakir-pro-compact-elektrikli-cay-makinesi-20-lt-2-demlik.jpg?v=1795972418",
+   "neden": "kenar beyaz değil 0.02; kenar dokulu 11.3; kenardan kenara 0.96"
+  }
+ ]
+}

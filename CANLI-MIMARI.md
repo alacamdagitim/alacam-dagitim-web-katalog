@@ -17,15 +17,24 @@ Hedef: katalog, Shopify'daki güncel veriden kendiliğinden üretilir. Elle yeni
 4. Telefonda ok karakteri (U+2197) renkli emoji olarak çiziliyordu: bütün ok işaretleri satır içi SVG (`stroke: currentColor`). `scripts/test_ureticiler.py` üretilen HTML/CSS/JS'de ve `site/` dosyalarında U+2190–U+21FF ve U+2B00–U+2BFF aralığını yasaklar.
 5. Çok ürünlü aileler satır olarak: tek varyantlı kardeşlerden oluşan aile ya da alt grup `SATIR_ESIK` (8) ve üstü ürün taşıyorsa her ürün kendi görselli satırında (8 mm satır, 7 mm görsel; sütunlar stok kodu, ürün + alt satır, hacim/ölçü, koli içi, barkod, bağlantı). Küçük kümeler hücre olarak kalır. Liste görünümü aynı kuralı izler.
 
+## Kullanıcının istekleri (4 Aralık 2026, üçüncü tur)
+Sahibin dört tema üzerine görüşü: Görsel'den yalnız içerik sayfalarındaki tür başlığı (büyük kahraman görsel + küçük görseller) beğenildi; renkler karışık; Canlı kapaktaki ürün ızgarası kötü; Klasik'in bant açılışı beğenildi; bunun dışında Canlı iyi. Karşılığı:
+1. Yeni tema `secki` (varsayılan): Canlı'nın her şeyi + Klasik'in bant açılışları + Görsel'in tür başlıkları (sayfalama ölçüleriyle: `TUR_H` 52, `TUR_IMG` 21, `TUR_FREE_ZONE` 60) + sade kapak + sakin renk.
+2. Kapak seçenekleri `?kapak=` (her temayla): `sade` (tipografik; logo, başlık, sayılar, logodaki eğik A, tür sayılı harf bantları, iletişim), `serit` (sade + alt üçte birde beş eşit beyaz karede temiz kesik ürün fotoğrafı; liste boşsa `sade`), `kartlar` (Klasik'in 8 bant kartı, fotoğraflar temiz listeden). Temaların kendi kapakları da ad olarak geçerli (`canli`, `klasik`, `vitrin`, `gorsel`).
+3. Renk paletleri `?renk=` (her temayla; `katalog_uret.PALETLER`, veri tablosu): `sakin` (OKLCH L 0,52 C 0,085, eşit aralıklı tonlar; renk yalnız açılışta, kenar sekmesinde ve tür başlığında, çizgiler ve marka çubukları nötr arduvaz `#586070`), `gecis` (A–B laciverten T–Z yeşile sıralı geçiş), `marka` (yalnız siyah + sarı; harfler ayırır), `canli` (eski doygun renkler), `klasik` (v1). Paletin `ek` alanı sayfa CSS değişkenlerini verir: `--cizgi`, `--imle`, `--aksan`, `--pno-z`, `--pno-y`, `--sekme-harf` (boşsa bant renginden). Kontrast değişkenleri her renkten hesaplanır.
+4. Temiz ürün görselleri: `scripts/kapak_gorselleri.py` (çevrimdışı, elle) bantların en büyük ailelerinden ~200 ürünün ilk görselini cdn.shopify.com'dan küçük indirir, `sips` ile BMP'ye çevirip kenar halkasının beyazlığını / tekdüzeliğini ve ürünün kareyi doldurma oranını ölçer; en iyi 40'ı `veri/kaynak/kapak_gorselleri.json` > `kapak`, eşiği geçemeyenleri `elenen` listesine yazar. Canlı üretici ağ kullanmaz, yalnız bu dosyayı okur; ürünün görseli değişmişse kaydı yok sayar. Açılış görselleri, tür başlığı görselleri ve fotoğraf dolgusu `elenen` görselleri sona bırakır.
+5. Karar panosu `site/tasarimlar.html`: önce Seçki (varsayılan kapak ve renkle dört sayfa), sonra üç kapak, sonra dört palet (aynı açılış ve içerik sayfası, renk kutuları hex ve beyaz kontrastıyla), en altta kapalı "Önceki seçenekler". Her döşeme tam adres parametreleriyle açılır.
+
 ## Tasarım temaları
 `scripts/katalog_uret.py` > `TEMALAR` tablosu: her tema bant paleti (`palet`), ölçü geçersiz kılmaları (`olcu`: modül sabitleri, sayfalama aynı değerlerle yapılır), bayraklar (`bayrak`: kapak, açılış, tür başlığı türü, görsel sayıları, dolgu ızgarası) ve CSS ekleri (`TEMA_CSS`; liste görünümü için `web_uret.WEB_TEMA_CSS`). `tema_baglami(ad)` üretim süresince temayı etkin kılar (kilitli; çıkışta geri alır).
 | Tema | Fikir |
 |---|---|
+| `secki` | Varsayılan. Canlı + Klasik bant açılışları + Görsel tür başlıkları; kapak ve renk `tasarim.json` > `"secki"` (bugün `sade`, `sakin`). |
 | `canli` | Bugünkü tasarım: doygun bant renkleri, beyaz sayfa; çizgi, hiza, boşluk. |
 | `klasik` | v1 ruhu, Uline gibi: v1 paleti (koyu tonlar), bant renginde tablo başlık çubukları ve beyaz büyük harf etiketler, zebra satırlar, büyük harfli aile başlıkları; mürekkep üst bloklu kapak ve harf bandı kartları. |
 | `vitrin` | v2 renk havası: sarı imza (sayfa numarası, "Mağazada gör", tür başlığı alt çizgisi), açık renkli tür panelleri, açık gri aile başı panelleri, gri karelerde büyük görseller. |
 | `gorsel` | Canlı + bol görsel: kesik ürün kartlarından kolaj kapak, 15 görselli açılış mozaiği, büyük kahraman görselli tür başlıkları, büyük satır görselleri. |
-Varsayılan tema `veri/kaynak/tasarim.json` > `"varsayilan"` (yoksa `VARSAYILAN_TEMA = "canli"`). Bilinmeyen tema adı varsayılana düşer. Köşeler her temada kare; hap etiket yok.
+Varsayılan tema `veri/kaynak/tasarim.json` > `"varsayilan"` (yoksa `VARSAYILAN_TEMA = "secki"`); bir temanın adressiz kapağı ve rengi `tasarim.json` > `"<tema>": {"kapak", "renk"}`, yoksa temanın kendisininki. Bilinmeyen tema, kapak ya da renk adı varsayılana düşer. Bant açılışı, tür başlığı ve kapak CSS'i temadan bağımsız tablolarda (`ACILIS_CSS`, `TUR_CSS`, `KAPAK_CSS`); tema bayrağı ve `?kapak=` seçer. Köşeler her temada kare; hap etiket yok.
 
 **Fotoğraf dolgusu:** sayfalama bittikten sonra, `DOLGU_MIN` (30 mm) ya da daha çok boşlukla biten içerik sayfasına sayfadaki türlerin o sayfada görünmeyen görsellerinden ızgaraya oturan bir şerit / kolaj (2+ satırda ilk kare 2 × 2) eklenir; her görsel `.foto` + `data-galeri`/`data-url` taşır. İçeriği asla itmez (yalnız boş alana yerleşir). Kitap yanıtında `dolgu` dolgu alan sayfaların listesidir.
 
@@ -56,8 +65,8 @@ Her renkten `--bolum-yazi`, `--bolum-ust`, `--bolum-no` kontrast değişkenleri 
 - `GET /api/katalog?p=veri` → Shopify Admin API'den okunan, normalleştirilmiş ürün verisi (JSON).
 - `GET /api/katalog?p=kitap` → sayfa çevirmeli görünümün bütün A4 sayfaları (HTML parçası + meta).
 - `GET /api/katalog?p=bolum-03` (01–07), `?p=ana`, `?p=arama` → liste görünümünün parçaları.
-- `&tema=<canli|klasik|vitrin|gorsel>` → `kitap`, `ornek`, `ana`, `bant-N`, `css` o temayla (tema başına ayrı önbellek). `?p=ornek&tema=…` tasarım karşılaştırmasının dört örnek sayfası; `?p=temalar` tema listesi; `?p=iletisim` iletişim bloğu (HTML).
-- Görüntüleyici `index.html?tema=…` (gömülü `?gomulu=1&tema=…` ve baskı `?yazdir=1&tema=…` dahil), liste `liste.html?tema=…`, karşılaştırma `tasarimlar.html`.
+- `&tema=<secki|canli|klasik|vitrin|gorsel>&kapak=<sade|serit|kartlar|…>&renk=<sakin|gecis|marka|canli|klasik>` → `kitap` ve `ornek` üçüyle, `ana`, `bant-N`, `css` tema ve renkle (her bileşim ayrı önbellek; CDN adrese göre, süreç `kitap:tema|kapak|renk`). `?p=ornek&…` karşılaştırmanın örnek sayfaları (kapak, açılış, içerik, Şurup, sipariş); `?p=temalar` temalar, kapaklar, paletler (renk ve kontrastlarıyla) ve varsayılan seçim; `?p=iletisim` iletişim bloğu (HTML).
+- Görüntüleyici `index.html?tema=…&kapak=…&renk=…` (gömülü `?gomulu=1&…` ve baskı `?yazdir=1&…` dahil), liste `liste.html?tema=…&renk=…`, karşılaştırma `tasarimlar.html`.
 - `GET /api/durum` → bağlantı ve son derleme tanısı (gizli bilgi içermez).
 - Önbellek: her yanıt `Cache-Control: public, s-maxage=60, stale-while-revalidate=604800` ile döner. Ziyaretçi hep önbellekteki kopyayı anında alır; kopya bir dakikadan eskiyse arka planda yenilenir. Ayrı zamanlayıcı ya da webhook gerekmez.
 - Sayfa işlevleri veriyi önce kendi `?p=veri` adresinden (önbellekten) ister; olmazsa aynı süreç içinde Shopify'dan okur.

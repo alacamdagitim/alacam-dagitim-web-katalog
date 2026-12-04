@@ -7,10 +7,13 @@
 "use strict";
 var d=document,de=d.documentElement,W=window,qs=new URLSearchParams(location.search),GM=qs.get("gomulu")==="1";
 var API=de.getAttribute("data-api")||"/api/katalog";
-/* tasarım teması (?tema=…): parçalar ve CSS o temayla istenir; kitap görünümü bağlantısı da taşır */
-var TEMA=(qs.get("tema")||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,20);
-function tq(){return TEMA?"&tema="+TEMA:""}
-function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");if(TEMA)a.push("tema="+TEMA);if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
+/* tasarım (?tema=…&kapak=…&renk=…): parçalar ve CSS o tema ve renkle istenir; kitap görünümü bağlantısı hepsini taşır */
+function tp(k){return(qs.get(k)||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,20)}
+var TEMA=tp("tema"),KAPAK=tp("kapak"),RENK=tp("renk");
+/* tasarım parametreleri sırayla (tema, kapak, renk); boş olanlar yazılmaz */
+function tpar(){var a=[];if(TEMA)a.push("tema="+TEMA);if(KAPAK)a.push("kapak="+KAPAK);if(RENK)a.push("renk="+RENK);return a}
+function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
+function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 var PDF_DOSYA="/alacam-katalog.pdf";
 var icerik,parcaBellek={},simdiki=null,TUR_BANT=null;
 var BANT_AD={1:"A–B",2:"C–J",3:"K",4:"L–P",5:"R–S",6:"Ş",7:"T–Z",8:"Türü girilmemiş"};

@@ -323,16 +323,85 @@ def ilt():
 
 
 # ==========================================================================
-# Tasarım temaları: tek üretici, tema tablosu (bant renkleri, ölçüler, bayraklar, CSS ekleri)
+# Tasarım temaları: tek üretici, tema tablosu (ölçüler, bayraklar, CSS ekleri), renk paletleri ve kapak seçenekleri
 # ==========================================================================
-_V1 = {1: "#1F5FAD", 2: "#6A4C9C", 3: "#D07A1E", 4: "#2F7D4A", 5: "#1A8FA3", 6: "#A3243B", 7: "#7A4A2E", 8: "#4A5562"}
-TEMA_SIRASI = ["canli", "klasik", "vitrin", "gorsel"]
-VARSAYILAN_TEMA = "canli"      # veri/kaynak/tasarim.json {"varsayilan": "<tema>"} bunu geçersiz kılar
-TEMALAR = {
+# Renk paletleri (?renk=): her biri veri; kod yolu değil. "renk": bant no -> renk; "ek": sayfa CSS değişkenleri
+# (boşsa bant renginden türetilenler kullanılır). Değişkenler: --cizgi (tablo, aile ve alt grup çizgileri), --imle (marka
+# başlığı çubuğu, matris karesi), --aksan (beyaz zeminde küçük renkli yazı: üst şerit tür adı, marka etiketi),
+# --pno-z / --pno-y (sayfa numarası kutusu zemin / yazı), --sekme-harf (kenar sekmesindeki harfler).
+# Kontrast değişkenleri (--bolum-ust, --bolum-yazi, --bolum-no) her renk için renk_degiskenleri() ile hesaplanır.
+_SAKIN_EK = {"--cizgi": "#586070", "--imle": "#586070", "--aksan": "#111111", "--pno-z": "#111111", "--pno-y": "#FFFFFF"}
+PALETLER = {
+    "sakin": {
+        "baslik": "Sakin",
+        "aciklama": "Tek aileden sekiz renk: OKLCH'de eşit açıklık (L 0,52) ve eşit doygunluk (C 0,085); renk yalnız bant açılışında, "
+                    "kenar sekmesinde ve tür başlığında. Çizgiler ve marka çubukları nötr arduvaz.",
+        # OKLCH(0,52 0,085 h), tonlar 51,4° arayla eşit dağılmış: h = 250, 301, 44, 147, 198, 353, 95; bant 8: C 0,022 h 255
+        "renk": {1: "#416C98", 2: "#715D92", 3: "#92583F", 4: "#46764C", 5: "#10787B", 6: "#8F546D", 7: "#786829", 8: "#616A76"},
+        "ek": _SAKIN_EK,
+    },
+    "gecis": {
+        "baslik": "Geçiş",
+        "aciklama": "Alfabe boyunca tek geçiş: A–B koyu laciverten T–Z yeşile, camgöbeğinden geçerek. Renk kategori değil konum anlatır. "
+                    "Çizgiler nötr arduvaz.",
+        # OKLCH: L 0,40 -> 0,55, h 266 -> 146, C 0,08 (7 eşit adım); bant 8: L 0,50 C 0,022 h 255
+        "renk": {1: "#334673", 2: "#245277", 3: "#115E77", 4: "#056972", 5: "#1A726A", 6: "#367960", 7: "#527E55", 8: "#5B6470"},
+        "ek": _SAKIN_EK,
+    },
+    "marka": {
+        "baslik": "Marka",
+        "aciklama": "Yalnız siyah ve sarı: bantları harf ayırır. Kenar sekmesi siyah, harfi sarı; açılışlar siyah, bant etiketi sarı.",
+        "renk": {n: "#111111" for n in range(1, 9)},
+        "ek": {"--cizgi": "#111111", "--imle": "#FEC61F", "--aksan": "#111111", "--pno-z": "#111111", "--pno-y": "#FEC61F",
+               "--sekme-harf": "#FEC61F"},
+    },
     "canli": {
         "baslik": "Canlı",
-        "aciklama": "Bugünkü tasarım: doygun harf bandı renkleri, beyaz sayfa; çizgi, hiza ve boşluk.",
-        "palet": {b[0]: b[3] for b in BT.BANTLAR},
+        "aciklama": "Bugünkü doygun bant renkleri (karşılaştırma için); renk çizgilerde ve tablolarda da.",
+        "renk": {b[0]: b[3] for b in BT.BANTLAR},
+        "ek": {},
+    },
+    "klasik": {
+        "baslik": "Klasik (v1)",
+        "aciklama": "v1 paleti: koyu tonlar; turuncu ve camgöbeği beyaz yazıya yetecek kadar koyu.",
+        "renk": {1: "#1F5FAD", 2: "#6A4C9C", 3: "#C2410C", 4: "#2F7D4A", 5: "#167B8C", 6: "#A3243B", 7: "#7A4A2E", 8: "#4A5562"},
+        "ek": {},
+    },
+}
+PALET_SIRASI = ["sakin", "gecis", "marka", "canli", "klasik"]
+PALET_SECENEK = ["sakin", "gecis", "marka", "canli"]       # tasarım karşılaştırmasında gösterilenler
+
+# Kapak seçenekleri (?kapak=): her temada kullanılabilir; verilmezse temanın kendi kapağı
+KAPAKLAR = {
+    "sade": {"baslik": "Sade", "aciklama": "Tipografik: logo, başlık, sayılar, logodaki eğik A, harf bantları ve iletişim; ürün fotoğrafı yok."},
+    "serit": {"baslik": "Şerit", "aciklama": "Sade kapak + alt üçte birde beş eşit beyaz karede, beyaz zeminde kesik ürün fotoğrafları "
+                                              "(farklı türlerden; veri/kaynak/kapak_gorselleri.json)."},
+    "kartlar": {"baslik": "Kartlar", "aciklama": "Klasik'in harf bandı kartları (8 kart), fotoğraflar temiz görsel listesinden."},
+    "canli": {"baslik": "Canlı", "aciklama": "Sarı zemin, dev A, solda altı ürün görseli."},
+    "klasik": {"baslik": "Klasik", "aciklama": "Mürekkep üst blok, harf bandı kartları."},
+    "vitrin": {"baslik": "Vitrin", "aciklama": "Açık gri zemin, beyaz paneller, dokuz büyük görsel."},
+    "gorsel": {"baslik": "Görsel", "aciklama": "Üst üste binen kesik ürün kartlarından kolaj."},
+}
+KAPAK_SIRASI = ["sade", "serit", "kartlar", "canli", "klasik", "vitrin", "gorsel"]
+KAPAK_SECENEK = ["sade", "serit", "kartlar"]
+
+TEMA_SIRASI = ["secki", "canli", "klasik", "vitrin", "gorsel"]
+VARSAYILAN_TEMA = "secki"      # veri/kaynak/tasarim.json {"varsayilan": "<tema>"} bunu geçersiz kılar
+# "palet" ve bayraktaki "kapak": temanın kendi rengi ve kapağı (adreste ?renk= / ?kapak= yoksa). Seçki'nin varsayılan kapağı
+# ve rengi veri/kaynak/tasarim.json > "secki" içindedir.
+TEMALAR = {
+    "secki": {
+        "baslik": "Seçki",
+        "aciklama": "Canlı'nın düzeni; Klasik'in bant açılışları; Görsel'in büyük kahraman görselli tür başlıkları; sakin renk, sade kapak.",
+        "palet": "sakin",
+        "olcu": {"TUR_H": 52.0, "TUR_H_C": 14.0, "TUR_IMG": 21.0, "TUR_FREE_ZONE": 60.0, "OPENER_LIST_LIMIT": 250.0},
+        "bayrak": {"kapak": "sade", "acilis": "klasik", "tur": "kahraman", "acilis_foto": 16, "kapak_foto": 8,
+                   "dolgu_sutun": 7, "dolgu_satir": 3},
+    },
+    "canli": {
+        "baslik": "Canlı",
+        "aciklama": "Doygun harf bandı renkleri, beyaz sayfa; çizgi, hiza ve boşluk.",
+        "palet": "canli",
         "olcu": {},
         "bayrak": {"kapak": "canli", "acilis": "canli", "tur": "serit", "acilis_foto": 9, "kapak_foto": 6,
                    "dolgu_sutun": 7, "dolgu_satir": 3},
@@ -340,7 +409,7 @@ TEMALAR = {
     "klasik": {
         "baslik": "Klasik",
         "aciklama": "v1 ruhu, Uline gibi: koyu bant renkleri, renkli tablo başlık çubukları, zebra satırlar; sık ve endüstriyel.",
-        "palet": {**_V1, 3: "#C2410C", 5: "#167B8C"},     # v1 paleti; turuncu ve camgöbeği beyaz yazıya yetecek kadar koyu
+        "palet": "klasik",
         "olcu": {"TUR_H": 20.0, "TUR_IMG": 14.0, "TUR_H_C": 12.0, "OPENER_LIST_LIMIT": 250.0},
         "bayrak": {"kapak": "klasik", "acilis": "klasik", "tur": "blok", "acilis_foto": 16, "kapak_foto": 8,
                    "dolgu_sutun": 8, "dolgu_satir": 2},
@@ -348,7 +417,7 @@ TEMALAR = {
     "vitrin": {
         "baslik": "Vitrin",
         "aciklama": "v2 renk havası: imza rengi sarı, açık renkli tür panelleri, gri kareler üstünde büyük ürün fotoğrafları.",
-        "palet": {b[0]: b[3] for b in BT.BANTLAR},
+        "palet": "canli",
         "olcu": {"TUR_H": 28.0, "TUR_IMG": 21.0, "TUR_H_C": 15.0, "VIMG": 22.0, "VROW_H": 23.5, "SROW_H": 10.0, "SROW_IMG": 9.0,
                  "ROW_PH_H": 9.0, "PHOTO_BOX_1": 8.0, "HEAD_FULL_H": 23.0, "HEAD_COMPACT_H": 13.5, "SINGLE_H": 19.0, "SXI": 15.0,
                  "HEAD_IMG_H": 34.0, "FIM": 24.0, "LEAF_STRIP_H": 16.0, "LEAF_STRIP_IMG": 14.0, "OPENER_LIST_LIMIT": 200.0},
@@ -358,7 +427,7 @@ TEMALAR = {
     "gorsel": {
         "baslik": "Görsel",
         "aciklama": "Canlı'nın üstüne bol ürün görseli: kolaj kapak, 12–16 görselli açılışlar, büyük görselli tür başlıkları.",
-        "palet": {b[0]: b[3] for b in BT.BANTLAR},
+        "palet": "canli",
         "olcu": {"TUR_H": 52.0, "TUR_H_C": 14.0, "TUR_IMG": 21.0, "VIMG": 24.0, "VROW_H": 25.5, "SROW_H": 11.0, "SROW_IMG": 10.0,
                  "ROW_PH_H": 10.0, "PHOTO_BOX_1": 9.0, "SINGLE_H": 19.0, "SXI": 16.0, "HEAD_IMG_H": 37.0, "FIM": 28.0,
                  "LEAF_STRIP_H": 19.0, "LEAF_STRIP_IMG": 17.0, "TUR_FREE_ZONE": 60.0, "OPENER_LIST_LIMIT": 186.0},
@@ -366,49 +435,91 @@ TEMALAR = {
                    "dolgu_sutun": 6, "dolgu_satir": 4},
     },
 }
-TEMA_SU = {"ad": "canli", "t": TEMALAR["canli"], "iletisim": None}     # o anki üretimin teması (tema_baglami ayarlar)
+TEMA_SU = {"ad": "canli", "t": TEMALAR["canli"], "iletisim": None, "kapak": "canli", "renk": "canli", "palet": PALETLER["canli"]}
 _TEMA_KILIT = threading.RLock()
-_TASARIM = {"mtime": None, "ad": None}
+_TASARIM = {"mtime": None, "veri": {}}
 
 
-def varsayilan_tema():
-    """veri/kaynak/tasarim.json içindeki "varsayilan" (geçerliyse), yoksa VARSAYILAN_TEMA."""
+def _tasarim_ayar():
+    """veri/kaynak/tasarim.json (sahibi düzenler): {"varsayilan": tema, "<tema>": {"kapak": …, "renk": …}}; okunamazsa {}."""
     try:
         mt = TASARIM_DOSYA.stat().st_mtime
         if _TASARIM["mtime"] != mt:
             j = json.loads(TASARIM_DOSYA.read_text(encoding="utf-8"))
-            v = j.get("varsayilan") if isinstance(j, dict) else None
-            _TASARIM["mtime"], _TASARIM["ad"] = mt, (v.strip().lower() if isinstance(v, str) else None)
-        if _TASARIM["ad"] in TEMALAR:
-            return _TASARIM["ad"]
+            _TASARIM["mtime"], _TASARIM["veri"] = mt, (j if isinstance(j, dict) else {})
+        return _TASARIM["veri"]
     except Exception:
-        pass
-    return VARSAYILAN_TEMA
+        return {}
+
+
+def _ad(s):
+    return re.sub(r"[^a-z]", "", BT.katla(s)) if isinstance(s, str) else ""
+
+
+def varsayilan_tema():
+    """veri/kaynak/tasarim.json içindeki "varsayilan" (geçerliyse), yoksa VARSAYILAN_TEMA."""
+    v = _ad(_tasarim_ayar().get("varsayilan"))
+    return v if v in TEMALAR else VARSAYILAN_TEMA
 
 
 def tema_adi(t):
     """İstenen tema adı (büyük/küçük harf, Türkçe harf duyarsız); bilinmiyorsa varsayılan."""
-    s = BT.katla(t) if isinstance(t, str) else ""
-    s = re.sub(r"[^a-z]", "", s)
+    s = _ad(t)
     return s if s in TEMALAR else varsayilan_tema()
+
+
+def tema_secimi(ad):
+    """Temanın adres parametresiz kapağı ve rengi: tasarim.json > "<tema>" geçerliyse o, yoksa temanın kendisininki."""
+    t = TEMALAR[ad]
+    ayar = _tasarim_ayar().get(ad)
+    ayar = ayar if isinstance(ayar, dict) else {}
+    k, r = _ad(ayar.get("kapak")), _ad(ayar.get("renk"))
+    return {"kapak": k if k in KAPAKLAR else t["bayrak"]["kapak"], "renk": r if r in PALETLER else t["palet"]}
+
+
+def tasarim_coz(tema=None, kapak=None, renk=None):
+    """Adresteki ?tema= ?kapak= ?renk= -> geçerli adlar {"tema", "kapak", "renk"}; bilinmeyen ya da boş değer temanın kendi seçimi."""
+    ad = tema_adi(tema)
+    v = tema_secimi(ad)
+    k, r = _ad(kapak), _ad(renk)
+    return {"tema": ad, "kapak": k if k in KAPAKLAR else v["kapak"], "renk": r if r in PALETLER else v["renk"]}
+
+
+def tasarim_anahtari(tema=None, kapak=None, renk=None):
+    """Önbellek anahtarı: 'tema|kapak|renk' (çözümlenmiş adlarla)."""
+    c = tasarim_coz(tema, kapak, renk)
+    return c["tema"] + "|" + c["kapak"] + "|" + c["renk"]
 
 
 def temalar():
     v = varsayilan_tema()
-    return [{"ad": k, "baslik": TEMALAR[k]["baslik"], "aciklama": TEMALAR[k]["aciklama"], "varsayilan": k == v} for k in TEMA_SIRASI]
+    return [dict({"ad": k, "baslik": TEMALAR[k]["baslik"], "aciklama": TEMALAR[k]["aciklama"], "varsayilan": k == v}, **tema_secimi(k))
+            for k in TEMA_SIRASI]
+
+
+def secenekler():
+    """Tasarım karşılaştırma sayfası için: temalar, kapaklar, paletler (renkler ve kontrastlarıyla) ve varsayılan seçim."""
+    def palet(k):
+        p = PALETLER[k]
+        return {"ad": k, "baslik": p["baslik"], "aciklama": p["aciklama"],
+                "renkler": [{"bant": n, "renk": p["renk"][n], "beyaz": round(kontrast(p["renk"][n], WHITE), 2)} for n in sorted(p["renk"])]}
+    v = varsayilan_tema()
+    return {"temalar": temalar(), "varsayilan": dict({"tema": v}, **tema_secimi(v)),
+            "kapaklar": [dict({"ad": k}, **KAPAKLAR[k]) for k in KAPAK_SIRASI], "kapak_secenek": KAPAK_SECENEK,
+            "paletler": [palet(k) for k in PALET_SIRASI], "palet_secenek": PALET_SECENEK}
 
 
 @contextlib.contextmanager
-def tema_baglami(ad):
-    """Üretim süresince temanın ölçülerini (modül sabitleri) ve paletini etkin kılar; çıkışta geri alır."""
+def tema_baglami(ad, kapak=None, renk=None):
+    """Üretim süresince temanın ölçülerini (modül sabitleri), kapağını ve renk paletini etkin kılar; çıkışta geri alır."""
     with _TEMA_KILIT:
-        ad = tema_adi(ad)
-        t = TEMALAR[ad]
+        c = tasarim_coz(ad, kapak, renk)
+        t = TEMALAR[c["tema"]]
         g = globals()
         eski = {k: g[k] for k in t["olcu"]}
         eski_su = dict(TEMA_SU)
         g.update(t["olcu"])
-        TEMA_SU.update(ad=ad, t=t, iletisim=iletisim())
+        TEMA_SU.update(ad=c["tema"], t=t, iletisim=iletisim(), kapak=c["kapak"], renk=c["renk"], palet=PALETLER[c["renk"]])
         try:
             yield t
         finally:
@@ -422,14 +533,61 @@ def bayrak(k, varsayilan=None):
 
 
 def bant_rengi(n):
-    return TEMA_SU["t"]["palet"].get(n) or BT.BANT.get(n, BT.BANT[8])["renk"]
+    return TEMA_SU["palet"]["renk"].get(n) or BT.BANT.get(n, BT.BANT[8])["renk"]
 
 
 def tbant(n):
-    """Harf bandı, o anki temanın rengiyle."""
+    """Harf bandı, o anki paletin rengiyle."""
     b = dict(BT.BANT.get(n) or BT.BANT[8])
     b["renk"] = bant_rengi(b["no"])
     return b
+
+
+def palet_css(kok=".pg"):
+    """Paletin sabit CSS değişkenleri (boşsa çizgiler bant renginden)."""
+    ek = TEMA_SU["palet"].get("ek") or {}
+    return (kok + "{" + ";".join(k + ":" + v for k, v in ek.items()) + "}\n") if ek else ""
+
+
+# ==========================================================================
+# Temiz ürün görselleri (veri/kaynak/kapak_gorselleri.json; scripts/kapak_gorselleri.py çevrimdışı yazar)
+# ==========================================================================
+KAPAK_GORSEL_DOSYA = ROOT / "veri" / "kaynak" / "kapak_gorselleri.json"
+_KG = {"mtime": None, "kapak": [], "elenen": frozenset()}
+
+
+def _kapak_gorsel_listesi():
+    try:
+        mt = KAPAK_GORSEL_DOSYA.stat().st_mtime
+        if _KG["mtime"] != mt:
+            j = json.loads(KAPAK_GORSEL_DOSYA.read_text(encoding="utf-8"))
+            kap = [x for x in (j.get("kapak") or []) if isinstance(x, dict) and isinstance(x.get("handle"), str)
+                   and isinstance(x.get("gorsel"), str)]
+            el = frozenset(cdn_base(x.get("gorsel")) for x in (j.get("elenen") or []) if isinstance(x, dict) and isinstance(x.get("gorsel"), str))
+            _KG.update(mtime=mt, kapak=kap, elenen=el)
+    except Exception:
+        _KG.update(mtime=None, kapak=[], elenen=frozenset())
+    return _KG
+
+
+def elenen_gorseller():
+    """Ölçülüp dokulu / renkli zeminli bulunan ürün görselleri (CDN adresi, parametresiz)."""
+    return _kapak_gorsel_listesi()["elenen"]
+
+
+def temiz_gorseller(ctx):
+    """Kapak listesindeki, ürünü katalogda olan ve görseli hâlâ ölçülen görsel olan ürünler: [(url, handle, tür)] puan sırasıyla."""
+    out = []
+    prods = getattr(ctx, "products", None) or {}
+    for x in _kapak_gorsel_listesi()["kapak"]:
+        p = prods.get(x["handle"])
+        if not isinstance(p, dict):
+            continue
+        imgs = [u for u in (p.get("images") or []) if isinstance(u, str) and "cdn.shopify.com" in u]
+        u = imgs[0] if imgs else p.get("image")
+        if isinstance(u, str) and cdn_base(u) == cdn_base(x["gorsel"]):
+            out.append((u, x["handle"], p.get("type") if isinstance(p.get("type"), str) else ""))
+    return out
 
 
 # ==========================================================================
@@ -2734,7 +2892,9 @@ def dolgu_blok(p, R, bos):
             if cdn_base(u) not in gor:
                 gor.add(cdn_base(u))
                 aday.append((u, hd))
-    aday = [x for x in aday if cdn_base(x[0]) not in R.dolgu_kul] + [x for x in aday if cdn_base(x[0]) in R.dolgu_kul]
+    kotu = elenen_gorseller()
+    aday = ([x for x in aday if cdn_base(x[0]) not in R.dolgu_kul and cdn_base(x[0]) not in kotu] +
+            [x for x in aday if cdn_base(x[0]) in R.dolgu_kul and cdn_base(x[0]) not in kotu] + [x for x in aday if cdn_base(x[0]) in kotu])
     cols = int(bayrak("dolgu_sutun", DOLGU_SUTUN))
     g = DOLGU_ARA
     s_ = (BODY_W - (cols - 1) * g) / cols
@@ -2809,12 +2969,61 @@ KOLAJ = [(10, 121, 44, -4), (47, 113, 52, 3), (94, 125, 40, -2), (127, 110, 58, 
          (14, 212, 42, -2), (53, 206, 54, 4), (101, 214, 46, -4), (141, 205, 54, 3), (183, 214, 32, -3), (-4, 236, 28, 2)]
 
 
+# kapak başına görsel sayısı
+KAPAK_FOTO = {"sade": 0, "serit": 5, "kartlar": 8, "canli": 6, "klasik": 8, "vitrin": 9, "gorsel": 16}
+SERIT_ADET = 5
+
+
+def serit_gorselleri(ctx, band_info, adet=SERIT_ADET):
+    """Şerit kapağı: temiz görsel listesinden, önce farklı bant ve farklı tür, sonra farklı tür. [(url, handle)]"""
+    tur_bant = {}
+    for bi in band_info:
+        for s_ in bi["secs"]:
+            tur_bant[(s_.get("tur") if "tur" in s_ else s_.get("ad")) or ""] = bi["no"]
+    aday = [(u, hd, t, tur_bant.get(t, BT.bant_no(t))) for u, hd, t in temiz_gorseller(ctx)]
+    out, turler, bantlar = [], set(), set()
+    for kosul in (lambda t, b: t and t not in turler and b not in bantlar, lambda t, b: t not in turler, lambda t, b: True):
+        for u, hd, t, b in aday:
+            if len(out) >= adet:
+                break
+            if hd not in {x[1] for x in out} and kosul(t, b):
+                out.append((u, hd))
+                turler.add(t)
+                bantlar.add(b)
+    return out[:adet]
+
+
+def kart_gorselleri(ctx, band_info):
+    """Kart kapağı: her bant için temiz listedeki en iyi görsel; yoksa bandın en büyük ailesinden (elenenler sonda)."""
+    temiz = temiz_gorseller(ctx)
+    out, seen = [], set()
+    for bi in band_info[:8]:
+        turler = {(s_.get("tur") if "tur" in s_ else s_.get("ad")) or "" for s_ in bi["secs"]}
+        sec_ = next(((u, hd) for u, hd, t in temiz if t in turler and cdn_base(u) not in seen), None)
+        if sec_ is None:
+            sec_ = next(((u, hd) for u, hd in opener_pics(bant_aileleri(bi["secs"]), 6) if cdn_base(u) not in seen), None)
+        if sec_ is not None:
+            seen.add(cdn_base(sec_[0]))
+        out.append(sec_)
+    return out
+
+
 def cover_page(p, band_info, secs, R):
     t, m, u = katalog_sayilari(secs)
     sayi = num_tr(t) + ' ürün türü · ' + num_tr(m) + ' marka · ' + num_tr(u) + ' ürün'
-    tur = bayrak("kapak", "canli")
-    adet = int(bayrak("kapak_foto", 6))
-    pics = kapak_gorselleri(band_info, adet) if adet else []
+    tur = TEMA_SU.get("kapak") or bayrak("kapak", "canli")
+    ctx = getattr(R.img, "ctx", None)
+    if tur == "serit":
+        serit = serit_gorselleri(ctx, band_info)
+        if not serit:
+            tur = "sade"           # temiz görsel listesi boş: sade kapak
+    adet = KAPAK_FOTO.get(tur, 6)
+    if tur == "kartlar":
+        pics = kart_gorselleri(ctx, band_info)
+    elif tur == "serit":
+        pics = serit
+    else:
+        pics = kapak_gorselleri(band_info, adet) if adet else []
 
     def bant_listesi(cls="cv-l"):
         return ('<ol class="' + cls + '">' + "".join(
@@ -2825,11 +3034,30 @@ def cover_page(p, band_info, secs, R):
         uu, hd = pics[i]
         return R.img.tag(uu, BIG_IMG_W, cls, style=style, trim=trim, mm=mm_, handle=hd)
 
-    if tur == "klasik":
+    if tur in ("sade", "serit"):
+        # sarı zemin, logo, başlık, sayılar, logodaki eğik A, harf bantları (tür sayılarıyla), iletişim;
+        # şerit: alt üçte birde beş eşit beyaz kare, beyaz zeminde kesik ürün fotoğrafları
+        bl = ('<ol class="cvs-l">' + "".join(
+            '<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "–") + '</b><span>' +
+            e(("%d ürün türü" % len(bi["secs"])) if bi["no"] != 8 else "Türü girilmemiş") + '</span></li>' for bi in band_info) + '</ol>')
+        ser = ""
+        if tur == "serit":
+            ser = '<div class="cvs-g">' + "".join('<span class="cvs-t">' + foto(i, "cvs-i", (29, 29), trim=False) + '</span>'
+                                                  for i in range(len(pics))) + '</div>'
+        return page_wrap(p["no"], "pg--cover pg--cover-s pg--cover-" + tur,
+                         logo("lg--cover") + iletisim_blok("ilt--cv ilt--sag") +
+                         '<h2 class="cvs-h">Ürün<br>Kataloğu<br><span>2027</span></h2>'
+                         '<p class="cvs-s">Tüm ihtiyaçlarınız, tek adres.</p><p class="cvs-n">' + sayi + '</p>' + ser +
+                         '<div class="cvs-b"><h3>Ürün türleri, harf bantlarında</h3>' + bl + '</div>' + a_mark("cvs-a"), "_kapak")
+    if tur in ("klasik", "kartlar"):
         # beyaz sayfa, mürekkep üst blok (beyaz logo), harf bantlarının dizin kartları, altta iletişim
         kart = ""
         for i, bi in enumerate(band_info[:8]):
-            pic = foto(i, "cvk-i", (36, 36)) if i < len(pics) else '<span class="ph ph--yok cvk-i"></span>'
+            if tur == "kartlar":
+                pic = (R.img.tag(pics[i][0], BIG_IMG_W, "cvk-i", trim=False, mm=(36, 36), handle=pics[i][1])
+                       if i < len(pics) and pics[i] else '<span class="ph ph--yok cvk-i"></span>')
+            else:
+                pic = foto(i, "cvk-i", (36, 36)) if i < len(pics) else '<span class="ph ph--yok cvk-i"></span>'
             kart += ('<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "Türsüz") + '</b>' +
                      pic + '<span>' + e(("%d ürün türü" % len(bi["secs"])) if bi["no"] != 8 else "Türü girilmemiş") + '</span></li>')
         inner = ('<div class="cvk-u">' + logo("lg--cover lg--ters") + '<h2 class="cvk-h">Ürün kataloğu <span>2027</span></h2>'
@@ -3078,15 +3306,17 @@ def OPENER_PIC_AVAIL(x):
 
 
 def opener_pics(fams, adet=None):
-    """En büyük ailelerden (satır sayısına göre) farklı görseller; her aileden önce bir tane."""
+    """En büyük ailelerden (satır sayısına göre) farklı görseller; her aileden önce bir tane. Dokulu / renkli zeminli diye
+    elenen görseller (kapak_gorselleri.json > elenen) yalnız başka görsel kalmazsa, en sonda gelir."""
     adet = adet or OPENER_PICS
     order = sorted(fams, key=lambda t: (-t[0], t[1]))
-    out, seen = [], set()
+    out, seen, geri = [], set(), []
+    kotu = elenen_gorseller()
 
     def add(u, hd):
         if isinstance(u, str) and "cdn.shopify.com" in u and cdn_base(u) not in seen:
             seen.add(cdn_base(u))
-            out.append((u, hd))
+            (geri if cdn_base(u) in kotu else out).append((u, hd))
 
     for _n, _i, f, rs in order:
         u = f.get("gorsel") or next((r.get("image") for r in rs if r.get("image")), None)
@@ -3099,7 +3329,7 @@ def opener_pics(fams, adet=None):
             add(r.get("image"), r.get("handle"))
             if len(out) >= adet:
                 return out
-    return out
+    return (out + geri)[:adet]
 
 
 def order_page(p, ctx, R):
@@ -3195,11 +3425,11 @@ def css():
   padding-bottom:2mm;border-bottom:.6mm solid #111;margin-bottom:3.5mm}
 .ts .lg{height:7mm}
 .crumb{text-align:center;font-size:2.45mm;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.crumb b{font-family:var(--fh);font-weight:600;color:var(--bolum-yazi)}
+.crumb b{font-family:var(--fh);font-weight:600;color:var(--aksan,var(--bolum-yazi))}
 .crumb span{color:var(--slate);margin:0 1.4mm}
 .pno{display:grid;place-items:center;min-width:10mm;height:7mm;padding:0 1.5mm;background:#111;color:#fff;font-family:var(--fh);font-weight:600;
   font-size:3.2mm;font-variant-numeric:tabular-nums}
-.pg--ic .pno{background:var(--bolum);color:var(--bolum-ust)}
+.pg--ic .pno{background:var(--pno-z,var(--bolum));color:var(--pno-y,var(--bolum-ust))}
 .fs{position:absolute;left:@M_LEFT@;right:@M_RIGHT@;bottom:5mm;display:flex;justify-content:space-between;gap:4mm;font-size:1.9mm;
   color:var(--slate);white-space:nowrap}
 .fs b{color:#111;font-weight:600}
@@ -3208,7 +3438,7 @@ def css():
 .fs a{color:inherit}
 .fs-r{flex:none}
 .tab{position:absolute;right:0;width:8.5mm;height:31mm;background:var(--bolum);display:flex;flex-direction:column;align-items:center;gap:2mm;padding-top:2.2mm;overflow:hidden}
-.tab b{font-family:var(--fh);font-weight:700;color:var(--bolum-ust);font-size:3.4mm;line-height:1;font-variant-numeric:tabular-nums}
+.tab b{font-family:var(--fh);font-weight:700;color:var(--sekme-harf,var(--bolum-ust));font-size:3.4mm;line-height:1;font-variant-numeric:tabular-nums}
 .tab span{writing-mode:vertical-rl;color:var(--bolum-ust);font-weight:600;font-size:1.7mm;letter-spacing:.14em;white-space:nowrap}
 .tab--k b{font-size:2.6mm;letter-spacing:-.02em}
 .body{height:@BODY_H@;position:relative}
@@ -3230,14 +3460,14 @@ def css():
 /* yaprak (marka) başlığı */
 .lfh{display:flex;align-items:baseline;gap:2.4mm;height:100%;padding-top:1.6mm;font-weight:600;font-size:3.6mm;line-height:1.2;white-space:nowrap;overflow:hidden;min-width:0}
 .lfh span{font-family:var(--fb);font-weight:500;font-size:2.3mm;letter-spacing:.02em;color:var(--slate)}
-.lfb{display:inline-block;flex:none;width:5mm;height:1.1mm;background:var(--bolum);align-self:center;margin-right:-.4mm}
+.lfb{display:inline-block;flex:none;width:5mm;height:1.1mm;background:var(--imle,var(--bolum));align-self:center;margin-right:-.4mm}
 .lf--s{display:flex;align-items:flex-end;justify-content:space-between;gap:4mm}
 .lf--s .lfh{height:auto;padding:0 0 1.2mm;flex:1}
 .lfs{display:flex;gap:1.2mm;flex:none}
 .lfi{width:@LEAF_STRIP_IMG@;height:@LEAF_STRIP_IMG@;object-fit:contain}
 
 /* aile bloğu */
-.fam{border-top:.6mm solid var(--bolum);padding-top:1.3mm}
+.fam{border-top:.6mm solid var(--cizgi,var(--bolum));padding-top:1.3mm}
 .fx{display:grid;grid-template-columns:minmax(0,1fr) 15mm;grid-template-areas:"h q" "t q";column-gap:4mm;align-content:start}
 .fx--img{grid-template-columns:auto minmax(0,1fr) 15mm;grid-template-areas:"h h q" "i t q"}
 .fx .fh{grid-area:h;min-width:0}
@@ -3246,7 +3476,7 @@ def css():
 .fx .qr{grid-area:q;align-self:start}
 .fh{display:flex;justify-content:space-between;align-items:baseline;gap:4mm;min-width:0}
 .fh h3{font-weight:700;font-size:4.4mm;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.br{font-family:var(--fb);font-weight:600;font-size:1.9mm;letter-spacing:.14em;text-transform:uppercase;color:var(--bolum-yazi);white-space:nowrap}
+.br{font-family:var(--fb);font-weight:600;font-size:1.9mm;letter-spacing:.14em;text-transform:uppercase;color:var(--aksan,var(--bolum-yazi));white-space:nowrap}
 .fims{display:flex;gap:1mm}
 .fim{width:@FIM@;height:@FIM@}
 .fim--s{width:17mm;height:17mm}
@@ -3275,7 +3505,7 @@ def css():
   font-variant-numeric:tabular-nums;line-height:1.15}
 .lt thead tr{height:@TH_H@}
 .lt th{height:@TH_H@;font-size:1.7mm;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);text-align:left;
-  padding:0 1.2mm .9mm;border-bottom:.3mm solid var(--bolum);vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  padding:0 1.2mm .9mm;border-bottom:.3mm solid var(--cizgi,var(--bolum));vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lt tbody tr{height:@ROW_H@}
 .lt td{height:@ROW_H@;padding:0 1.2mm;border-bottom:.2mm solid #e2e2de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .lt .c1{padding-left:0}
@@ -3289,14 +3519,14 @@ def css():
 .lt .go{padding:0;text-align:right}
 .lt td.go a{color:var(--slate);font-size:2.2mm}
 .lt tr.sg{height:@SG_H@}
-.lt tr.sg td{height:@SG_H@;padding:0;border-bottom:.3mm solid var(--bolum);vertical-align:bottom;font-family:var(--fh);font-stretch:100%;font-weight:600;
+.lt tr.sg td{height:@SG_H@;padding:0;border-bottom:.3mm solid var(--cizgi,var(--bolum));vertical-align:bottom;font-family:var(--fh);font-stretch:100%;font-weight:600;
   font-size:2.5mm;letter-spacing:-.01em;padding-bottom:.7mm}
 .lt tr.sg td span{display:inline-block;vertical-align:bottom}
 .lt tr.sg td i{font-style:normal;font-family:var(--fb);font-weight:500;color:var(--slate)}
 .lt tr.sg .sgi{display:inline-block;width:5mm;height:5mm;vertical-align:bottom;margin-right:1.6mm}
 .lt tr.r8,.lt tr.r8 td{height:@ROW_PH_H@}
 .tc2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6mm;align-items:start}
-.sgh{height:@SG_H@;display:flex;align-items:flex-end;padding-bottom:.7mm;border-bottom:.3mm solid var(--bolum);font-family:var(--fh);font-weight:600;font-size:2.5mm}
+.sgh{height:@SG_H@;display:flex;align-items:flex-end;padding-bottom:.7mm;border-bottom:.3mm solid var(--cizgi,var(--bolum));font-family:var(--fh);font-weight:600;font-size:2.5mm}
 .sgh i{font-style:normal;font-family:var(--fb);font-weight:500;color:var(--slate)}
 .lt--mx .th2a,.lt--mx .th2b{height:@TH2_HALF@}
 .lt--mx .th2a th,.lt--mx .th2b th{height:@TH2_HALF@}
@@ -3304,8 +3534,8 @@ def css():
 .lt--mx th.mc,.lt--mx td.mc{text-align:center}
 .lt--mx td.nm{font-weight:600}
 .lt--mx td.mc a{display:block;font-weight:500}
-.lt--mx .sq{display:inline-block;width:1.8mm;height:1.8mm;background:var(--bolum);vertical-align:middle}
-.fam--s{border-top:.6mm solid var(--bolum);padding-top:1.3mm}
+.lt--mx .sq{display:inline-block;width:1.8mm;height:1.8mm;background:var(--imle,var(--bolum));vertical-align:middle}
+.fam--s{border-top:.6mm solid var(--cizgi,var(--bolum));padding-top:1.3mm}
 .sx{display:grid;grid-template-columns:@SXI@ minmax(0,1fr) auto;column-gap:3mm;align-items:center}
 .sxi{width:@SXI@;height:@SXI@}
 .sxt{min-width:0}
@@ -3315,7 +3545,7 @@ def css():
 .tt{font-weight:600;font-size:2.9mm;line-height:1.2;padding-top:4.6mm;height:@TITLE_H_MINUS@;margin:0}
 
 /* vitrin */
-.vb{border-top:@VTOP_H@ solid var(--bolum)}
+.vb{border-top:@VTOP_H@ solid var(--cizgi,var(--bolum))}
 .vg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column}
 .vc{display:grid;grid-template-columns:@VIMG@ minmax(0,1fr);gap:3mm;align-items:center;min-height:0;border-bottom:.2mm solid #e2e2de;padding-right:3mm}
 .vc--r{border-left:.2mm solid #e2e2de;padding-left:3mm;padding-right:0}
@@ -3327,12 +3557,12 @@ def css():
 .vk{font-stretch:87%;font-size:2.1mm;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111}
 .vk i{font-style:normal;color:var(--slate)}
 .vk .ar{color:var(--slate);margin-left:.6mm}
-.vsg{height:@VSG_H@;display:flex;align-items:flex-end;padding-bottom:.7mm;border-bottom:.3mm solid var(--bolum);font-family:var(--fh);font-weight:600;font-size:2.5mm}
+.vsg{height:@VSG_H@;display:flex;align-items:flex-end;padding-bottom:.7mm;border-bottom:.3mm solid var(--cizgi,var(--bolum));font-family:var(--fh);font-weight:600;font-size:2.5mm}
 .vsg i{font-style:normal;font-family:var(--fb);font-weight:500;color:var(--slate)}
 .vb>.vsg:first-child{margin-top:0}
 
 /* teknik föy */
-.tf{border-top:.6mm solid var(--bolum);padding-top:1.3mm}
+.tf{border-top:.6mm solid var(--cizgi,var(--bolum));padding-top:1.3mm}
 .tfb{display:grid;height:100%;grid-template-columns:70mm minmax(0,1fr) 15mm;grid-template-rows:5.1mm minmax(0,1fr);
   grid-template-areas:"h h q" "i t q";column-gap:5mm;row-gap:2mm;padding-bottom:.6mm}
 .tfb .fh{grid-area:h}
@@ -3394,7 +3624,7 @@ def css():
 .pg--toc .toc-h{font-weight:700;font-size:9mm;line-height:1;height:10mm;margin-bottom:4mm;flex:none}
 .how{margin-top:auto;padding-top:4mm}
 .how>h2{font-weight:700;font-size:4.8mm;margin-bottom:3mm!important}
-.how-ex{padding:1.4mm 0 0;border-top:.6mm solid var(--bolum)}
+.how-ex{padding:1.4mm 0 0;border-top:.6mm solid var(--cizgi,var(--bolum))}
 .how-ex .fx{margin-bottom:1mm}
 .how-ex .fh h3{font-size:4mm}
 .how-ex .lt{font-size:2.6mm}
@@ -3532,6 +3762,8 @@ def css():
            "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H)}
     c += TEMA_CSS.get(TEMA_SU["ad"], "")
+    c += ACILIS_CSS.get(bayrak("acilis"), "") + TUR_CSS.get(bayrak("tur"), "") + KAPAK_CSS.get(TEMA_SU.get("kapak"), "")
+    c += palet_css()
     for k, v in rep.items():
         c = c.replace(k, v)
     return c
@@ -3539,6 +3771,7 @@ def css():
 
 # Temaların CSS ekleri (taban CSS'in sonuna eklenir; ölçüler tema tablosundaki "olcu" ile aynı)
 TEMA_CSS = {
+    "secki": "",
     "canli": "",
     "klasik": r"""
 /* ===== klasik: Uline gibi; renkli başlık çubukları, zebra satırlar, büyük harfli başlıklar ===== */
@@ -3583,34 +3816,6 @@ TEMA_CSS = {
 .toc-h,.pg--toc .toc-h{text-transform:uppercase;letter-spacing:-.01em}
 .tc li.tb b{text-transform:uppercase}
 .dl-k{border:0;border-top:.8mm solid var(--bolum);background:var(--zebra)}
-/* klasik açılış: üstte renk bloğu, beyaz liste, altta renk çizgili görsel kareleri */
-.pg--open-klasik{background:#fff;color:#111;padding:0}
-.pg--open-klasik .op-ust{position:absolute;left:0;right:0;top:0;height:104mm;background:var(--bolum);color:var(--bolum-ust);padding:14mm 20mm 0 16mm;border-bottom:2.4mm solid #111}
-.pg--open-klasik .op-h{text-transform:uppercase;font-size:10mm}
-.pg--open-klasik .op-top{color:var(--bolum-ust)}
-.pg--open-klasik .op-l li{color:#111;border-bottom:.2mm solid #d9d9d3}
-.pg--open-klasik .op-l b{text-transform:uppercase;font-size:3.1mm;letter-spacing:.01em}
-.pg--open-klasik .op-l i{color:var(--bolum-yazi)}
-.pg--open-klasik .op-m{color:#555a63}
-.pg--open-klasik .op-more{color:#111}
-.pg--open-klasik .opg-k{background:var(--zebra);border-top:1mm solid var(--bolum)}
-/* klasik kapak */
-.pg--cover-k{background:#fff;padding:0}
-.pg--cover-k::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5mm;background:var(--yellow)}
-.cvk-u{position:absolute;left:0;right:0;top:0;height:112mm;background:#111;color:#fff;padding:16mm}
-.lg--ters{filter:brightness(0) invert(1)}
-.cvk-h{margin-top:22mm!important;font-weight:700;font-size:15.5mm;line-height:.95;text-transform:uppercase;letter-spacing:-.02em!important;color:#fff}
-.cvk-h span{display:block;color:var(--yellow)}
-.cvk-s{margin:5mm 0 0;font-size:3.6mm;color:#d0d2d7}
-.cvk-s b{display:block;margin-top:1.6mm;font-family:var(--fh);font-weight:600;font-size:3.4mm;color:#fff}
-.cvk-k{position:absolute;left:16mm;right:16mm;top:122mm;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-  grid-auto-rows:61mm;gap:3.4mm}
-.cvk-k li{display:flex;flex-direction:column;background:color-mix(in srgb,var(--bolum) 7%,#fff)}
-.cvk-k b{display:block;background:var(--bolum);color:var(--bolum-ust);font-family:var(--fh);font-weight:700;font-size:4.6mm;line-height:1;padding:2mm 2.6mm;
-  text-transform:uppercase}
-.cvk-i{display:block;width:36mm;height:36mm;margin:3mm auto 0;object-fit:contain;mix-blend-mode:multiply;background:transparent}
-.cvk-k span{margin-top:auto;padding:0 2.6mm 2.4mm;font-size:2.1mm;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--bolum-yazi)}
-.pg--cover-k .ilt--cv{position:absolute;left:16mm;right:16mm;bottom:13mm;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:4mm;border-top:1mm solid #111;padding-top:3mm}
 """,
     "vitrin": r"""
 /* ===== vitrin: v2 renk havası; sarı imza, açık renkli tür panelleri, gri karelerde büyük görseller ===== */
@@ -3642,6 +3847,32 @@ TEMA_CSS = {
 .dl-k{border:0;background:var(--gri)}
 .tc li.tb b{color:#111;background:var(--yellow)}
 .tc li.tb{border-bottom-color:var(--bolum)}
+""",
+    "gorsel": r"""
+/* ===== görsel: canlı + bol ürün görseli ===== */
+.lt .tim{border:0;background:#f4f4f1}
+.lt .tim .timg{mix-blend-mode:multiply;background:transparent;transform:scale(1.08)}
+.vi{padding:.6mm}
+.dl-k{border:0;background:#f4f4f1}
+""",
+}
+
+# Bant açılışı, tür başlığı ve kapak türlerinin CSS'i (temadan bağımsız; bayrak ve ?kapak= seçer)
+ACILIS_CSS = {
+    "klasik": r"""
+/* klasik açılış: üstte renk bloğu, beyaz liste, altta renk çizgili görsel kareleri */
+.pg--open-klasik{--zebra:color-mix(in srgb,var(--bolum) 8%,#fff);background:#fff;color:#111;padding:0}
+.pg--open-klasik .op-ust{position:absolute;left:0;right:0;top:0;height:104mm;background:var(--bolum);color:var(--bolum-ust);padding:14mm 20mm 0 16mm;border-bottom:2.4mm solid #111}
+.pg--open-klasik .op-h{text-transform:uppercase;font-size:10mm}
+.pg--open-klasik .op-top{color:var(--bolum-ust)}
+.pg--open-klasik .op-l li{color:#111;border-bottom:.2mm solid #d9d9d3}
+.pg--open-klasik .op-l b{text-transform:uppercase;font-size:3.1mm;letter-spacing:.01em}
+.pg--open-klasik .op-l i{color:var(--bolum-yazi)}
+.pg--open-klasik .op-m{color:#555a63}
+.pg--open-klasik .op-more{color:#111}
+.pg--open-klasik .opg-k{background:var(--zebra);border-top:1mm solid var(--bolum)}
+""",
+    "vitrin": r"""
 /* vitrin açılış: açık gri sayfa, beyaz liste paneli, beyaz görsel kareleri */
 .pg--open-vitrin{background:#eef0f3;color:#111;padding:0}
 .pg--open-vitrin::before{content:"";position:absolute;left:12mm;right:16mm;top:106mm;height:98mm;background:#fff}
@@ -3656,6 +3887,50 @@ TEMA_CSS = {
 .pg--open-vitrin .op-m{color:#5b606b}
 .pg--open-vitrin .op-more{color:#111}
 .pg--open-vitrin .opg-k{background:#fff}
+""",
+    "gorsel": r"""
+/* görsel açılış: eğik kesimli renk bloğu, beyaz liste, altta görsel mozaiği */
+.pg--open-gorsel{background:#fff;color:#111;padding:0}
+.pg--open-gorsel .op-ust{position:absolute;left:0;right:0;top:0;height:106mm;background:var(--bolum);color:var(--bolum-ust);padding:14mm 20mm 0 16mm;
+  clip-path:polygon(0 0,100% 0,100% 86%,0 100%)}
+.pg--open-gorsel .op-l li{color:#111;border-bottom:.2mm solid #e2e2de}
+.pg--open-gorsel .op-l i{color:var(--bolum-yazi)}
+.pg--open-gorsel .op-m{color:#5b606b}
+.pg--open-gorsel .op-more{color:#111}
+.pg--open-gorsel .opg-k{background:#f4f4f1}
+""",
+}
+TUR_CSS = {
+    "kahraman": r"""
+/* kahraman görselli tür başlığı (görsel, seçki) */
+.tu--f{padding:0 4mm 0 5mm}
+.tu--f .tu-t h2{font-size:8.4mm;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.02}
+.tu--f .tu-s{font-size:3mm;margin-top:2mm}
+.tu--f .tu-m{font-size:2.7mm;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.tu-k{padding:1.2mm}
+""",
+}
+KAPAK_CSS = {
+    "klasik": r"""
+/* klasik kapak (kartlar) */
+.pg--cover-k{background:#fff;padding:0}
+.pg--cover-k::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5mm;background:var(--yellow)}
+.cvk-u{position:absolute;left:0;right:0;top:0;height:112mm;background:#111;color:#fff;padding:16mm}
+.lg--ters{filter:brightness(0) invert(1)}
+.cvk-h{margin-top:22mm!important;font-weight:700;font-size:15.5mm;line-height:.95;text-transform:uppercase;letter-spacing:-.02em!important;color:#fff}
+.cvk-h span{display:block;color:var(--yellow)}
+.cvk-s{margin:5mm 0 0;font-size:3.6mm;color:#d0d2d7}
+.cvk-s b{display:block;margin-top:1.6mm;font-family:var(--fh);font-weight:600;font-size:3.4mm;color:#fff}
+.cvk-k{position:absolute;left:16mm;right:16mm;top:122mm;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:61mm;gap:3.4mm}
+.cvk-k li{display:flex;flex-direction:column;background:color-mix(in srgb,var(--bolum) 7%,#fff)}
+.cvk-k b{display:block;background:var(--bolum);color:var(--bolum-ust);font-family:var(--fh);font-weight:700;font-size:4.6mm;line-height:1;padding:2mm 2.6mm;
+  text-transform:uppercase}
+.cvk-i{display:block;width:36mm;height:36mm;margin:3mm auto 0;object-fit:contain;mix-blend-mode:multiply;background:transparent}
+.cvk-k span{margin-top:auto;padding:0 2.6mm 2.4mm;font-size:2.1mm;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--bolum-yazi)}
+.pg--cover-k .ilt--cv{position:absolute;left:16mm;right:16mm;bottom:13mm;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:4mm;border-top:1mm solid #111;padding-top:3mm}
+""",
+    "vitrin": r"""
 /* vitrin kapak */
 .pg--cover-v{background:#eef0f3;padding:0}
 .cvv-u{position:absolute;left:14mm;right:14mm;top:14mm;height:84mm;background:#fff;padding:12mm 12mm 0}
@@ -3676,25 +3951,6 @@ TEMA_CSS = {
 .cvv-c .ilt b,.cvv-c .ilt a{color:#fff}
 """,
     "gorsel": r"""
-/* ===== görsel: canlı + bol ürün görseli ===== */
-.tu--f{padding:0 4mm 0 5mm}
-.tu--f .tu-t h2{font-size:8.4mm;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.02}
-.tu--f .tu-s{font-size:3mm;margin-top:2mm}
-.tu--f .tu-m{font-size:2.7mm;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
-.tu-k{padding:1.2mm}
-.lt .tim{border:0;background:#f4f4f1}
-.lt .tim .timg{mix-blend-mode:multiply;background:transparent;transform:scale(1.08)}
-.vi{padding:.6mm}
-.dl-k{border:0;background:#f4f4f1}
-/* görsel açılış: eğik kesimli renk bloğu, beyaz liste, altta görsel mozaiği */
-.pg--open-gorsel{background:#fff;color:#111;padding:0}
-.pg--open-gorsel .op-ust{position:absolute;left:0;right:0;top:0;height:106mm;background:var(--bolum);color:var(--bolum-ust);padding:14mm 20mm 0 16mm;
-  clip-path:polygon(0 0,100% 0,100% 86%,0 100%)}
-.pg--open-gorsel .op-l li{color:#111;border-bottom:.2mm solid #e2e2de}
-.pg--open-gorsel .op-l i{color:var(--bolum-yazi)}
-.pg--open-gorsel .op-m{color:#5b606b}
-.pg--open-gorsel .op-more{color:#111}
-.pg--open-gorsel .opg-k{background:#f4f4f1}
 /* görsel kapak: sarı zemin, üst üste binen kesik ürün görselleri, altta beyaz eğik alan */
 .pg--cover-g{background:var(--yellow);padding:16mm}
 .cvg-k{position:absolute;inset:0;overflow:hidden}
@@ -3710,7 +3966,34 @@ TEMA_CSS = {
 .cvg-c .ilt i{color:var(--yellow)}
 .cvg-c .ilt b,.cvg-c .ilt a{color:#fff}
 """,
+    "sade": r"""
+/* sade ve şerit kapak: sarı zemin, tipografi, logodaki eğik A; ürün ızgarası yok */
+.pg--cover-s{background:var(--yellow);padding:16mm}
+.cvs-h{position:relative;z-index:1;margin-top:34mm!important;font-weight:700;font-size:22mm;line-height:.93;letter-spacing:-.04em!important}
+.cvs-h span{display:inline-block;margin-top:2.5mm}
+.cvs-s{position:relative;z-index:1;margin:8mm 0 0;font-size:4.8mm;font-weight:500}
+.cvs-n{position:relative;z-index:1;margin:2.2mm 0 0;font-family:var(--fh);font-size:3.6mm;font-weight:600;font-variant-numeric:tabular-nums}
+.cvs-a{position:absolute;left:48mm;top:95mm;height:215mm;width:237.3mm;fill:#111}
+.cvs-b{position:absolute;left:16mm;bottom:16mm;z-index:1;width:70mm}
+.pg .cvs-b h3{font-family:var(--fb);font-size:2mm;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin:0 0 3mm;color:#3d3a2c}
+.cvs-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:13mm max-content;column-gap:3mm;row-gap:1.6mm;align-items:center;
+  font-size:3mm;font-weight:500;font-variant-numeric:tabular-nums}
+.cvs-l li{display:contents}
+.cvs-l b{display:block;padding:.8mm 0;background:var(--bolum);color:var(--bolum-ust);font-family:var(--fh);font-weight:700;font-size:3mm;
+  line-height:1.2;text-align:center}
+.cvs-l span{white-space:nowrap}
+/* şerit: alt üçte birde beş eşit beyaz kare; A yukarıda, harf bantları altta iki satır */
+.pg--cover-serit .cvs-h{font-size:19mm;margin-top:30mm!important}
+.pg--cover-serit .cvs-a{left:92mm;top:84mm;height:108mm;width:119.2mm}
+.cvs-g{position:absolute;left:16mm;right:16mm;top:203mm;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3mm;z-index:1}
+.cvs-t{display:block;aspect-ratio:1/1;background:#fff;padding:2.4mm}
+.cvs-i{width:100%;height:100%;object-fit:contain}
+.pg--cover-serit .cvs-b{right:16mm;width:auto;bottom:16mm}
+.pg--cover-serit .cvs-l{grid-template-columns:repeat(4,13mm minmax(0,1fr));row-gap:2.4mm}
+""",
 }
+KAPAK_CSS["kartlar"] = KAPAK_CSS["klasik"]
+KAPAK_CSS["serit"] = KAPAK_CSS["sade"]
 
 
 # ==========================================================================
@@ -4046,8 +4329,8 @@ def _dizin(band_info, starts, renk):
     return out, bantlar
 
 
-def _kitap(yapi, urunler, gorsel, plain, tema=None):
-    with tema_baglami(tema):
+def _kitap(yapi, urunler, gorsel, plain, tema=None, kapak=None, renk=None):
+    with tema_baglami(tema, kapak, renk):
         return _kitap_ic(yapi, urunler, gorsel, plain)
 
 
@@ -4085,25 +4368,31 @@ def _kitap_ic(yapi, urunler, gorsel, plain):
         icerik = next((pg["no"] for pg in pages if pg["kind"] == "content"), 1)
     return {"html": html_, "css": (font_css(CANLI_FONT) if cdn else "") + css(), "sayfa_sayisi": len(pages),
             "dizin": dizin, "bantlar": bantlar, "ozel": ozel, "aileler": aileler,
-            "tema": TEMA_SU["ad"], "temalar": temalar(), "iletisim": {k: v for k, v in ilt().items()},
-            "ornek": {"kapak": 1, "acilis": acilis, "icerik": icerik, "siparis": len(pages)}, "dolgu": list(R_.dolgu)}
+            "tema": TEMA_SU["ad"], "kapak": TEMA_SU["kapak"], "renk": TEMA_SU["renk"], "temalar": temalar(),
+            "iletisim": {k: v for k, v in ilt().items()},
+            "ornek": dict({"kapak": 1, "acilis": acilis, "icerik": icerik, "siparis": len(pages)},
+                          **({"surup": starts[("t", "surup")]} if ("t", "surup") in starts else {})), "dolgu": list(R_.dolgu)}
 
 
-def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None):
+def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None, kapak=None, renk=None):
     """Sayfa çevirmeli görünümün bütün A4 sayfaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
-    tema: TEMALAR'dan biri (canli, klasik, vitrin, gorsel); verilmezse ya da bilinmiyorsa varsayılan tema (tasarim.json).
-    döner: {"html", "css", "sayfa_sayisi", "dizin", "bantlar", "ozel", "aileler", "tema", "temalar", "iletisim", "ornek", "dolgu"}"""
+    tema: TEMALAR'dan biri (secki, canli, klasik, vitrin, gorsel); verilmezse ya da bilinmiyorsa varsayılan tema (tasarim.json).
+    kapak: KAPAKLAR'dan biri (sade, serit, kartlar, …); renk: PALETLER'den biri (sakin, gecis, marka, canli, …); verilmezse temanın
+    kendi seçimi (Seçki için tasarim.json > "secki").
+    döner: {"html", "css", "sayfa_sayisi", "dizin", "bantlar", "ozel", "aileler", "tema", "kapak", "renk", "temalar", "iletisim", "ornek",
+    "dolgu"}"""
     for plain in (False, True):
         try:
-            return _kitap(yapi, urunler, gorsel, plain, tema)
+            return _kitap(yapi, urunler, gorsel, plain, tema, kapak, renk)
         except Exception:
             continue
     # son çare: kapak ve sipariş sayfası
     try:
-        return _kitap({"bolumler": []}, [], gorsel, True, tema)
+        return _kitap({"bolumler": []}, [], gorsel, True, tema, kapak, renk)
     except Exception:
-        return {"html": "", "css": "", "sayfa_sayisi": 0, "dizin": [], "bantlar": [], "ozel": {}, "aileler": {}, "tema": tema_adi(tema),
-                "temalar": temalar(), "iletisim": iletisim(), "ornek": {}, "dolgu": []}
+        c = tasarim_coz(tema, kapak, renk)
+        return {"html": "", "css": "", "sayfa_sayisi": 0, "dizin": [], "bantlar": [], "ozel": {}, "aileler": {}, "tema": c["tema"],
+                "kapak": c["kapak"], "renk": c["renk"], "temalar": temalar(), "iletisim": iletisim(), "ornek": {}, "dolgu": []}
 
 
 def file_url(path, query=""):

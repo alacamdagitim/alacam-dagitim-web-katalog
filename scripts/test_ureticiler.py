@@ -9,7 +9,8 @@ verisinden kurulan yapılarla (yeni / kaybolan tür, 150 tür, 400 satırlı tü
 yapılarla çağrılır. Beklenen: hiçbir durumda istisna yok, sayfa sayısı geçerli (kapak + içindekiler + her harf bandı için
 açılış + marka dizini + sipariş sayfası en az), her A4 sayfa sözleşmedeki kabı taşır, içindekiler bütün türleri ve marka
 dizini bütün tür × marka çiftlerini sayfa numarasıyla verir, hiçbir satır kaybolmaz, dosya yazılmaz.
-Dört tasarım teması (canli, klasik, vitrin, gorsel) gerçek ve değiştirilmiş veriyle aynı kontrollerden geçer. Ayrıca: üretilen
+Beş tasarım teması (secki, canli, klasik, vitrin, gorsel) gerçek ve değiştirilmiş veriyle, Seçki ayrıca her kapak (sade, serit,
+kartlar) × her palet (sakin, gecis, marka, canli) ile aynı kontrollerden geçer. Ayrıca: üretilen
 HTML/CSS/JS ile site/ altındaki statik dosyalarda ok karakteri (U+2190–U+21FF, U+2B00–U+2BFF; telefonlarda emoji olur) yoktur,
 kalabalık aileler (SATIR_ESIK ve üstü) satır olarak çizilir, iletişim bilgileri kapakta, her içerik sayfasının altında, bant
 açılışlarında ve sipariş sayfasındadır.
@@ -255,9 +256,17 @@ def satir_sayisi(y):
     return sum(len(ku.rows_of(f)) for f in aileler(t)), len(t["bolumler"])
 
 
+def tasarim_parca(tema):
+    """'secki|serit|gecis' -> ('secki', 'serit', 'gecis'); düz tema adı -> (ad, None, None)."""
+    p = (tema or "").split("|") if tema else []
+    p += [None] * (3 - len(p))
+    return p[0] or None, p[1] or None, p[2] or None
+
+
 def kontrol_kitap(ad, y, urunler, out, tema=None):
     t0 = time.time()
-    r = ku.kitap_uret(y, urunler, gorsel="cdn", tema=tema)
+    tm, kp, rn = tasarim_parca(tema)
+    r = ku.kitap_uret(y, urunler, gorsel="cdn", tema=tm, kapak=kp, renk=rn)
     if tema:
         ad = ad + " [" + tema + "]"
     dt = time.time() - t0
@@ -280,9 +289,14 @@ def kontrol_kitap(ad, y, urunler, out, tema=None):
         hatalar.append("kapak/içindekiler/marka dizini/sipariş yerinde değil")
     if [p[3] for p in pages if p[2] == "_bant"] != [str(k) for k in sorted({ku.sec_bant(s_)["no"] for s_ in t["bolumler"]})]:
         hatalar.append("bant açılışları eksik ya da sırasız")
-    if r.get("tema") != ku.tema_adi(tema):
-        hatalar.append("tema %r != %r" % (r.get("tema"), ku.tema_adi(tema)))
-    with ku.tema_baglami(tema):
+    c = ku.tasarim_coz(tm, kp, rn)
+    if (r.get("tema"), r.get("kapak"), r.get("renk")) != (c["tema"], c["kapak"], c["renk"]):
+        hatalar.append("tasarım %r != %r" % ((r.get("tema"), r.get("kapak"), r.get("renk")), c))
+    for b in r.get("bantlar") or []:
+        if b["renk"].upper() != ku.PALETLER[c["renk"]]["renk"][b["no"]].upper():
+            hatalar.append("bant %d rengi paletten değil" % b["no"])
+            break
+    with ku.tema_baglami(tm, kp, rn):
         for p in pages:
             if p[2] and p[2][0] != "_":
                 b = next((s_ for s_ in t["bolumler"] if s_["no"] == p[2]), None)
@@ -358,7 +372,8 @@ def yerlesen_satir(y, urunler):
 
 def kontrol_site(ad, y, urunler, out, tema=None):
     t0 = time.time()
-    r = wu.site_uret(y, urunler, tema=tema)
+    tm, _kp, rn = tasarim_parca(tema)
+    r = wu.site_uret(y, urunler, tema=tm, renk=rn)
     if tema:
         ad = ad + " [" + tema + "]"
     dt = time.time() - t0
@@ -452,7 +467,36 @@ def ek_kontroller(out):
         ok_karakteri(k, v, hatalar)
     if ku.tema_adi("yok-boyle-tema") != ku.varsayilan_tema() or ku.tema_adi("KLASİK") != "klasik":
         hatalar.append("tema adı çözümlemesi")
-    out.append(("oklar · satırlar · iletişim", "ek", len(ku.TEMA_SIRASI), round(time.time() - t0, 2), "-", hatalar))
+    # kapaklar ve paletler (Seçki üzerinde)
+    for kp in ku.KAPAK_SECENEK:
+        for rn in ku.PALET_SECENEK:
+            r = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="secki", kapak=kp, renk=rn)
+            kap = re.split(r'(?=<section class="sayfa)', r["html"])[1]
+            n_img = kap.count('class="cvs-t"') + len(re.findall(r'class="[^"]*cvk-i', kap))
+            bek = {"sade": 0, "serit": ku.SERIT_ADET, "kartlar": 8}[kp]
+            if n_img != bek:
+                hatalar.append("kapak %s/%s: %d görsel, beklenen %d" % (kp, rn, n_img, bek))
+            if kp == "serit":
+                tur = [ku.temiz_gorseller(ku.Ctx(YAPI, URUNLER))]
+                if not tur[0]:
+                    hatalar.append("temiz görsel listesi boş (veri/kaynak/kapak_gorselleri.json)")
+            ok_karakteri("kitap secki/%s/%s" % (kp, rn), r["html"] + r["css"], hatalar)
+            pal = ku.PALETLER[rn]
+            for k, v in (pal.get("ek") or {}).items():
+                if k + ":" + v not in r["css"]:
+                    hatalar.append("palet %s: %s CSS'te yok" % (rn, k))
+    # palet kontrastı: dolgu rengi üstünde beyaz yazı (sakin, geçiş, marka) en az 4,5:1
+    for rn in ("sakin", "gecis", "marka"):
+        for n, h in ku.PALETLER[rn]["renk"].items():
+            if ku.kontrast(h, ku.WHITE) < 4.5:
+                hatalar.append("palet %s bant %d: beyaz kontrastı %.2f" % (rn, n, ku.kontrast(h, ku.WHITE)))
+    if ku.tasarim_coz("secki", "yok", "yok") != dict({"tema": "secki"}, **ku.tema_secimi("secki")):
+        hatalar.append("kapak/renk çözümlemesi")
+    out.append(("oklar · satırlar · iletişim · kapak · renk", "ek", len(ku.TEMA_SIRASI), round(time.time() - t0, 2), "-", hatalar))
+
+
+# tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
+TARAYICI_TASARIMLARI = list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK]
 
 
 def tarayici_denetimi(out):
@@ -484,13 +528,14 @@ def tarayici_denetimi(out):
             y, ur = y
         veriler.append((ad, y, ur))
     try:
-        for tema in ku.TEMA_SIRASI:
-            for vad, y, ur in veriler:
+        for tema in TARAYICI_TASARIMLARI:
+            for vad, y, ur in (veriler if "|" not in tema else veriler[:1]):
                 t0 = time.time()
-                r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tema)
+                tm, kp, rn = tasarim_parca(tema)
+                r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tm, kapak=kp, renk=rn)
                 doc = ('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>' + r["css"] + ku.CSS_BELGE + '</style></head><body>' +
                        r["html"] + '<script src="/qrcode.min.js"></script><script>' + ku.JS + '</script></body></html>')
-                f = tmp / ("k-%s.html" % tema)
+                f = tmp / ("k-%s.html" % tema.replace("|", "-"))
                 f.write_text(doc, encoding="utf-8")
                 prof = tmp / ".profil"
                 res = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(prof),
@@ -522,6 +567,8 @@ def main():
         if ur is None and isinstance(y, tuple):
             y, ur = y
         temalar = [None] + ([t for t in ku.TEMA_SIRASI if t != ku.varsayilan_tema()] if ad in TEMA_VAKALARI else [])
+        if ad in ("gerçek yapı", "150 tür", "türü/markası boş ürün"):
+            temalar += ["secki|serit|gecis", "secki|kartlar|marka", "canli|sade|sakin", "klasik|serit|canli"]
         for tema in temalar:
             for fn in (kontrol_kitap, kontrol_site):
                 try:
