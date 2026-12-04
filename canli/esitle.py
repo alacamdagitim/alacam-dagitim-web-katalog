@@ -3,8 +3,10 @@
 Her ?p=veri yenilemesi bir "adım"dır ve bir önceki sağlam veriyi (taban) temel alır:
 
   1. Koleksiyon listesi   collections(first:250){id handle title updatedAt}                ~1 istek
-  2. Kimlik taraması      products(first:250, sortKey:ID){id handle updatedAt status onlineStoreUrl}
-                          (arama dizini kullanılmaz, gecikmesi yoktur)                     ~6 istek
+  2. Kimlik taraması      products(first:250, sortKey:ID, query:"status:active"){id handle updatedAt status
+                          onlineStoreUrl} (mağazada ~4 500 ürünün ~1 400'ü etkin)            ~6 istek
+                          Arama dizini birkaç saniye gecikebilir: yeni etkinleşen ürün bir sonraki adımda gelir;
+                          düğümdeki status / onlineStoreUrl / updatedAt her zaman günceldir.
   3. Fark                 tabanda olmayan / updatedAt'i değişen ürün -> getirilecek; taramada olmayan,
                           ACTIVE olmayan ya da çevrimiçi mağazada yayında olmayan ürün -> çıkarılır
   4. Koleksiyonlar        updatedAt'i değişen / yeni koleksiyonun (adımda en çok KOL_TEK) yalnız üye kimlikleri
@@ -31,7 +33,7 @@ from canli import shopify, urunler as urun_mod
 SEMA = 2
 KOL_TEK = 5              # adım başına üyeliği okunan en çok değişmiş koleksiyon (kalanı sonraki adımda)
 KOL_DILIM = 85           # koleksiyon dilimi sayfası (2 + 85 x 11 = 937 puan < 1 000)
-KOL_SAYFA = 2            # adım başına dilim sayfası -> ~1 325 etkin ürün ~8 adımda bir tur
+KOL_SAYFA = 2            # adım başına en çok dilim sayfası (boyut maliyet kovasına göre; ~8-16 adımda bir tur)
 TOPLU_ESIK = 300         # bu kadar çok ürün getirilecekse toplu işlem de başlatılır
 TOPLU_TAZE = 900.0       # sn: bu kadar yeni biten toplu işlemin sonucu kullanılır
 SAYFA_GETIR = 14         # nodes(ids) başına ilk ürün sayısı (gerçek maliyete göre ayarlanır)
@@ -40,7 +42,7 @@ _toplu_red = {"an": None}
 KOL_URUN = 8             # ürün başına okunan koleksiyon sayısı (fazlası ayrıca okunur)
 
 TARAMA = """query KatalogTarama($after: String) {
-  products(first: 250, after: $after, sortKey: ID) {
+  products(first: 250, after: $after, sortKey: ID, query: "status:active") {
     pageInfo { hasNextPage endCursor }
     nodes { id handle updatedAt status onlineStoreUrl }
   }
@@ -152,6 +154,14 @@ def tara(ist):
     """-> [{pid, handle, u, status, url}] (bütün ürünler, durumdan bağımsız)."""
     return [{"pid": _kisa(x.get("id")), "handle": x.get("handle"), "u": x.get("updatedAt"), "status": x.get("status"),
              "url": x.get("onlineStoreUrl")} for x in _sayfalar(ist, TARAMA, ("products",))]
+
+
+def _kova(ist):
+    """Maliyet kovasında şu an kullanılabilir tahmini puan (bilinmiyorsa 1 000)."""
+    if not ist._butce:
+        return 1000.0
+    avail, rate, maks, at = ist._butce
+    return min(maks, avail + (ist.simdi() - at) * rate)
 
 
 def kol_dilimi(ist, imlec, n=None):
@@ -446,11 +456,13 @@ def _adim(taban, ist, pay, toplu_izin, tani):
         dilim = 0
         try:
             for _ in range(KOL_SAYFA):
-                if ist.kalan() <= pay + 4:
+                # dilim, maliyet kovasında kalan puana göre boyutlanır: yenileme beklemeye girmez
+                n = min(KOL_DILIM, int((_kova(ist) - 150) / 7))
+                if ist.kalan() <= pay + 4 or n < 10:
                     break
                 if imlec is None:
                     kol_tur_basi = _iso()
-                parca, bitti = kol_dilimi(ist, imlec)
+                parca, bitti = kol_dilimi(ist, imlec, n)
                 dilim += len(parca)
                 for t in parca:
                     e = yeni.get(t["pid"])

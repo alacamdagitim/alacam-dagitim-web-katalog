@@ -112,7 +112,7 @@ class Magaza:
             return {"products": {"pageInfo": {"hasNextPage": len(liste) > d["n"]}, "nodes": nodes}}, 2 + d["n"] * 11
         if ad in ("KatalogTarama", "KatalogKoleksiyonTaramasi"):
             n = 250 if ad == "KatalogTarama" else d["n"]
-            parca, pi = self._sayfa(self._sirali(), d.get("after"), n)
+            parca, pi = self._sayfa([p for p in self._sirali() if self.urunler[p]["status"] == "ACTIVE"], d.get("after"), n)
             nodes = []
             for pid in parca:
                 p = self.urunler[pid]
