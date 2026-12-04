@@ -97,6 +97,19 @@ class Magaza:
             return {"collections": {"pageInfo": pi, "nodes": [
                 {"id": "gid://shopify/Collection/%s" % c, "handle": self.kollar[c]["handle"], "title": self.kollar[c]["title"],
                  "updatedAt": self.kollar[c]["u"]} for c in parca]}}, 30
+        if ad == "KatalogKoleksiyonDilimi":
+            import re
+            m = re.search(r"id:>(\d+)", d["q"])
+            assert "status:active" in d["q"]
+            liste = [p for p in self._sirali() if self.urunler[p]["status"] == "ACTIVE" and (not m or int(p) > int(m.group(1)))]
+            parca = liste[:d["n"]]
+            nodes = []
+            for pid in parca:
+                cs = [c for c in self.urunler[pid]["cids"] if c in self.kollar]
+                nodes.append({"id": "gid://shopify/Product/%s" % pid, "collections": {
+                    "pageInfo": {"hasNextPage": len(cs) > esitle.KOL_URUN},
+                    "nodes": [{"id": "gid://shopify/Collection/%s" % c} for c in cs[:esitle.KOL_URUN]]}})
+            return {"products": {"pageInfo": {"hasNextPage": len(liste) > d["n"]}, "nodes": nodes}}, 2 + d["n"] * 11
         if ad in ("KatalogTarama", "KatalogKoleksiyonTaramasi"):
             n = 250 if ad == "KatalogTarama" else d["n"]
             parca, pi = self._sayfa(self._sirali(), d.get("after"), n)
@@ -243,7 +256,6 @@ class Esitleme(unittest.TestCase):
         self.assertEqual(_anahtar(r2["urunler"]), _anahtar(r["urunler"]))
         self.assertLessEqual(self.m.istek, 8, self.m.ad_sayaci)
         self.assertEqual(r2["tani"]["getirilen"], 0)
-        self.assertFalse(r2["tani"]["kol_gecisi"])
 
     def test_degisen_yeni_silinen_yayindan_kalkan(self):
         r = self.sicak()
@@ -277,16 +289,31 @@ class Esitleme(unittest.TestCase):
         self.assertEqual(self.m.ad_sayaci.get("KatalogKoleksiyonUyeleri"), 1)
         self.assertEqual(r2["tani"]["getirilen"], 0)
 
-    def test_koleksiyon_degisikligi_iz_birakmazsa_gecis_yakalar(self):
+    def test_koleksiyon_degisikligi_iz_birakmazsa_donen_dilim_yakalar(self):
         r = self.sicak()
         self.m.urunler["100060"]["cids"] = ["9010"]         # ne ürün ne koleksiyon updatedAt'i değişti
+        self.m.urunler["100590"]["cids"] = ["9011", "9012"]
+        tur = -(-len(self.m.urunler) // (esitle.KOL_DILIM * esitle.KOL_SAYFA))
+        for i in range(tur + 1):
+            r = self.adim(r)
+            self.assertLessEqual(self.m.istek, 10, self.m.ad_sayaci)
+            self.assertLessEqual(r["tani"]["getirilen"], 1)   # yalnız 8'den çok koleksiyonlu ürün (taşma) yeniden okunur
+        self.assertEqual(_anahtar(r["urunler"]), _anahtar(self.m.beklenen()))
+        self.assertIsNotNone(r["esitleme"]["kol_tarama"])
+
+    def test_cok_koleksiyon_degisirse_adimlara_bolunur(self):
+        r = self.sicak()
+        for c in list(self.m.kollar)[:12]:
+            self.m.kollar[c]["u"] = self.m._u()
+        self.m.urunler["100070"]["cids"] = sorted(self.m.kollar)[:12]
         r2 = self.adim(r)
-        self.assertNotEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))   # henüz görünmez
-        r2["esitleme"]["kol_tarama"] = "2026-01-01T00:00:00Z"                      # KOL_ARALIK geçti
+        self.assertEqual(r2["tani"]["koleksiyon_ertelenen"], 12 - esitle.KOL_TEK)
         r3 = self.adim(r2)
-        self.assertTrue(r3["tani"]["kol_gecisi"])
-        self.assertEqual(_anahtar(r3["urunler"]), _anahtar(self.m.beklenen()))
-        self.assertLessEqual(self.m.istek, 15, self.m.ad_sayaci)
+        r4 = self.adim(r3)
+        self.assertEqual(r4["tani"]["koleksiyon_ertelenen"], 0)
+        self.assertEqual(self.adim(r4)["tani"]["koleksiyon_degisen"], 0)
+        h = {p["handle"]: p for p in r4["urunler"]}
+        self.assertEqual(h["urun-70"]["collections"], next(p for p in self.m.beklenen() if p["handle"] == "urun-70")["collections"])
 
     def test_koleksiyon_adi_ve_silinmesi(self):
         r = self.sicak()
@@ -316,6 +343,7 @@ class Esitleme(unittest.TestCase):
             self.m.hata_ver = ("KatalogTarama", shopify.ShopifyHatasi("shopify_unavailable"))
             v = derle.veri_al()
             self.assertEqual(v["hata_kodu"], "shopify_unavailable")
+            self.assertIn("koleksiyonlar", v["tani"]["son_hata_denemeleri"][0]["ilerleme"]["asamalar"])
             self.assertEqual(len(v["urunler"]), len(r["urunler"]))
             self.m.hata_ver = ("KatalogTarama", RuntimeError("beklenmeyen"))
             derle._veri_onbellek.update(veri=None, an=0.0)

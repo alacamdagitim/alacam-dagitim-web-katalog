@@ -5,12 +5,12 @@ Her ?p=veri yenilemesi bir "adım"dır ve bir önceki sağlam veriyi (taban) tem
   1. Koleksiyon listesi   collections(first:250){id handle title updatedAt}                ~1 istek
   2. Kimlik taraması      products(first:250, sortKey:ID){id handle updatedAt status onlineStoreUrl}
                           (arama dizini kullanılmaz, gecikmesi yoktur)                     ~6 istek
-     Koleksiyon geçişi    (KOL_ARALIK'ta bir, ya da çok koleksiyon değiştiyse) aynı tarama
-                          collections(first:8){id} ile yapılır; bütün üyelikler yenilenir  ~18 istek
   3. Fark                 tabanda olmayan / updatedAt'i değişen ürün -> getirilecek; taramada olmayan,
                           ACTIVE olmayan ya da çevrimiçi mağazada yayında olmayan ürün -> çıkarılır
-  4. Değişen koleksiyon   (updatedAt değişti / yeni / silindi; en çok KOL_TEK tane) yalnız o koleksiyonun
-                          üye kimlikleri okunur                                           ~1 istek/koleksiyon
+  4. Koleksiyonlar        updatedAt'i değişen / yeni koleksiyonun (adımda en çok KOL_TEK) yalnız üye kimlikleri
+                          okunur (~1 istek/koleksiyon); silinen koleksiyon ürünlerden düşer. Ayrıca her adımda
+                          dönen bir dilim (KOL_SAYFA x KOL_DILIM etkin ürün, ~2 istek) ürünlerin bütün koleksiyon
+                          kimliklerini yeniler: ~8 adımda bir tur, iz bırakmayan üyelik değişikliklerini yakalar
   5. Getirme              nodes(ids:[…]) tam alan kümesiyle, süre bütçesi içinde; bitmeyenler tabandaki
                           eski halleriyle kalır ve bir sonraki adımda getirilir (okuma kaldığı yerden sürer)
 
@@ -20,7 +20,7 @@ getirilecekse toplu işlem (bulkOperationRunQuery) de başlatılır; sonraki ad�
 
 Durum veri sözlüğünün 'esitleme' alanında taşınır (yanıtla birlikte önbelleğe girer; gizli bilgi yoktur):
   {sema, zaman, urunler:{pid:[handle, updatedAt|None, [cid…]|None]}, koleksiyonlar:{cid:[handle,title,updatedAt]},
-   kol_tarama, tam_okuma, bekleyen, yenileme_suruyor}
+   kol_imlec, kol_tur_basi, kol_tarama (son tamamlanan tur), tam_okuma, bekleyen, yenileme_suruyor}
 """
 import re
 import time
@@ -29,8 +29,9 @@ from datetime import datetime, timezone
 from canli import shopify, urunler as urun_mod
 
 SEMA = 2
-KOL_ARALIK = 1800.0      # sn: bütün koleksiyon üyelikleri en çok bu kadar eskiyebilir
-KOL_TEK = 5              # bundan çok koleksiyon değiştiyse tek tek okumak yerine koleksiyon geçişi
+KOL_TEK = 5              # adım başına üyeliği okunan en çok değişmiş koleksiyon (kalanı sonraki adımda)
+KOL_DILIM = 85           # koleksiyon dilimi sayfası (2 + 85 x 11 = 937 puan < 1 000)
+KOL_SAYFA = 2            # adım başına dilim sayfası -> ~1 325 etkin ürün ~8 adımda bir tur
 TOPLU_ESIK = 300         # bu kadar çok ürün getirilecekse toplu işlem de başlatılır
 TOPLU_TAZE = 900.0       # sn: bu kadar yeni biten toplu işlemin sonucu kullanılır
 SAYFA_GETIR = 14         # nodes(ids) başına ilk ürün sayısı (gerçek maliyete göre ayarlanır)
@@ -44,11 +45,10 @@ TARAMA = """query KatalogTarama($after: String) {
     nodes { id handle updatedAt status onlineStoreUrl }
   }
 }"""
-KOL_TARAMA = """query KatalogKoleksiyonTaramasi($after: String, $n: Int!) {
-  products(first: $n, after: $after, sortKey: ID) {
-    pageInfo { hasNextPage endCursor }
-    nodes { id handle updatedAt status onlineStoreUrl
-      collections(first: %d) { pageInfo { hasNextPage } nodes { id } } }
+KOL_TARAMA = """query KatalogKoleksiyonDilimi($n: Int!, $q: String!) {
+  products(first: $n, query: $q, sortKey: ID) {
+    pageInfo { hasNextPage }
+    nodes { id collections(first: %d) { pageInfo { hasNextPage } nodes { id } } }
   }
 }""" % KOL_URUN
 KOLEKSIYONLAR = """query KatalogKoleksiyonlar($after: String) {
@@ -148,37 +148,27 @@ def koleksiyonlari_oku(ist):
             for n in _sayfalar(ist, KOLEKSIYONLAR, ("collections",)) if n.get("id") and n.get("handle")}
 
 
-def tara(ist, kollu=False):
-    """-> [{pid, handle, u, status, url, cids|None, tasma}] (bütün ürünler, durumdan bağımsız)."""
-    if not kollu:
-        nodes = _sayfalar(ist, TARAMA, ("products",))
-    else:
-        nodes, after, seen, n = [], None, set(), 80
-        while True:
-            try:
-                data = ist.sorgu(KOL_TARAMA, {"after": after, "n": n}, tahmini=2 + n * (3 + KOL_URUN))
-            except shopify.ShopifyHatasi as e:
-                if e.kod == "max_cost_exceeded" and n > 10:
-                    n //= 2
-                    continue
-                raise
-            page, more, cur = shopify._sayfa((data or {}).get("products"))
-            nodes.extend(x for x in page if isinstance(x, dict))
-            if not more or not cur or cur in seen:
-                break
-            seen.add(cur)
-            after = cur
+def tara(ist):
+    """-> [{pid, handle, u, status, url}] (bütün ürünler, durumdan bağımsız)."""
+    return [{"pid": _kisa(x.get("id")), "handle": x.get("handle"), "u": x.get("updatedAt"), "status": x.get("status"),
+             "url": x.get("onlineStoreUrl")} for x in _sayfalar(ist, TARAMA, ("products",))]
+
+
+def kol_dilimi(ist, imlec, n=None):
+    """Kimliği imleçten büyük ilk n etkin ürünün koleksiyon kimlikleri -> ([{pid, cids, tasma}], tur_bitti)."""
+    n = n or KOL_DILIM
+    q = "status:active" + ((" id:>%s" % int(imlec)) if imlec else "")
+    data = ist.sorgu(KOL_TARAMA, {"n": n, "q": q}, tahmini=2 + n * (3 + KOL_URUN))
+    nodes, more, _ = shopify._sayfa((data or {}).get("products"))
     out = []
     for x in nodes:
-        k = None
-        tasma = False
-        if kollu:
-            c = x.get("collections") or {}
-            k = sorted({_kisa(y.get("id")) for y in (c.get("nodes") or []) if isinstance(y, dict) and y.get("id")})
-            tasma = bool((c.get("pageInfo") or {}).get("hasNextPage"))
-        out.append({"pid": _kisa(x.get("id")), "handle": x.get("handle"), "u": x.get("updatedAt"),
-                    "status": x.get("status"), "url": x.get("onlineStoreUrl"), "cids": k, "tasma": tasma})
-    return out
+        if not isinstance(x, dict) or not x.get("id"):
+            continue
+        c = x.get("collections") or {}
+        out.append({"pid": _kisa(x.get("id")),
+                    "cids": sorted({_kisa(y.get("id")) for y in (c.get("nodes") or []) if isinstance(y, dict) and y.get("id")}),
+                    "tasma": bool((c.get("pageInfo") or {}).get("hasNextPage"))})
+    return out, not more
 
 
 def koleksiyon_uyeleri(ist, cid):
@@ -353,12 +343,23 @@ def _kol_listesi(cids, kollar):
 
 
 def adim(taban, ist, pay=6.0, toplu_izin=True):
+    """adim_'ı çalıştırır; hata olursa o ana dek yapılanları (aşama, istek, süre) hataya ekler."""
+    tani = {}
+    try:
+        return _adim(taban, ist, pay, toplu_izin, tani)
+    except shopify.ShopifyHatasi as e:
+        e.tani = {k: tani.get(k) for k in ("asamalar", "bekleme_sn", "tarama_urun")}
+        e.tani.update(istek=ist.istek_sayisi, butce=({"maks": ist._butce[2], "hiz": ist._butce[1]} if ist._butce else None))
+        raise
+
+
+def _adim(taban, ist, pay, toplu_izin, tani):
     """Bir eşitleme adımı.
     taban: {urunler:[normalleştirilmiş], esitleme?:{…}} (önceki sağlam veri ya da yedek dosya)
     ist: shopify.Istemci (son_tarih bütçeyi belirler); pay: getirmeyi bitirip yanıtı kurmak için bırakılan sn.
     -> {urunler, esitleme, tani}. Okuma hatası ShopifyHatasi olarak yükselir (taban değişmeden kalır)."""
     t0 = ist.simdi()
-    tani = {"okuma_yolu": "artimli", "istek_basi": ist.istek_sayisi}
+    tani.update(okuma_yolu="artimli", istek_basi=ist.istek_sayisi)
     st = gecerli_durum((taban or {}).get("esitleme"))
     base_urunler = [p for p in (taban or {}).get("urunler") or [] if isinstance(p, dict)]
     by_handle = {p.get("handle"): p for p in base_urunler}
@@ -366,18 +367,31 @@ def adim(taban, ist, pay=6.0, toplu_izin=True):
     eski_kol = dict(st["koleksiyonlar"]) if st else {}
     if not st:
         tani["okuma_yolu"] = "tam (taban şeması eski ya da yok)"
+    tani["asamalar"] = {}
+
+    def asama(ad, a0, i0):
+        tani["asamalar"][ad] = [ist.istek_sayisi - i0, round(ist.simdi() - a0, 2)]
+    tani["bekleme_sn"] = 0.0
+    _bekle = ist.bekle
+
+    def bekle(sn):
+        tani["bekleme_sn"] = round(tani["bekleme_sn"] + sn, 2)
+        _bekle(sn)
+    ist.bekle = bekle
 
     # 1. koleksiyonlar
+    a0, i0 = ist.simdi(), ist.istek_sayisi
     kollar = koleksiyonlari_oku(ist)
     degisen_kol = [c for c, v in kollar.items() if c not in eski_kol or eski_kol[c][2] != v[2]]
     silinen_kol = [c for c in eski_kol if c not in kollar]
-    adi_degisen = {c for c, v in kollar.items() if c in eski_kol and tuple(eski_kol[c][:2]) != tuple(v[:2])}
-    kol_gecis = (not st or _yas(st.get("kol_tarama")) > KOL_ARALIK or len(degisen_kol) > KOL_TEK)
+    asama("koleksiyonlar", a0, i0)
 
-    # 2. tarama
-    tarama = tara(ist, kollu=kol_gecis)
+    # 2. kimlik taraması (arama dizini kullanılmaz)
+    a0, i0 = ist.simdi(), ist.istek_sayisi
+    tarama = tara(ist)
     dahil = _dahil(tarama)
-    tani.update(tarama_urun=len(tarama), dahil_urun=len(dahil), kol_gecisi=kol_gecis)
+    tani.update(tarama_urun=len(tarama), dahil_urun=len(dahil))
+    asama("tarama", a0, i0)
 
     yeni = {}               # pid -> [handle, updatedAt|None, cids|None]
     getir_yeni, getir_eski = [], []
@@ -396,37 +410,65 @@ def adim(taban, ist, pay=6.0, toplu_izin=True):
         else:
             e = list(e)
         if e is not None:
-            if kol_gecis:
-                if t["tasma"]:
-                    if pid not in getir_eski:
-                        getir_eski.append(pid)
-                else:
-                    e[2] = t["cids"]
             yeni[pid] = e
     dahil_pid = {t["pid"] for t in dahil}
     cikan = [p for p in eski if p not in dahil_pid]
     tani.update(cikarilan=len(cikan), degisen_urun=len(getir_eski), yeni_urun=len(getir_yeni))
 
-    # 3. tek tek değişen koleksiyonlar (koleksiyon geçişi yoksa)
-    kol_okunan, kol_kalan = [], []
-    if not kol_gecis:
-        for cid in degisen_kol:
-            if ist.kalan() <= pay + 2:
+    # 3a. updatedAt'i değişen koleksiyonlar: yalnız üyeleri (adım başına en çok KOL_TEK; kalanı sonraki adımda)
+    a0, i0 = ist.simdi(), ist.istek_sayisi
+    kol_kalan = []
+    if st:
+        for k, cid in enumerate(degisen_kol):
+            if k >= KOL_TEK or ist.kalan() <= pay + 2:
                 kol_kalan.append(cid)
                 continue
             uyeler = koleksiyon_uyeleri(ist, cid)
-            kol_okunan.append(cid)
             for pid, e in yeni.items():
                 if e[2] is None:
                     continue
-                s = set(e[2])
-                (s.add if pid in uyeler else s.discard)(cid)
-                e[2] = sorted(s)
+                s_ = set(e[2])
+                (s_.add if pid in uyeler else s_.discard)(cid)
+                e[2] = sorted(s_)
         for cid in silinen_kol:
             for e in yeni.values():
                 if e[2] and cid in e[2]:
                     e[2] = [c for c in e[2] if c != cid]
     tani["koleksiyon_degisen"] = len(degisen_kol) + len(silinen_kol)
+    tani["koleksiyon_ertelenen"] = len(kol_kalan)
+
+    # 3b. dönen koleksiyon dilimi: her adımda KOL_SAYFA x KOL_DILIM ürünün bütün koleksiyonları yenilenir;
+    #     bir tur bütün etkin ürünleri dolaşır ve iz bırakmayan üyelik değişikliklerini yakalar
+    imlec = (st or {}).get("kol_imlec")
+    kol_tarama = (st or {}).get("kol_tarama")
+    kol_tur_basi = (st or {}).get("kol_tur_basi")
+    if st:
+        dilim = 0
+        try:
+            for _ in range(KOL_SAYFA):
+                if ist.kalan() <= pay + 4:
+                    break
+                if imlec is None:
+                    kol_tur_basi = _iso()
+                parca, bitti = kol_dilimi(ist, imlec)
+                dilim += len(parca)
+                for t in parca:
+                    e = yeni.get(t["pid"])
+                    if e is None:
+                        continue
+                    if t["tasma"]:
+                        if t["pid"] not in getir_eski:
+                            getir_eski.append(t["pid"])
+                    else:
+                        e[2] = t["cids"]
+                if bitti or not parca:
+                    imlec, kol_tarama = None, kol_tur_basi or _iso()
+                    break
+                imlec = parca[-1]["pid"]
+        except shopify.ShopifyHatasi as e:
+            tani["kol_dilimi_hatasi"] = shopify.deneme_kaydi("kol_dilimi", e)
+        tani["kol_dilimi"] = dilim
+    asama("koleksiyon_uyelik", a0, i0)
 
     # 4. getirme (önce yeni ürünler: tabanda hiç yoklar)
     sira = getir_yeni + [p for p in getir_eski if p not in getir_yeni]
@@ -448,7 +490,9 @@ def adim(taban, ist, pay=6.0, toplu_izin=True):
                         getirilen[pid] = tp[pid]
                 tani["toplu"]["kullanilan"] = len(getirilen)
     kalan_sira = [p for p in sira if p not in getirilen]
+    a0, i0 = ist.simdi(), ist.istek_sayisi
     getirilen.update(urunleri_getir(ist, kalan_sira, pay, tani))
+    asama("getirme", a0, i0)
 
     # 5. birleştir
     hamlar, ham_pid = [], []
@@ -490,7 +534,7 @@ def adim(taban, ist, pay=6.0, toplu_izin=True):
                 e[1] = eski_e[1] if eski_e else None   # bir sonraki adımda yeniden denenir
             if e[2] is not None and all(c in kollar for c in e[2]):
                 kl = _kol_listesi(e[2], kollar)
-                if kl != p.get("collections") or adi_degisen:
+                if kl != p.get("collections"):
                     p = dict(p, collections=kl)
         sonuc.append(p)
 
@@ -501,10 +545,12 @@ def adim(taban, ist, pay=6.0, toplu_izin=True):
             kollar.pop(cid, None)
     simdi = _iso()
     es = {"sema": SEMA, "zaman": simdi, "urunler": yeni, "koleksiyonlar": kollar,
-          "kol_tarama": simdi if kol_gecis else (st or {}).get("kol_tarama"),
+          "kol_tarama": kol_tarama, "kol_imlec": imlec, "kol_tur_basi": kol_tur_basi,
           "tam_okuma": (st or {}).get("tam_okuma"), "bekleyen": bekleyen, "yenileme_suruyor": bekleyen > 0}
     if bekleyen == 0 and (not st or (st.get("bekleyen") or 0) > 0 or not st.get("tam_okuma")):
         es["tam_okuma"] = simdi
+    if ist._butce:
+        tani["butce"] = {"maks": ist._butce[2], "hiz": ist._butce[1]}
     tani.update(getirilen=len(taze_by_pid), bekleyen=bekleyen,
                 istek_sayisi=ist.istek_sayisi - tani.pop("istek_basi"), sure_sn=round(ist.simdi() - t0, 2))
     return {"urunler": sonuc, "esitleme": es, "tani": tani}

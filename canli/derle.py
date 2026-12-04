@@ -41,7 +41,7 @@ _son_shopify = {"veri": None, "an": 0.0}
 _gorulen = {"veri": None, "an": 0.0}     # sayfa isteklerinin kendi ?p=veri önbelleğinden gördüğü son veri
 _onbellek = OrderedDict()     # (tür, sürüm) -> sonuç
 _son_durum = {}               # /api/durum için son okuma tanısı
-TANI_ALANLARI = ("okuma_yolu", "taban", "sure_sn", "istek_sayisi", "menu", "tarama_urun", "dahil_urun", "kol_gecisi",
+TANI_ALANLARI = ("okuma_yolu", "taban", "sure_sn", "istek_sayisi", "menu", "tarama_urun", "dahil_urun", "kol_dilimi", "koleksiyon_ertelenen", "asamalar", "bekleme_sn", "butce",
                  "degisen_urun", "yeni_urun", "cikarilan", "koleksiyon_degisen", "getirilen", "getirme_istegi",
                  "bekleyen", "toplu", "denemeler", "son_hata_denemeleri")
 
@@ -160,7 +160,7 @@ def _shopify_oku(son_tarih=None, taban_fn=None):
         raise shopify.ShopifyHatasi("bos_yanit", "Shopify'dan ürün gelmedi.")
     mt = taban.get("menu_metni") if isinstance(taban.get("menu_metni"), str) else None
     menu_durum = "onceki" if mt else "dosya"
-    if r["tani"].get("kol_gecisi") and ist.kalan() > 5:   # menü (yetki varsa) koleksiyon geçişiyle birlikte okunur
+    if r["esitleme"].get("kol_imlec") is None and r["tani"].get("kol_dilimi") and ist.kalan() > 5:   # menü (yetki varsa) koleksiyon turu bitince okunur
         menu = shopify.menu_oku(ist)
         m2 = menu_metni(menu)
         mt, menu_durum = (m2, "shopify") if m2 else (mt, "okunamadi" if menu is None else "kullanilmadi")
@@ -196,7 +196,8 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
                 return v
             except shopify.ShopifyHatasi as e:
                 hata = e.kod
-                _son_durum["son_hata_denemeleri"] = [shopify.deneme_kaydi("artimli", e)]
+                _son_durum["son_hata_denemeleri"] = [dict(shopify.deneme_kaydi("artimli", e),
+                                                          **({"ilerleme": e.tani} if getattr(e, "tani", None) else {}))]
                 taban = getattr(e, "taban", None)
             except Exception as e:  # noqa: BLE001 — ayrıntı yazılmaz (gizli bilgi içerebilir)
                 hata = "beklenmeyen_hata"
