@@ -7,7 +7,10 @@ on:
   schedule:
     - cron: "37 * * * *"        # saatte bir (Shopify'daki değişiklikler PDF'e en geç bir saatte girer)
   workflow_dispatch:
-  push:
+  # main'e push: önce "test" iş akışı çalışır; PDF yalnız o commit'in testleri geçerse üretilir
+  workflow_run:
+    workflows: [test]
+    types: [completed]
     branches: [main]
 
 permissions:
@@ -27,6 +30,10 @@ jobs:
   pdf:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # zamanlanmış ve elle çalıştırma etkilenmez; test sonrası tetiklemede yalnız push'un başarılı testi
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     steps:
       - uses: actions/checkout@v5
         with:
@@ -44,14 +51,15 @@ jobs:
       - name: PyMuPDF
         run: python -m pip install --quiet "pymupdf==1.26.5"
 
-      # push'ta Vercel bu commit'i yayına alana dek bekle (Vercel commit'e "Vercel" durumu yazar)
+      # push'ta (testler geçtikten sonra) Vercel bu commit'i yayına alana dek bekle (Vercel commit'e "Vercel" durumu yazar)
       - name: Vercel yayınını bekle
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           for i in $(seq 1 45); do
-            durum=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/status" \
+            durum=$(gh api "repos/${{ github.repository }}/commits/$SHA/status" \
                     --jq '[.statuses[] | select(.context == "Vercel") | .state][0] // "yok"' 2>/dev/null || echo "yok")
             echo "Vercel: $durum"
             if [ "$durum" = "success" ]; then sleep 20; exit 0; fi

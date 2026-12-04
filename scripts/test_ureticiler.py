@@ -34,6 +34,24 @@ import katalog_uret as ku   # noqa: E402
 import web_uret as wu       # noqa: E402
 import yapi_kur             # noqa: E402
 
+
+def _chrome_bul():
+    """Chrome yolu: CHROME ortam değişkeni > katalog_uret.CHROME (macOS) > PATH'te google-chrome / chromium (Linux, CI)."""
+    import shutil
+    for aday in (os.environ.get("CHROME"), ku.CHROME):
+        if aday and Path(aday).exists():
+            return aday
+    for ad in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        yol = shutil.which(ad)
+        if yol:
+            return yol
+    return ku.CHROME
+
+
+ku.CHROME = _chrome_bul()
+# Linux koşucusunda (Ubuntu 24.04) kullanıcı ad alanı kısıtı Chrome'un kum havuzunu açtırmaz (pdf_uret.mjs ile aynı)
+CHROME_EK = ["--no-sandbox"] if (os.environ.get("CI") or sys.platform.startswith("linux")) else []
+
 URUNLER = json.loads((ROOT / "veri" / "yedek" / "urunler.json").read_text(encoding="utf-8"))["urunler"]
 YAPI = yapi_kur.yapi_kur(URUNLER)
 
@@ -698,7 +716,7 @@ def tarayici_denetimi(out):
                 f = tmp / ("k-%s.html" % tema.replace("|", "-"))
                 f.write_text(doc, encoding="utf-8")
                 prof = tmp / ".profil"
-                res = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(prof),
+                res = subprocess.run([chrome, *CHROME_EK, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(prof),
                                       "--virtual-time-budget=90000", "--window-size=1000,1400", "--dump-dom",
                                       "http://127.0.0.1:%d/%s?denetim=1" % (port, f.name)], capture_output=True, timeout=600)
                 m = re.search(r'<pre id="denetim-sonuc">(.*?)</pre>', res.stdout.decode("utf-8", "replace"), re.S)
@@ -814,7 +832,7 @@ def zemin_testi(out):
     (tmp / "z.html").write_text(doc, encoding="utf-8")
     hatalar = []
     try:
-        res = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),
+        res = subprocess.run([chrome, *CHROME_EK, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),
                               "--virtual-time-budget=10000", "--window-size=800,1200", "--dump-dom",
                               "http://127.0.0.1:%d/z.html" % srv.server_address[1]], capture_output=True, timeout=120)
         m = re.search(r'<pre id="sonuc">(.*?)</pre>', res.stdout.decode("utf-8", "replace"), re.S)
@@ -877,7 +895,7 @@ def pdf_dugmesi_testi(out, tarayici=False):
                        ("liste.html", "?gomulu=1", ("l-pdf", "l-pb"), "/katalog.pdf", True, True),
                        ("liste.html", "?kapak=sade", ("l-pdf", "l-pb"), "index.html?yazdir=1&kapak=sade", True, False)]
             for sayfa, sorgu, dugmeler, href, yeni, indir in vakalar:
-                res = subprocess.run([ku.CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),
+                res = subprocess.run([ku.CHROME, *CHROME_EK, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),
                                       "--virtual-time-budget=3000", "--dump-dom", (tmp / sayfa).as_uri() + sorgu], capture_output=True, timeout=120)
                 dom = res.stdout.decode("utf-8", "replace")
                 for dg in dugmeler:

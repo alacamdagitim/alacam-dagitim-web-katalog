@@ -1,0 +1,39 @@
+# Üç test takımı: main'e her push'ta ve her çekme isteğinde.
+# katalog-pdf iş akışı push'tan sonra bu işin sonucunu bekler (workflow_run): testler geçmezse yeni PDF yayımlanmaz.
+# Vercel ise her push'u testlerden bağımsız yayına alır (README > "Testler (CI)").
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.9"     # kod 3.9'u hedefler, yalnız standart kütüphane
+
+      - name: Dayanıklılık
+        run: python3 -I scripts/test_dayaniklilik.py
+
+      - name: Eşitleme
+        run: python3 -I scripts/test_esitleme.py
+
+      - name: Üreticiler + tarayıcı denetimi (headless Chrome)
+        run: |
+          export CHROME="$(command -v google-chrome || command -v chromium)"
+          "$CHROME" --version
+          python3 -I scripts/test_ureticiler.py --tarayici
