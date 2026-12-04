@@ -44,8 +44,16 @@ def temizle(ileti, sinir=240):
     if isinstance(ileti, (list, tuple)):
         ileti = " | ".join(str(x) for x in ileti if x)
     s = str(ileti or "")
+    # Belge bağlantıları (shopify.dev, sorgu dizesi olmadan) gizli değildir ve nedeni gösterir: korunur.
+    korunan = []
+
+    def koru(m):
+        korunan.append(m.group(0))
+        return "\x00%d\x00" % (len(korunan) - 1)
+    s = re.sub(r"https://shopify\.dev/[A-Za-z0-9/_\-.#]+", koru, s)
     for r in _GIZLI:
         s = r.sub("[gizlendi]", s)
+    s = re.sub(r"\x00(\d+)\x00", lambda m: korunan[int(m.group(1))], s)
     s = re.sub(r"\s+", " ", s).strip()
     return s[:sinir] or None
 

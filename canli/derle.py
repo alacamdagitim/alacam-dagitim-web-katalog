@@ -25,10 +25,12 @@ for _p in (str(ROOT), str(ROOT / "scripts")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from canli import shopify, urunler as urun_mod  # noqa: E402
+from canli import esitle, shopify, urunler as urun_mod  # noqa: E402
 
 YEDEK = ROOT / "veri" / "yedek" / "urunler.json"
 VERI_TTL = 60.0          # aynı süreç içinde Shopify'ı en fazla dakikada bir oku
+VERI_TTL_GECICI = 10.0   # tam okuma sürerken sonraki adım daha erken başlayabilir
+SURE = 22.0              # bir ?p=veri eşitleme adımının süre bütçesi (yanıt hızlı dönsün)
 RENKLER = ["#C2334D", "#E0782F", "#2F5BD3", "#7357C9", "#1597A8", "#2E8B57", "#D0368A",
            "#8B5A3C", "#3F4A59", "#B8860B"]
 
@@ -39,7 +41,9 @@ _son_shopify = {"veri": None, "an": 0.0}
 _gorulen = {"veri": None, "an": 0.0}     # sayfa isteklerinin kendi ?p=veri önbelleğinden gördüğü son veri
 _onbellek = OrderedDict()     # (tür, sürüm) -> sonuç
 _son_durum = {}               # /api/durum için son okuma tanısı
-TANI_ALANLARI = ("okuma_yolu", "sure_sn", "istek_sayisi", "menu", "denemeler", "son_hata_denemeleri")
+TANI_ALANLARI = ("okuma_yolu", "taban", "sure_sn", "istek_sayisi", "menu", "tarama_urun", "dahil_urun", "kol_gecisi",
+                 "degisen_urun", "yeni_urun", "cikarilan", "koleksiyon_degisen", "getirilen", "getirme_istegi",
+                 "bekleyen", "toplu", "denemeler", "son_hata_denemeleri")
 
 
 def simdi_iso():
@@ -115,50 +119,97 @@ def yedek_oku():
         return {"urunler": [], "kaynak": "yedek", "zaman": None, "menu_metni": None, "hata_kodu": "yedek_okunamadi"}
 
 
-def _shopify_oku(son_tarih=None):
+def _gecerli_taban(v):
+    return isinstance(v, dict) and isinstance(v.get("urunler"), list) and bool(v["urunler"])
+
+
+def taban_sec(taban_fn=None):
+    """Artımlı eşitlemenin tabanı: süreç içi son Shopify verisi -> kendi ?p=veri önbelleği -> yedek dosya.
+    -> (taban, nereden)"""
+    v = _son_shopify["veri"]
+    if _gecerli_taban(v):
+        return v, "surec"
+    if taban_fn is not None:
+        try:
+            k = taban_fn()
+        except Exception:  # noqa: BLE001
+            k = None
+        if _gecerli_taban(k):
+            return k, "kendi-onbellek"
+    return yedek_oku(), "yedek"
+
+
+def gecici_mi(v):
+    """Yanıt kısa ömürlü önbelleklenmeli mi (yedek veri ya da süren bir tam okuma)?"""
+    e = v.get("esitleme") if isinstance(v, dict) else None
+    return v.get("kaynak") != "shopify" or bool(isinstance(e, dict) and e.get("yenileme_suruyor"))
+
+
+def _shopify_oku(son_tarih=None, taban_fn=None):
     t0 = time.monotonic()
     ist = shopify.Istemci(shopify.ayarlar(),
-                          son_tarih=son_tarih if son_tarih is not None else time.monotonic() + shopify.TOPLAM_SURE)
-    ham = shopify.tum_urunleri_oku(ist)
-    urunler = urun_mod.normallestir(ham, kaynak="shopify")
-    if not urunler:
+                          son_tarih=son_tarih if son_tarih is not None else time.monotonic() + SURE)
+    taban, nereden = taban_sec(taban_fn)
+    _son_durum["taban"] = nereden
+    try:
+        r = esitle.adim(taban, ist)
+    except shopify.ShopifyHatasi as e:
+        e.taban = taban
+        raise
+    if not r["urunler"]:
         raise shopify.ShopifyHatasi("bos_yanit", "Shopify'dan ürün gelmedi.")
-    menu, mt = None, None
-    if ist.kalan() > 5:
+    mt = taban.get("menu_metni") if isinstance(taban.get("menu_metni"), str) else None
+    menu_durum = "onceki" if mt else "dosya"
+    if r["tani"].get("kol_gecisi") and ist.kalan() > 5:   # menü (yetki varsa) koleksiyon geçişiyle birlikte okunur
         menu = shopify.menu_oku(ist)
-        mt = menu_metni(menu)
-    _son_durum.update(okuma_yolu=getattr(shopify.tum_urunleri_oku, "son_yol", None), sure_sn=round(time.monotonic() - t0, 2),
-                      istek_sayisi=ist.istek_sayisi, menu=("shopify" if mt else ("okunamadi" if menu is None else "kullanilmadi")),
-                      denemeler=list(shopify.tum_urunleri_oku.son_denemeler))
-    tani = {k: _son_durum.get(k) for k in TANI_ALANLARI}
-    return {"urunler": urunler, "kaynak": "shopify", "zaman": simdi_iso(), "menu_metni": mt, "tani": tani}
+        m2 = menu_metni(menu)
+        mt, menu_durum = (m2, "shopify") if m2 else (mt, "okunamadi" if menu is None else "kullanilmadi")
+    tani = dict(r["tani"], taban=nereden, menu=menu_durum, sure_sn=round(time.monotonic() - t0, 2),
+                istek_sayisi=ist.istek_sayisi)
+    _son_durum.update({k: tani.get(k) for k in TANI_ALANLARI})
+    return {"urunler": r["urunler"], "kaynak": "shopify", "zaman": simdi_iso(), "menu_metni": mt, "tani": tani,
+            "esitleme": r["esitleme"]}
 
 
-def veri_al(son_tarih=None, yedek_zorla=False):
-    """Önce Shopify (süreç içi 60 sn önbellek), olmazsa son sağlam Shopify verisi, o da yoksa yedek dosya."""
+def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
+    """Shopify'dan artımlı eşitleme (süreç içi kısa önbellek); okunamazsa taban (son sağlam veri), o da yoksa yedek."""
     hata = None
     if not yedek_zorla and shopify.ayar_var():
-        with _okuma_kilidi:
+        if not _okuma_kilidi.acquire(timeout=1.0):   # başka bir okuma sürüyor: beklemeden eldekini ver
+            v, _ = surec_verisi()
+            if v is not None:
+                return v
+            v = yedek_oku()
+            v["surum"] = _surum(v["urunler"], v.get("menu_metni"))
+            return v
+        try:
             v = _veri_onbellek["veri"]
-            if v is not None and time.monotonic() - _veri_onbellek["an"] < VERI_TTL:
+            ttl = VERI_TTL_GECICI if (v is not None and gecici_mi(v)) else VERI_TTL
+            if v is not None and time.monotonic() - _veri_onbellek["an"] < ttl:
                 return v
             try:
-                v = _shopify_oku(son_tarih)
+                v = _shopify_oku(son_tarih, taban_fn)
                 v["surum"] = _surum(v["urunler"], v["menu_metni"])
                 _veri_onbellek.update(veri=v, an=time.monotonic())
                 _son_shopify.update(veri=v, an=time.monotonic())
-                _son_durum.update(hata_kodu=None, son_basarili=v["zaman"])
+                _son_durum.update(hata_kodu=None, son_basarili=v["zaman"], son_hata_denemeleri=None)
                 return v
             except shopify.ShopifyHatasi as e:
                 hata = e.kod
-            except Exception:  # noqa: BLE001 — ayrıntı yazılmaz (gizli bilgi içerebilir)
+                _son_durum["son_hata_denemeleri"] = [shopify.deneme_kaydi("artimli", e)]
+                taban = getattr(e, "taban", None)
+            except Exception as e:  # noqa: BLE001 — ayrıntı yazılmaz (gizli bilgi içerebilir)
                 hata = "beklenmeyen_hata"
-            _son_durum.update(hata_kodu=hata, son_deneme=simdi_iso(),
-                              son_hata_denemeleri=list(shopify.tum_urunleri_oku.son_denemeler))
-            if _son_shopify["veri"] is not None:  # bu süreçte daha önce okunmuş sağlam veri
-                v = dict(_son_shopify["veri"], hata_kodu=hata)
+                _son_durum["son_hata_denemeleri"] = [{"yol": "artimli", "kod": hata, "tur": type(e).__name__}]
+                taban = None
+            _son_durum.update(hata_kodu=hata, son_deneme=simdi_iso())
+            if _gecerli_taban(taban) and taban.get("kaynak") == "shopify":   # son sağlam Shopify verisi
+                v = dict(taban, hata_kodu=hata)
                 v["tani"] = dict(v.get("tani") or {}, son_hata_denemeleri=_son_durum.get("son_hata_denemeleri"))
+                v["surum"] = v.get("surum") or _surum(v["urunler"], v.get("menu_metni"))
                 return v
+        finally:
+            _okuma_kilidi.release()
     elif not yedek_zorla:
         hata = "configuration_missing"
         _son_durum.update(hata_kodu=hata)
@@ -196,6 +247,9 @@ def veri_dogrula(d):
         v["hata_kodu"] = str(d["hata_kodu"])[:60]
     if isinstance(d.get("tani"), dict):
         v["tani"] = {k: d["tani"].get(k) for k in TANI_ALANLARI}
+    if isinstance(d.get("esitleme"), dict):
+        # kırpılmış (4 MB) gövde de taban olabilir: kırpma her yanıtta yeniden uygulandığı için sonuç aynıdır
+        v["esitleme"] = d["esitleme"]
     v["surum"] = d.get("surum") if isinstance(d.get("surum"), str) else _surum(v["urunler"], v["menu_metni"])
     return v
 
@@ -411,3 +465,12 @@ def esitleme_ozeti(veri):
     if not isinstance(e, dict):
         return {"yenileme_suruyor": None, "sema": None}
     return {k: e.get(k) for k in ("sema", "zaman", "tam_okuma", "kol_tarama", "yenileme_suruyor", "bekleyen")}
+
+
+def esitleme_ozeti_tam(veri):
+    o = esitleme_ozeti(veri)
+    e = veri.get("esitleme") if isinstance(veri, dict) else None
+    if isinstance(e, dict):
+        o["urun_kaydi"] = len(e.get("urunler") or {})
+        o["koleksiyon"] = len(e.get("koleksiyonlar") or {})
+    return o

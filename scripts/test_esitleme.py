@@ -1,0 +1,361 @@
+"""Artımlı eşitleme testi (canli/esitle.py + canli/derle.veri_al) sahte bir Shopify taşıyıcısıyla.
+
+  python3 -I scripts/test_esitleme.py        (birkaç saniye; ağ kullanmaz)
+
+Sahte mağaza GraphQL sorgularını işlem adına göre yanıtlar, saati her istekte 0,4 sn ilerletir.
+Denenenler: soğuk başlangıç (taban yok / eski şema) birkaç adımda tamamlanır ve tam okumayla aynı sonucu verir;
+değişiklik yokken az istek; değişen, yeni, silinen, yayından kalkan, taslağa alınan ürün; koleksiyon üyeliği
+(koleksiyon updatedAt değişince hemen, değişmezse koleksiyon geçişinde), koleksiyon adı; hata sırasında taban korunur.
+"""
+import copy
+import json
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from canli import derle, esitle, shopify, urunler as U  # noqa: E402
+
+STORE = "https://alacamdagitim.com"
+
+
+class Saat:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+class Magaza:
+    """Sahte Shopify: ürünler ve koleksiyonlar; her değişiklik updatedAt'i ilerletir."""
+
+    def __init__(self, n=600, kol=30):
+        self.sayac = 0
+        self.kollar = {}
+        for c in range(1, kol + 1):
+            self.kollar[str(9000 + c)] = {"handle": "kol-%d" % c, "title": "Koleksiyon %d" % c, "u": self._u()}
+        self.urunler = {}
+        for i in range(1, n + 1):
+            pid = str(100000 + i)
+            nv = 1 if i % 7 else (3 if i % 21 else 14)    # birkaç çok varyantlı ürün (taşma yolu)
+            self.urunler[pid] = {
+                "handle": "urun-%d" % i, "title": "Ürün %d" % i, "vendor": "Marka %d" % (i % 5), "productType": "Tür %d" % (i % 9),
+                "tags": ["t%d" % (i % 4)], "descriptionHtml": "<p>Açıklama %d</p>" % i, "status": "ACTIVE",
+                "url": "%s/products/urun-%d" % (STORE, i),
+                "images": ["https://cdn.shopify.com/u%d_%d.jpg" % (i, k) for k in range(i % 4)],
+                "options": [{"name": "Boy", "position": 1}] if nv > 1 else [{"name": "Title", "position": 1}],
+                "variants": [{"id": str(500000 + i * 100 + v), "sku": "SKU-%d-%d" % (i, v), "barcode": None,
+                              "title": ("Boy %d" % v) if nv > 1 else "Default Title",
+                              "sel": [{"name": "Boy" if nv > 1 else "Title", "value": ("Boy %d" % v) if nv > 1 else "Default Title"}]}
+                             for v in range(nv)],
+                "cids": sorted({str(9000 + 1 + (i % kol)), str(9000 + 1 + (i * 7 % kol))} | ({str(9000 + 1 + k) for k in range(10)} if i == 5 else set())),
+                "u": self._u(),
+            }
+        self.istek = 0
+        self.ad_sayaci = {}
+        self.hata_ver = None   # işlem adı -> ShopifyHatasi
+
+    def _u(self):
+        self.sayac += 1
+        return "2026-12-01T%02d:%02d:%02dZ" % (self.sayac // 3600 % 24, self.sayac // 60 % 60, self.sayac % 60) + "#%d" % self.sayac
+
+    def dokun(self, pid, **alan):
+        self.urunler[pid].update(alan)
+        self.urunler[pid]["u"] = self._u()
+
+    # ---- GraphQL biçimleri
+    def _sirali(self):
+        return sorted(self.urunler, key=int)
+
+    @staticmethod
+    def _sayfa(liste, after, n):
+        i = int(after) if after else 0
+        parca = liste[i:i + n]
+        return parca, {"hasNextPage": i + n < len(liste), "endCursor": str(i + n) if parca else None}
+
+    def _dugum(self, pid, v):
+        p = self.urunler[pid]
+        cols = [{"id": "gid://shopify/Collection/%s" % c, "handle": self.kollar[c]["handle"], "title": self.kollar[c]["title"]}
+                for c in p["cids"] if c in self.kollar]
+        vs = [{"id": "gid://shopify/ProductVariant/%s" % x["id"], "sku": x["sku"], "barcode": x["barcode"],
+               "title": x["title"], "selectedOptions": x["sel"], "image": None} for x in p["variants"]]
+        return {"id": "gid://shopify/Product/%s" % pid, "handle": p["handle"], "title": p["title"], "vendor": p["vendor"],
+                "productType": p["productType"], "tags": p["tags"], "descriptionHtml": p["descriptionHtml"],
+                "onlineStoreUrl": p["url"], "status": p["status"], "options": p["options"], "updatedAt": p["u"],
+                "images": {"nodes": [{"url": u} for u in p["images"][:10]]},
+                "variants": {"nodes": vs[:v], "pageInfo": {"hasNextPage": len(vs) > v, "endCursor": str(v) if len(vs) > v else None}},
+                "collections": {"nodes": cols[:esitle.KOL_URUN], "pageInfo": {"hasNextPage": len(cols) > esitle.KOL_URUN}}}
+
+    def yanit(self, ad, d):
+        if ad == "KatalogKoleksiyonlar":
+            ids = sorted(self.kollar, key=int)
+            parca, pi = self._sayfa(ids, d.get("after"), 250)
+            return {"collections": {"pageInfo": pi, "nodes": [
+                {"id": "gid://shopify/Collection/%s" % c, "handle": self.kollar[c]["handle"], "title": self.kollar[c]["title"],
+                 "updatedAt": self.kollar[c]["u"]} for c in parca]}}, 30
+        if ad in ("KatalogTarama", "KatalogKoleksiyonTaramasi"):
+            n = 250 if ad == "KatalogTarama" else d["n"]
+            parca, pi = self._sayfa(self._sirali(), d.get("after"), n)
+            nodes = []
+            for pid in parca:
+                p = self.urunler[pid]
+                x = {"id": "gid://shopify/Product/%s" % pid, "handle": p["handle"], "updatedAt": p["u"], "status": p["status"],
+                     "onlineStoreUrl": p["url"]}
+                if ad == "KatalogKoleksiyonTaramasi":
+                    cs = [c for c in p["cids"] if c in self.kollar]
+                    x["collections"] = {"pageInfo": {"hasNextPage": len(cs) > esitle.KOL_URUN},
+                                        "nodes": [{"id": "gid://shopify/Collection/%s" % c} for c in cs[:esitle.KOL_URUN]]}
+                nodes.append(x)
+            return {"products": {"pageInfo": pi, "nodes": nodes}}, 2 + len(parca) * (11 if ad != "KatalogTarama" else 1)
+        if ad == "KatalogKoleksiyonUyeleri":
+            cid = d["id"].rsplit("/", 1)[-1]
+            uy = [p for p in self._sirali() if cid in self.urunler[p]["cids"]]
+            parca, pi = self._sayfa(uy, d.get("after"), 250)
+            return {"collection": {"products": {"pageInfo": pi, "nodes": [{"id": "gid://shopify/Product/%s" % p} for p in parca]}}}, 252
+        if ad == "KatalogUrunGetir":
+            nodes = []
+            for g in d["ids"]:
+                pid = g.rsplit("/", 1)[-1]
+                nodes.append(self._dugum(pid, d["v"]) if pid in self.urunler else None)
+            return {"nodes": nodes}, 60 * len(d["ids"])
+        if ad == "KatalogVaryantlari":
+            pid = d["id"].rsplit("/", 1)[-1]
+            vs = self._dugum(pid, 10 ** 6)["variants"]["nodes"]
+            parca, pi = self._sayfa(vs, d.get("after"), 100)
+            return {"product": {"variants": {"pageInfo": pi, "nodes": parca}}}, 303
+        if ad == "KatalogUrunKoleksiyonlari":
+            pid = d["id"].rsplit("/", 1)[-1]
+            p = self.urunler[pid]
+            cols = [{"id": "gid://shopify/Collection/%s" % c, "handle": self.kollar[c]["handle"], "title": self.kollar[c]["title"]}
+                    for c in p["cids"] if c in self.kollar]
+            parca, pi = self._sayfa(cols, d.get("after"), 250)
+            return {"product": {"collections": {"pageInfo": pi, "nodes": parca}}}, 252
+        if ad in ("KatalogTopluListe", "KatalogToplu", "KatalogMenu", "KatalogTopluSimdiki"):
+            raise shopify.ShopifyHatasi("access_denied", "", "ACCESS_DENIED: Access denied for %s field." % ad)
+        raise AssertionError("bilinmeyen sorgu %s" % ad)
+
+    # ---- beklenen sonuç: tam okuma
+    def beklenen(self):
+        hamlar = []
+        for pid in self._sirali():
+            p = self.urunler[pid]
+            if p["status"] != "ACTIVE" or not p["url"]:
+                continue
+            n = self._dugum(pid, 10 ** 6)
+            n["collections"]["nodes"] = [{"handle": self.kollar[c]["handle"], "title": self.kollar[c]["title"]}
+                                         for c in p["cids"] if c in self.kollar]
+            hamlar.append(shopify._ham(n, n["variants"]["nodes"], [i["url"] for i in n["images"]["nodes"]],
+                                       n["collections"]["nodes"]))
+        return U.normallestir(hamlar, kaynak="shopify")
+
+
+class SahteIstemci(shopify.Istemci):
+    def __init__(self, magaza, saat, butce=22.0):
+        super().__init__({"shop": "x.myshopify.com", "client_id": "-", "secret": "-"}, simdi=saat, bekle=lambda s: None,
+                         son_tarih=saat() + butce)
+        self.magaza = magaza
+        self.saat = saat
+
+    def sorgu(self, belge, degiskenler=None, tahmini=None, yazma=False):
+        import re
+        ad = re.search(r"(?:query|mutation)\s+(\w+)", belge)
+        ad = ad.group(1) if ad else "?"
+        self._sure_kontrol()
+        self.istek_sayisi += 1
+        self.magaza.istek += 1
+        self.magaza.ad_sayaci[ad] = self.magaza.ad_sayaci.get(ad, 0) + 1
+        self.saat.t += 0.4
+        if self.magaza.hata_ver and ad == self.magaza.hata_ver[0]:
+            raise self.magaza.hata_ver[1]
+        data, maliyet = self.magaza.yanit(ad, degiskenler or {})
+        if maliyet > 1000:
+            raise shopify.ShopifyHatasi("max_cost_exceeded")
+        self.son_maliyet = maliyet
+        return data
+
+
+def _anahtar(urunler):
+    return json.dumps(sorted(urunler, key=lambda p: p["handle"]), ensure_ascii=False, sort_keys=True)
+
+
+class Esitleme(unittest.TestCase):
+    def setUp(self):
+        esitle._toplu_red["an"] = None
+        self.m = Magaza()
+        self.saat = Saat()
+
+    def adim(self, taban, butce=22.0):
+        ist = SahteIstemci(self.m, self.saat, butce)
+        self.m.istek = 0
+        self.m.ad_sayaci = {}
+        r = esitle.adim(taban, ist)
+        r["kaynak"] = "shopify"
+        return r
+
+    def tamamla(self, taban, en_cok=10):
+        r = taban
+        for i in range(en_cok):
+            r = self.adim(r)
+            if not r["esitleme"]["yenileme_suruyor"]:
+                return r, i + 1
+        self.fail("tam okuma %d adımda bitmedi" % en_cok)
+
+    def sicak(self):
+        r, _ = self.tamamla({"urunler": []})
+        self.assertEqual(_anahtar(r["urunler"]), _anahtar(self.m.beklenen()))
+        return r
+
+    # --- soğuk başlangıç
+    def test_taban_yok_birkac_adimda_tam_okuma(self):
+        r = self.adim({"urunler": []})
+        self.assertTrue(r["esitleme"]["yenileme_suruyor"], "600 ürün tek adımda bitmemeli (bütçe 22 sn)")
+        self.assertGreater(len(r["urunler"]), 0)
+        self.assertLess(self.m.istek, 60)
+        r, adim = self.tamamla(r)
+        self.assertEqual(_anahtar(r["urunler"]), _anahtar(self.m.beklenen()))
+        self.assertIsNotNone(r["esitleme"]["tam_okuma"])
+        self.assertEqual(r["esitleme"]["bekleyen"], 0)
+        self.assertIn("toplu", r["tani"])  # toplu işlem yetkisi yok: tanıya yazıldı, okuma yine bitti
+
+    def test_eski_sema_taban_handle_ile_eslenir_ve_dolu_kalir(self):
+        dogru = self.m.beklenen()
+        eski = copy.deepcopy(dogru)
+        for p in eski:
+            p["title"] = "ESKİ " + p["title"]
+        eski.append(dict(copy.deepcopy(eski[0]), handle="artik-yok"))
+        taban = {"urunler": eski, "esitleme": {"sema": 1, "urunler": {}}}
+        r = self.adim(taban)
+        # ilk adımda bile katalog dolu: getirilmeyenler eski haliyle durur, mağazada olmayan çıkar
+        self.assertEqual(len(r["urunler"]), len(dogru))
+        self.assertNotIn("artik-yok", {p["handle"] for p in r["urunler"]})
+        self.assertTrue(any(p["title"].startswith("ESKİ") for p in r["urunler"]))
+        r, _ = self.tamamla(r)
+        self.assertEqual(_anahtar(r["urunler"]), _anahtar(dogru))
+
+    # --- sıcak yenileme
+    def test_degisiklik_yok_ucuz(self):
+        r = self.sicak()
+        r2 = self.adim(r)
+        self.assertEqual(_anahtar(r2["urunler"]), _anahtar(r["urunler"]))
+        self.assertLessEqual(self.m.istek, 8, self.m.ad_sayaci)
+        self.assertEqual(r2["tani"]["getirilen"], 0)
+        self.assertFalse(r2["tani"]["kol_gecisi"])
+
+    def test_degisen_yeni_silinen_yayindan_kalkan(self):
+        r = self.sicak()
+        self.m.dokun("100010", title="Yeni Başlık", descriptionHtml="<p>Değişti</p>")
+        self.m.urunler["100999"] = copy.deepcopy(self.m.urunler["100011"])
+        self.m.dokun("100999", handle="yepyeni", url=STORE + "/products/yepyeni")
+        del self.m.urunler["100020"]
+        self.m.dokun("100030", url=None)            # çevrimiçi mağazadan kaldırıldı
+        self.m.dokun("100040", status="DRAFT")      # taslağa alındı
+        r2 = self.adim(r)
+        self.assertEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))
+        h = {p["handle"]: p for p in r2["urunler"]}
+        self.assertEqual(h["urun-10"]["title"], "Yeni Başlık")
+        self.assertIn("yepyeni", h)
+        for yok in ("urun-20", "urun-30", "urun-40"):
+            self.assertNotIn(yok, h)
+        self.assertEqual(r2["tani"]["getirilen"], 2)
+        self.assertLessEqual(self.m.istek, 10)
+        # yeniden yayına alınan ürün geri gelir
+        self.m.dokun("100030", url=STORE + "/products/urun-30")
+        r3 = self.adim(r2)
+        self.assertIn("urun-30", {p["handle"] for p in r3["urunler"]})
+
+    def test_koleksiyon_degisince_hemen(self):
+        r = self.sicak()
+        c = "9003"
+        self.m.urunler["100050"]["cids"] = sorted(set(self.m.urunler["100050"]["cids"]) | {c})  # updatedAt değişmez
+        self.m.kollar[c]["u"] = self.m._u()
+        r2 = self.adim(r)
+        self.assertEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))
+        self.assertEqual(self.m.ad_sayaci.get("KatalogKoleksiyonUyeleri"), 1)
+        self.assertEqual(r2["tani"]["getirilen"], 0)
+
+    def test_koleksiyon_degisikligi_iz_birakmazsa_gecis_yakalar(self):
+        r = self.sicak()
+        self.m.urunler["100060"]["cids"] = ["9010"]         # ne ürün ne koleksiyon updatedAt'i değişti
+        r2 = self.adim(r)
+        self.assertNotEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))   # henüz görünmez
+        r2["esitleme"]["kol_tarama"] = "2026-01-01T00:00:00Z"                      # KOL_ARALIK geçti
+        r3 = self.adim(r2)
+        self.assertTrue(r3["tani"]["kol_gecisi"])
+        self.assertEqual(_anahtar(r3["urunler"]), _anahtar(self.m.beklenen()))
+        self.assertLessEqual(self.m.istek, 15, self.m.ad_sayaci)
+
+    def test_koleksiyon_adi_ve_silinmesi(self):
+        r = self.sicak()
+        self.m.kollar["9004"].update(title="Yeni Ad", u=self.m._u())
+        del self.m.kollar["9005"]
+        r2 = self.adim(r)
+        self.assertEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))
+
+    def test_cok_koleksiyonlu_ve_cok_varyantli(self):
+        r = self.sicak()
+        h = {p["handle"]: p for p in r["urunler"]}
+        self.assertEqual(len(h["urun-5"]["collections"]), len(set(self.m.urunler["100005"]["cids"])))
+        self.assertGreater(len(self.m.urunler["100005"]["cids"]), esitle.KOL_URUN)
+        self.assertEqual(len(h["urun-21"]["rows"]), 14)
+
+    # --- derle.veri_al ile
+    def test_veri_al_hata_olursa_taban_korunur_istisna_yok(self):
+        r = self.sicak()
+        taban = dict(r, menu_metni=None, zaman="x", surum="s")
+        eski = (derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci)
+        try:
+            derle.shopify.ayar_var = lambda env=None: True
+            derle.shopify.ayarlar = lambda env=None: {}
+            derle.shopify.Istemci = lambda cfg, son_tarih=None: SahteIstemci(self.m, self.saat)
+            derle._son_shopify.update(veri=taban, an=0.0)
+            derle._veri_onbellek.update(veri=None, an=0.0)
+            self.m.hata_ver = ("KatalogTarama", shopify.ShopifyHatasi("shopify_unavailable"))
+            v = derle.veri_al()
+            self.assertEqual(v["hata_kodu"], "shopify_unavailable")
+            self.assertEqual(len(v["urunler"]), len(r["urunler"]))
+            self.m.hata_ver = ("KatalogTarama", RuntimeError("beklenmeyen"))
+            derle._veri_onbellek.update(veri=None, an=0.0)
+            v = derle.veri_al()
+            self.assertEqual(v["hata_kodu"], "beklenmeyen_hata")
+            self.assertTrue(v["urunler"])
+            self.m.hata_ver = None
+            derle._veri_onbellek.update(veri=None, an=0.0)
+            self.m.dokun("100010", title="Veri al ile")
+            v = derle.veri_al()
+            self.assertEqual(v["kaynak"], "shopify")
+            self.assertIsNone(v.get("hata_kodu"))
+            self.assertIn("Veri al ile", {p["title"] for p in v["urunler"]})
+            self.assertEqual(v["tani"]["taban"], "surec")
+            # taban yok: kendi önbelleği de yoksa yedek dosya taban olur, sonuç yine mağazayla aynı olur
+            derle._son_shopify.update(veri=None, an=0.0)
+            derle._veri_onbellek.update(veri=None, an=0.0)
+            v = derle.veri_al(taban_fn=lambda: None)
+            self.assertEqual(v["tani"]["taban"], "yedek")
+            self.assertTrue(v["urunler"])
+            self.assertTrue(derle.gecici_mi(v) or v["esitleme"]["bekleyen"] == 0)
+            # yanıt gövdesinden geri okunan veri (kendi önbelleği) yeniden taban olabilir
+            from canli import yanit
+            for _ in range(6):
+                derle._veri_onbellek.update(veri=None, an=0.0)
+                v = derle.veri_al()
+            self.assertEqual(_anahtar(v["urunler"]), _anahtar(self.m.beklenen()))
+            geri = derle.veri_dogrula(json.loads(yanit.veri_govdesi(v)))
+            self.assertIsNotNone(esitle.gecerli_durum(geri["esitleme"]))
+            derle._son_shopify.update(veri=None, an=0.0)
+            derle._veri_onbellek.update(veri=None, an=0.0)
+            v2 = derle.veri_al(taban_fn=lambda: geri)
+            self.assertEqual(v2["tani"]["taban"], "kendi-onbellek")
+            self.assertEqual(v2["tani"]["getirilen"], 0)
+            self.assertEqual(v2["surum"], v["surum"])
+        finally:
+            derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci = eski
+            derle._son_shopify.update(veri=None, an=0.0)
+            derle._veri_onbellek.update(veri=None, an=0.0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

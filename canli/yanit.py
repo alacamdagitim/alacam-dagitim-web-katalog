@@ -16,6 +16,7 @@ from canli import derle, shopify
 
 ONBELLEK = "public, s-maxage=60, stale-while-revalidate=604800"
 KISA = "public, s-maxage=15"   # yedek / geçici veriyle kurulan yanıt: kısa sürede yenisiyle değişir
+IC_BASLIK = "X-Katalog-Ic"     # ?p=veri'nin kendi önbelleğinden taban isterken gönderdiği başlık
 JSON_T = "application/json; charset=utf-8"
 HTML_T = "text/html; charset=utf-8"
 CSS_T = "text/css; charset=utf-8"
@@ -69,6 +70,8 @@ def veri_govdesi(veri):
         d["hata_kodu"] = veri["hata_kodu"]
     if veri.get("tani"):
         d["tani"] = veri["tani"]
+    if veri.get("esitleme"):
+        d["esitleme"] = veri["esitleme"]
     d.update(menu_metni=veri.get("menu_metni"), urun=len(urunler), satir=sum(len(p.get("rows") or []) for p in urunler),
              urunler=urunler)
     b = _json(d)
@@ -94,14 +97,16 @@ def veri_govdesi(veri):
 _HOST = re.compile(r"^[A-Za-z0-9.-]+(:\d{1,5})?$")
 
 
-def kendi_verisi(h, zaman_asimi):
+def kendi_verisi(h, zaman_asimi, taban=False):
     host = (h.headers.get("X-Forwarded-Host") or h.headers.get("Host") or "").split(",")[0].strip()
     if not host or not _HOST.match(host) or zaman_asimi < 2:
         return None
     yerel = host.split(":")[0] in ("127.0.0.1", "localhost", "[::1]") or host.split(":")[0].endswith(".localhost")
     url = "%s://%s/api/katalog?p=veri" % ("http" if yerel else "https", host)
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "Accept-Encoding": "gzip",
-                                               "User-Agent": "alacam-katalog-ic/1"})
+    bas = {"Accept": "application/json", "Accept-Encoding": "gzip", "User-Agent": "alacam-katalog-ic/1"}
+    if taban:   # eşitleme tabanı isteği: önbellekte yoksa karşı taraf Shopify okumaz (özyineleme olmaz)
+        bas[IC_BASLIK] = "taban"
+    req = urllib.request.Request(url, headers=bas)
     try:
         with urllib.request.urlopen(req, timeout=zaman_asimi) as r:
             if r.status != 200:
@@ -119,14 +124,14 @@ def hazir_veri(h, zaman_asimi=3.0):
     Sıra: süreç içi taze veri (<120 sn) -> kendi ?p=veri önbelleği (kısa süre) -> süreç içi eski veri -> yedek dosya.
     -> (veri, gecici): gecici=True ise yanıt kısa ömürlü önbelleklenmeli (yedek veriyle kuruldu)."""
     v, yas = derle.surec_verisi()
-    if v is not None and yas < 120:
-        return v, v.get("kaynak") != "shopify"
+    if v is not None and yas < (20 if derle.gecici_mi(v) else 120):
+        return v, derle.gecici_mi(v)
     k = kendi_verisi(h, zaman_asimi)
     if k is not None:
         derle.gorulen_kaydet(k)
-        return k, k.get("kaynak") != "shopify"
+        return k, derle.gecici_mi(k)
     if v is not None:
-        return v, v.get("kaynak") != "shopify"
+        return v, derle.gecici_mi(v)
     return derle.veri_al(yedek_zorla=True), True
 
 
@@ -182,9 +187,16 @@ def katalog_get(h):
     p = (q.get("p") or "kitap").strip().lower()
     anahtar = p if p != "kitap" else "kitap:%s" % (q.get("parca") or "1")
     try:
+        if p == "veri" and h.headers.get(IC_BASLIK):
+            # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın
+            v, _ = derle.surec_verisi()
+            if v is None or v.get("kaynak") != "shopify":
+                return gonder(h, 503, _json({"hata": "taban_yok"}), JSON_T, onbellek="no-store")
+            return gonder(h, 200, veri_govdesi(v), JSON_T, v.get("kaynak"), onbellek="no-store")
         if p == "veri":
-            veri = derle.veri_al(son_tarih=t0 + 50)
-            gecici = veri.get("kaynak") != "shopify" or bool(veri.get("gecici"))
+            veri = derle.veri_al(son_tarih=t0 + derle.SURE,
+                                 taban_fn=lambda: kendi_verisi(h, min(3.0, max(0.0, 8 - (time.monotonic() - t0))), taban=True))
+            gecici = derle.gecici_mi(veri)
             durum, govde, tur = 200, veri_govdesi(veri), JSON_T
         else:
             veri, gecici = hazir_veri(h)
@@ -280,7 +292,7 @@ def durum_get(h):
         veri, gecici = hazir_veri(h, 2.0)
         d.update(kaynak=veri.get("kaynak"), veri_yolu="yedek" if gecici and veri.get("kaynak") != "shopify" else "hazir",
                  son_esitleme=veri.get("zaman"), surum=veri.get("surum"), veri_hata_kodu=veri.get("hata_kodu"),
-                 shopify_okumasi=veri.get("tani"), esitleme=derle.esitleme_ozeti(veri),
+                 shopify_okumasi=veri.get("tani"), esitleme=derle.esitleme_ozeti_tam(veri),
                  sayilar={"urun": len(veri["urunler"]), "satir": sum(len(p.get("rows") or []) for p in veri["urunler"])},
                  menu_kaynagi="shopify" if veri.get("menu_metni") else "dosya")
         bitti, y = _arka(lambda: derle.yapi(veri), 2.6 - (time.monotonic() - t0))
