@@ -25,6 +25,15 @@ Sahibin dört tema üzerine görüşü: Görsel'den yalnız içerik sayfalarınd
 4. Temiz ürün görselleri: `scripts/kapak_gorselleri.py` (çevrimdışı, elle) bantların en büyük ailelerinden ~200 ürünün ilk görselini cdn.shopify.com'dan küçük indirir, `sips` ile BMP'ye çevirip kenar halkasının beyazlığını / tekdüzeliğini ve ürünün kareyi doldurma oranını ölçer; en iyi 40'ı `veri/kaynak/kapak_gorselleri.json` > `kapak`, eşiği geçemeyenleri `elenen` listesine yazar. Canlı üretici ağ kullanmaz, yalnız bu dosyayı okur; ürünün görseli değişmişse kaydı yok sayar. Açılış görselleri, tür başlığı görselleri ve fotoğraf dolgusu `elenen` görselleri sona bırakır.
 5. Karar panosu `site/tasarimlar.html`: önce Seçki (varsayılan kapak ve renkle dört sayfa), sonra üç kapak, sonra dört palet (aynı açılış ve içerik sayfası, renk kutuları hex ve beyaz kontrastıyla), en altta kapalı "Önceki seçenekler". Her döşeme tam adres parametreleriyle açılır.
 
+## Kullanıcının istekleri (4 Aralık 2026, beşinci tur: Atmosfer, varsayılan)
+Sahip Yatay'ı beğendi ama dikey A4 istedi; bant açılışlarındaki görsel kullanımını ve kenardaki ürünleri sevdi, dikey boydan boya panel istemedi. Yeni varsayılan tema `atmosfer` (`tasarim.json` > `"varsayilan": "atmosfer"`, kapak `atmosfer`, renk `marka`; `?renk=sakin` da çalışır):
+1. Yatay'ın dili (tek vurgu, ince gri üst şerit, sarı alt şerit, iki ağırlıklı tür başlığı); hiçbir yerde boydan boya dikey panel yok.
+2. Bant açılışı (`opener_atmosfer`): üstte kenardan kenara bandın türlerinden bir atmosfer fotoğrafı (sayfanın %47'si; ≤ 6 türde %50, çok türde %38; yoksa açık gri zeminde büyük temiz kesik ürün), altta orta gri zeminde dev harf, ince "N ürün türü", sarı çizgi, sayılar, iki sütunlu tür listesi, iletişim.
+3. Tür açılışı (`tur_banner`): tam içerik genişliğinde 55 mm yatay fotoğraf bandı ve türün adı küçük beyaz etikette; türün kullanılmamış atmosfer fotoğrafı yoksa açık gri zeminde 3–5 temiz kesik ürün. İkisi de yoksa sade başlık. Atmosfer fotoğrafı en az `ATMOSFER_MIN_PUAN` (78) puan ister; `tasarim.json` > `atmosfer` > `haric` elle çıkarılanlar. 40 ve üstü kalemli tür bandsız başlamaz (sığmazsa yeni sayfada başlar).
+4. Kenar kümesi (`kenar_kumesi`): sayfa sonunda ≥ 40 mm boşluk varsa sayfadaki türlerin 1–3 büyük (35–60 mm) temiz kesik ürün görseli dış kenara dayalı, biraz taşarak, gövdenin altına hizalı; sayfada görünenler ve önceki kümeler yinelenmez; fotoğraf dolgusunun yerini alır. "Temiz" = `kapak_gorselleri.json` > `temiz` (bütün ürünlerin ilk görselleri ölçülür).
+5. İçerik: ürün kartları (iki sütun), kalabalık aileler satır; çok varyantlı ailede büyük görselin hemen yanında başlık, açıklama ve özellik satırı (`kart_ozeti`: çeşit, ölçü, koli/paket içi), tablo görselin hemen altında.
+6. Kapak: üst yarıda ortam fotoğrafı (`tasarim.json` > `atmosfer` > `kapak_gorseli`), altta logo, iki ağırlıklı başlık, sayılar, harf bantları, iletişim, sarı şerit. Sipariş sayfası: altta yatay ortam fotoğrafı (`siparis_gorseli`) ve sarı şerit; bütün iletişim ve WhatsApp QR'ı.
+
 ## Kullanıcının istekleri (4 Aralık 2026, dördüncü tur: Rubikap)
 Sahip referans kataloglardan en çok Rubikap'ı ve satır satır düzeni beğendi; market broşürü görünümü kesinlikle istenmiyor (fiyat yıldızı, kurdele, renkli kart çerçevesi, degrade, yuvarlak kart, "sepete ekle" düğmesi, kalabalık zemin, birbiriyle yarışan renkler yok). Rubikap dili: bol beyaz alan, tek vurgu rengi, ince gri üst şerit (küçük büyük harfle "TÜR / Marka"), kalın vurgu renginde alt şerit (kutulu sayfa numarası), logo altta; gri zeminli seri açılışları (iki ağırlıklı dev başlık, kısa sayı satırı, tek büyük fotoğraf). Üç tema (`RUBIKAP_TEMALARI`; varsayılan renk `marka`, `?renk=sakin` ile de):
 1. `satir`: bugünkü satır düzeni Rubikap diliyle; satır 10 mm, görsel 9 mm, yoğun (dar, kalın) aile başlıkları, iki ağırlıklı tür başlığı (kalın ad + ince sayı, uzun ince çizgi).
@@ -36,10 +45,11 @@ Karar panosunun en üstünde "Rubikap'tan esinlenen seçenekler": her biri için
 `scripts/katalog_uret.py` > `TEMALAR` tablosu: her tema bant paleti (`palet`), ölçü geçersiz kılmaları (`olcu`: modül sabitleri, sayfalama aynı değerlerle yapılır), bayraklar (`bayrak`: kapak, açılış, tür başlığı türü, görsel sayıları, dolgu ızgarası) ve CSS ekleri (`TEMA_CSS`; liste görünümü için `web_uret.WEB_TEMA_CSS`). `tema_baglami(ad)` üretim süresince temayı etkin kılar (kilitli; çıkışta geri alır).
 | Tema | Fikir |
 |---|---|
+| `atmosfer` | Varsayılan. Yatay'ın dili dikey A4'te: fotoğraflı bant açılışları, tür bantları, kenarda ürünler. |
 | `satir` | Rubikap dili + satır düzeni (marka rengi). |
 | `urunkarti` | Rubikap ürün blokları, dikey A4. |
 | `yatay` | Ürün kartı, yatay A4; dış üçte birde atmosfer paneli. |
-| `secki` | Varsayılan. Canlı + Klasik bant açılışları + Görsel tür başlıkları; kapak ve renk `tasarim.json` > `"secki"` (bugün `sade`, `sakin`). |
+| `secki` | Canlı + Klasik bant açılışları + Görsel tür başlıkları; kapak ve renk `tasarim.json` > `"secki"` (bugün `sade`, `sakin`). |
 | `canli` | Bugünkü tasarım: doygun bant renkleri, beyaz sayfa; çizgi, hiza, boşluk. |
 | `klasik` | v1 ruhu, Uline gibi: v1 paleti (koyu tonlar), bant renginde tablo başlık çubukları ve beyaz büyük harf etiketler, zebra satırlar, büyük harfli aile başlıkları; mürekkep üst bloklu kapak ve harf bandı kartları. |
 | `vitrin` | v2 renk havası: sarı imza (sayfa numarası, "Mağazada gör", tür başlığı alt çizgisi), açık renkli tür panelleri, açık gri aile başı panelleri, gri karelerde büyük görseller. |
@@ -75,7 +85,7 @@ Her renkten `--bolum-yazi`, `--bolum-ust`, `--bolum-no` kontrast değişkenleri 
 - `GET /api/katalog?p=veri` → Shopify Admin API'den okunan, normalleştirilmiş ürün verisi (JSON).
 - `GET /api/katalog?p=kitap` → sayfa çevirmeli görünümün bütün A4 sayfaları (HTML parçası + meta).
 - `GET /api/katalog?p=bolum-03` (01–07), `?p=ana`, `?p=arama` → liste görünümünün parçaları.
-- `&tema=<secki|satir|urunkarti|yatay|canli|klasik|vitrin|gorsel>&kapak=<sade|serit|kartlar|…>&renk=<sakin|gecis|marka|canli|klasik>` → `kitap` ve `ornek` üçüyle, `ana`, `bant-N`, `css` tema ve renkle (her bileşim ayrı önbellek; CDN adrese göre, süreç `kitap:tema|kapak|renk`). `?p=ornek&…` karşılaştırmanın örnek sayfaları (kapak, açılış, içerik, Şurup, sipariş); `?p=temalar` temalar, kapaklar, paletler (renk ve kontrastlarıyla) ve varsayılan seçim; `?p=iletisim` iletişim bloğu (HTML).
+- `&tema=<atmosfer|secki|satir|urunkarti|yatay|canli|klasik|vitrin|gorsel>&kapak=<sade|serit|kartlar|…>&renk=<sakin|gecis|marka|canli|klasik>` → `kitap` ve `ornek` üçüyle, `ana`, `bant-N`, `css` tema ve renkle (her bileşim ayrı önbellek; CDN adrese göre, süreç `kitap:tema|kapak|renk`). `?p=ornek&…` karşılaştırmanın örnek sayfaları (kapak, açılış, içerik, Şurup, sipariş); `?p=temalar` temalar, kapaklar, paletler (renk ve kontrastlarıyla) ve varsayılan seçim; `?p=iletisim` iletişim bloğu (HTML).
 - Görüntüleyici `index.html?tema=…&kapak=…&renk=…` (gömülü `?gomulu=1&…` ve baskı `?yazdir=1&…` dahil), liste `liste.html?tema=…&renk=…`, karşılaştırma `tasarimlar.html`.
 - `GET /api/durum` → bağlantı ve son derleme tanısı (gizli bilgi içermez).
 - Önbellek: her yanıt `Cache-Control: public, s-maxage=60, stale-while-revalidate=604800` ile döner. Ziyaretçi hep önbellekteki kopyayı anında alır; kopya bir dakikadan eskiyse arka planda yenilenir. Ayrı zamanlayıcı ya da webhook gerekmez.

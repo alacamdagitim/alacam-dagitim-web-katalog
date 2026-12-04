@@ -1,5 +1,12 @@
 {
-  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: secki, canli, klasik, vitrin, gorsel. Kapaklar: sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: sakin, gecis, marka, canli (ve klasik). Karşılaştırma: /tasarimlar.html",
-  "varsayilan": "secki",
+  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel. Kapaklar: atmosfer, sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: marka, sakin, gecis, canli (ve klasik). 'atmosfer' içinde: kapak ve sipariş sayfasının ortam fotoğrafı (ürün handle'ı) ve atmosfer olarak kullanılmayacak ürünler. Karşılaştırma: /tasarimlar.html",
+  "varsayilan": "atmosfer",
+  "atmosfer": {
+    "kapak": "atmosfer",
+    "renk": "marka",
+    "kapak_gorseli": "rubikap-festival-bira-polikarbonat-bardagi",
+    "siparis_gorseli": "rubikap-exclusive-prisma-kokteyl-polikarbonat-bardagi",
+    "haric": ["nice-match-artizan-bitki-cayi-cesitleri"]
+  },
   "secki": {"kapak": "sade", "renk": "sakin"}
 }

@@ -38,7 +38,8 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 .bl--rb{border-top-color:var(--i);background:#f7f6f2}
 .bl--rb>.bl-b{background:#fff}
 .bl--alt{margin:0;border-top:1px solid var(--l)}
-.iz--5{grid-template-columns:repeat(2,minmax(0,1fr))}
+.iz--5,.iz--6{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bl-b h2 em.on{background:var(--i);color:var(--y)}
 .bl-b{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding:16px 16px 14px;border-bottom:1px solid var(--l)}
 .bl-b h2{font-size:24px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .bl-b h2 em{font:700 11px var(--fb);font-style:normal;letter-spacing:.1em;text-transform:uppercase;background:var(--y);padding:3px 7px}
@@ -87,7 +88,8 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
   .bl-b{padding:18px 20px 16px}
 }
 @media (min-width:1280px){.iz--p{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media (min-width:900px){.iz--5{grid-template-columns:repeat(5,minmax(0,1fr))}.iz--y{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:900px){.iz--5{grid-template-columns:repeat(5,minmax(0,1fr))}.iz--y{grid-template-columns:repeat(3,minmax(0,1fr))}.iz--6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1280px){.iz--6{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (max-width:639.98px){.hd nav .btn:first-child{display:none}.hd img{height:26px}.btn{min-height:40px;padding:0 12px;font-size:13.5px}}
 .gm .hd{display:none}
 </style>
@@ -102,17 +104,17 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 <main class="w" id="main">
   <section class="giris">
     <h1>Tasarım seçenekleri</h1>
-    <p>Aynı canlı veri, birkaç tasarım. En üstte Rubikap kataloğundan esinlenen üç yeni seçenek (<b>Satır</b>, <b>Ürün kartı</b>, <b>Yatay</b>); altında önerimiz <b>Seçki</b>: Canlı'nın düzeni, Klasik'in bant açılışları, Görsel'in büyük fotoğraflı tür başlıkları, sakin renkler ve sade kapak. Altında kapak ve renk seçenekleri, en altta önceki temalar. Bir sayfaya tıklayınca katalog o seçimle, o sayfada açılır; her seçeneğin adres parametreleri altında yazılı, paylaşmak için kopyalayabilirsiniz.</p>
+    <p>Aynı canlı veri, birkaç tasarım. Önerimiz <b>Atmosfer</b>: Yatay'ın dili dikey A4'te; bant açılışlarında üstte kenardan kenara ortam fotoğrafı, tür açılışlarında yatay fotoğraf bandı, boş kalan yerde sayfanın dış kenarına dayalı büyük ürün görselleri. Altında Rubikap'tan esinlenen diğer üç düzen; önceki seçenekler en altta kapalı. Bir sayfaya tıklayınca katalog o seçimle, o sayfada açılır; her seçeneğin adres parametreleri altında yazılı.</p>
   </section>
   <div id="pano"><p class="yuk" style="height:120px">Yükleniyor…</p></div>
-  <p class="alt">Varsayılan seçim <code>veri/kaynak/tasarim.json</code> dosyasında: <code>"varsayilan"</code> (tema) ve <code>"secki": {"kapak": …, "renk": …}</code>. Adresle: <code>index.html?tema=secki&amp;kapak=serit&amp;renk=gecis</code>; liste görünümünde <code>liste.html?tema=secki&amp;renk=gecis</code>; gömülü <code>&amp;gomulu=1</code>, baskı <code>&amp;yazdir=1</code>.</p>
+  <p class="alt">Varsayılan seçim <code>veri/kaynak/tasarim.json</code> dosyasında: <code>"varsayilan"</code> (tema) ve temanın <code>{"kapak": …, "renk": …}</code> seçimi; Atmosfer'in kapak ve sipariş fotoğrafı ve atmosfer olarak kullanılmayacak görseller de orada. Adresle: <code>index.html?tema=atmosfer&amp;renk=sakin</code>; liste görünümünde <code>liste.html?tema=atmosfer&amp;renk=sakin</code>; gömülü <code>&amp;gomulu=1</code>, baskı <code>&amp;yazdir=1</code>.</p>
 </main>
 <script>
 (function(){
 "use strict";
 var d=document,API=d.documentElement.getAttribute("data-api")||"/api/katalog";
 var GM=/[?&]gomulu=1(&|$)/.test(location.search);
-var AD={kapak:"Kapak",acilis:"Bant açılışı",icerik:"İçerik, birkaç marka",surup:"Şurup",siparis:"Sipariş ve iletişim"};
+var AD={kapak:"Kapak",acilis:"Bant açılışı",icerik:"İçerik, birkaç marka",tur:"Tür açılışı, fotoğraf bandı",kenar:"Kenarda ürünler",surup:"Şurup",siparis:"Sipariş ve iletişim"};
 var OK='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 var OK_A='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>';
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
@@ -161,67 +163,64 @@ function blok(cls,baslik,ek,aciklama,s,dugme){
 function kur(j){
   var pano=d.getElementById("pano");pano.innerHTML="";
   var T={},K={},P={};(j.temalar||[]).forEach(function(t){T[t.ad]=t});(j.kapaklar||[]).forEach(function(t){K[t.ad]=t});(j.paletler||[]).forEach(function(t){P[t.ad]=t});
-  var v=j.varsayilan||{tema:"secki",kapak:"sade",renk:"sakin"};
-  var sk=T.secki?{tema:"secki",kapak:T.secki.kapak,renk:T.secki.renk}:v;
-  /* 1. Seçki, varsayılan kapak ve renk */
-  var b1=blok("bl--ana","Seçki",(v.tema==="secki"?" <em>Şu an varsayılan</em>":"")+' <small class="n1"></small>',
-    esc((T.secki||{}).aciklama||"")+" Kapak: <b>"+esc((K[sk.kapak]||{}).baslik||sk.kapak)+"</b>, renk: <b>"+esc((P[sk.renk]||{}).baslik||sk.renk)+"</b>.",sk,true);
-  var g1=d.createElement("div");g1.className="iz iz--4";g1.innerHTML=["kapak","acilis","icerik","siparis"].map(function(a){return fig(sk,a)}).join("");
-  b1.appendChild(g1);pano.appendChild(b1);
-  doldur(g1,sk,function(o){b1.querySelector(".n1").textContent=o.sayfa_sayisi?o.sayfa_sayisi+" sayfa":""});
-  /* 1b. Rubikap'tan esinlenen seçenekler */
-  var rb=d.createElement("section");rb.className="bl bl--rb";
-  rb.innerHTML='<div class="bl-b"><div><h2>Rubikap\'tan esinlenen seçenekler</h2><p>Tek vurgu rengi, ince gri üst şerit, kalın alt şerit, bol beyaz alan; gri zeminli bant açılışları, iki ağırlıklı başlıklar. Üç düzen: satırlar, ürün kartları ve yatay sayfa. Varsayılan renk siyah ve sarı (<code>renk=marka</code>); <code>renk=sakin</code> ile de açılabilir.</p></div></div>';
-  pano.insertBefore(rb,pano.firstChild);
-  ["satir","urunkarti","yatay"].forEach(function(ad){
-    var t=T[ad];if(!t)return;
+  var v=j.varsayilan||{tema:"atmosfer",kapak:"atmosfer",renk:"marka"};
+  function satirBlok(ad,cls,sayfalar,izc,ek){
+    var t=T[ad];if(!t)return null;
     var s={tema:ad,kapak:t.kapak,renk:t.renk},s2={tema:ad,kapak:t.kapak,renk:"sakin"};
-    var b=blok("bl--alt",esc(t.baslik),' <small class="n"></small>',esc(t.aciklama),s,true);
-    b.querySelector(".bl-a").insertAdjacentHTML("afterbegin",'<a class="btn" href="'+esc(adres(s2))+'">Sakin renkle</a>');
-    var g=d.createElement("div");g.className="iz iz--5"+(ad==="yatay"?" iz--y":"");
-    g.innerHTML=["kapak","acilis","icerik","surup","siparis"].map(function(a){return fig(s,a)}).join("");
-    b.appendChild(g);rb.appendChild(b);
+    var b=blok(cls,esc(t.baslik),(ek||"")+(v.tema===ad?" <em>Şu an varsayılan</em>":"")+' <small class="n"></small>',esc(t.aciklama),s,true);
+    if(t.renk!=="sakin")b.querySelector(".bl-a").insertAdjacentHTML("afterbegin",'<a class="btn" href="'+esc(adres(s2))+'">Sakin renkle</a>');
+    var g=d.createElement("div");g.className="iz "+izc;
+    g.innerHTML=sayfalar.map(function(a){return fig(s,a)}).join("");
+    b.appendChild(g);
     doldur(g,s,function(o){b.querySelector(".n").textContent=o.sayfa_sayisi?o.sayfa_sayisi+" sayfa":""});
+    return b;
+  }
+  /* 1. Önerilen: Atmosfer */
+  var a1=satirBlok("atmosfer","bl--ana",["kapak","acilis","tur","kenar","surup","siparis"],"iz--6",'<em class="on">Önerilen</em>');
+  if(a1)pano.appendChild(a1);
+  /* 2. Rubikap'tan esinlenen diğer seçenekler */
+  var rb=d.createElement("section");rb.className="bl bl--rb";
+  rb.innerHTML='<div class="bl-b"><div><h2>Rubikap\'tan esinlenen diğer seçenekler</h2><p>Aynı dil: tek vurgu rengi, ince gri üst şerit, kalın alt şerit, bol beyaz alan; gri zeminli bant açılışları, iki ağırlıklı başlıklar. Varsayılan renk siyah ve sarı (<code>renk=marka</code>); <code>renk=sakin</code> ile de açılabilir.</p></div></div>';
+  pano.appendChild(rb);
+  ["satir","urunkarti","yatay"].forEach(function(ad){
+    var b=satirBlok(ad,"bl--alt",["kapak","acilis","icerik","surup","siparis"],"iz--5"+(ad==="yatay"?" iz--y":""));
+    if(b)rb.appendChild(b);
   });
-  /* 2. kapaklar */
-  var b2=blok("","Kapak seçenekleri","","Seçki üzerinde üç kapak. <code>?kapak=</code> her temayla çalışır.",null,false);
-  var g2=d.createElement("div");g2.className="iz iz--3";
-  (j.kapak_secenek||["sade","serit","kartlar"]).forEach(function(k){
-    var s={tema:"secki",kapak:k,renk:sk.renk},c=d.createElement("div");c.className="sec";
-    c.innerHTML='<h3>'+esc((K[k]||{}).baslik||k)+(k===sk.kapak?' <small>varsayılan</small>':"")+'</h3><p>'+esc((K[k]||{}).aciklama||"")+'</p><code class="par">?'+esc(par(s))+'</code><div class="ik1">'+fig(s,"kapak")+'</div>';
-    g2.appendChild(c);doldur(c,s);
-  });
-  b2.appendChild(g2);pano.appendChild(b2);
-  /* 3. renkler: aynı bant açılışı ve içerik sayfası */
-  var b3=blok("","Renk seçenekleri","","Seçki üzerinde dört palet; her birinde aynı bant açılışı ve aynı içerik sayfası. Kutularda bant rengi, hex değeri ve beyaz yazıyla kontrastı. <code>?renk=</code> her temayla çalışır.",null,false);
-  var g3=d.createElement("div");g3.className="iz iz--p";
-  (j.palet_secenek||["sakin","gecis","marka","canli"]).forEach(function(r){
-    var s={tema:"secki",kapak:sk.kapak,renk:r},p=P[r]||{},c=d.createElement("div");c.className="sec";
-    var sw=(p.renkler||[]).map(function(x){return'<span style="background:'+esc(x.renk)+'"><b>'+x.bant+'</b>'+esc(x.renk)+'<br>'+String(x.beyaz).replace(".",",")+':1</span>'}).join("");
-    c.innerHTML='<h3>'+esc(p.baslik||r)+(r===sk.renk?' <small>varsayılan</small>':"")+'</h3><p>'+esc(p.aciklama||"")+'</p>'+(sw?'<div class="sw">'+sw+'</div>':"")+
-      '<code class="par">?'+esc(par(s))+'</code><div class="ik2">'+fig(s,"acilis")+fig(s,"icerik")+'</div>';
-    g3.appendChild(c);doldur(c,s);
-  });
-  b3.appendChild(g3);pano.appendChild(b3);
-  /* 4. önceki temalar (kapalı; açılınca yüklenir) */
+  /* 3. önceki seçenekler (kapalı; açılınca yüklenir): Seçki, kapaklar, renkler, ilk dört tema */
   var on=d.createElement("details");on.className="onc";
-  on.innerHTML='<summary><span>Önceki seçenekler <small>Canlı, Klasik, Vitrin, Görsel</small></span>'+OK_A+'</summary><div class="ic"></div>';
+  on.innerHTML='<summary><span>Önceki seçenekler <small>Seçki, kapak ve renk seçenekleri, Canlı, Klasik, Vitrin, Görsel</small></span>'+OK_A+'</summary><div class="ic"></div>';
   pano.appendChild(on);
   var yuklendi=false;
   on.addEventListener("toggle",function(){
     if(!on.open||yuklendi)return;yuklendi=true;
-    (j.temalar||[]).filter(function(t){return["secki","satir","urunkarti","yatay"].indexOf(t.ad)<0}).forEach(function(t){
-      var s={tema:t.ad,kapak:t.kapak,renk:t.renk};
-      var b=blok("",esc(t.baslik),' <small class="n"></small>',esc(t.aciklama),s,true);
-      var g=d.createElement("div");g.className="iz iz--4";g.innerHTML=["kapak","acilis","icerik","siparis"].map(function(a){return fig(s,a)}).join("");
-      b.appendChild(g);on.querySelector(".ic").appendChild(b);
-      doldur(g,s,function(o){b.querySelector(".n").textContent=o.sayfa_sayisi?o.sayfa_sayisi+" sayfa":""});
+    var ic=on.querySelector(".ic");
+    var sk=T.secki?{tema:"secki",kapak:T.secki.kapak,renk:T.secki.renk}:{tema:"secki",kapak:"sade",renk:"sakin"};
+    var b1=satirBlok("secki","",["kapak","acilis","icerik","siparis"],"iz--4");if(b1)ic.appendChild(b1);
+    var b2=blok("","Kapak seçenekleri","","Seçki üzerinde üç kapak. <code>?kapak=</code> her temayla çalışır (<code>kapak=atmosfer</code> dahil).",null,false);
+    var g2=d.createElement("div");g2.className="iz iz--3";
+    (j.kapak_secenek||["sade","serit","kartlar"]).forEach(function(k){
+      var s={tema:"secki",kapak:k,renk:sk.renk},c=d.createElement("div");c.className="sec";
+      c.innerHTML='<h3>'+esc((K[k]||{}).baslik||k)+'</h3><p>'+esc((K[k]||{}).aciklama||"")+'</p><code class="par">?'+esc(par(s))+'</code><div class="ik1">'+fig(s,"kapak")+'</div>';
+      g2.appendChild(c);doldur(c,s);
     });
+    b2.appendChild(g2);ic.appendChild(b2);
+    var b3=blok("","Renk seçenekleri","","Seçki üzerinde dört palet; her birinde aynı bant açılışı ve içerik sayfası. Kutularda bant rengi, hex değeri ve beyaz yazıyla kontrastı. <code>?renk=</code> her temayla çalışır.",null,false);
+    var g3=d.createElement("div");g3.className="iz iz--p";
+    (j.palet_secenek||["sakin","gecis","marka","canli"]).forEach(function(r){
+      var s={tema:"secki",kapak:sk.kapak,renk:r},p=P[r]||{},c=d.createElement("div");c.className="sec";
+      var sw=(p.renkler||[]).map(function(x){return'<span style="background:'+esc(x.renk)+'"><b>'+x.bant+'</b>'+esc(x.renk)+'<br>'+String(x.beyaz).replace(".",",")+':1</span>'}).join("");
+      c.innerHTML='<h3>'+esc(p.baslik||r)+'</h3><p>'+esc(p.aciklama||"")+'</p>'+(sw?'<div class="sw">'+sw+'</div>':"")+
+        '<code class="par">?'+esc(par(s))+'</code><div class="ik2">'+fig(s,"acilis")+fig(s,"icerik")+'</div>';
+      g3.appendChild(c);doldur(c,s);
+    });
+    b3.appendChild(g3);ic.appendChild(b3);
+    ["canli","klasik","vitrin","gorsel"].forEach(function(ad){var b=satirBlok(ad,"",["kapak","acilis","icerik","siparis"],"iz--4");if(b)ic.appendChild(b)});
+    olcekle();
   });
   window.addEventListener("resize",olcekle);olcekle();
 }
 fetch(API+"?p=temalar",{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(kur).catch(function(){
-  kur({temalar:[{ad:"secki",baslik:"Seçki",aciklama:"",kapak:"sade",renk:"sakin"}],varsayilan:{tema:"secki",kapak:"sade",renk:"sakin"}});
+  kur({temalar:[{ad:"atmosfer",baslik:"Atmosfer",aciklama:"",kapak:"atmosfer",renk:"marka"}],varsayilan:{tema:"atmosfer",kapak:"atmosfer",renk:"marka"}});
 });
 })();
 </script>

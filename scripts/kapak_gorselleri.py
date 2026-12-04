@@ -3,12 +3,12 @@
 
 Canlı üretici ağ kullanmaz; hangi ürün fotoğrafının "beyaz zeminde kesik" olduğunu bilemez. Bu betik bunu önceden ölçer:
   1. Aday ürünler: her harf bandının en büyük ailelerinden (açılış ve kapakta görünecek olanlar, bantlar arasında sırayla),
-     sonra kalan en büyük aileler; varsayılan 200 ürün.
+     sonra kalan bütün aileler; varsayılan bütün ürünler (--adet ile sınırlanabilir).
   2. Her adayın ilk görseli cdn.shopify.com'dan küçük boyutta (160 px, JPG) indirilir; macOS `sips` ile BMP'ye çevrilir,
      BMP standart kütüphaneyle okunur (saydam alan beyaz sayılır).
   3. Puan: kenar halkasındaki (dış %6) piksellerin ne kadarının beyaz (her kanal >= 247) olduğu, kenar parlaklığının
      tekdüzeliği (standart sapma) ve ürünün kareyi ne kadar doldurduğu (çok küçük ya da kenardan kenara fotoğraf elenir).
-  4. Eşiği geçenlerin en iyi 40'ı `veri/kaynak/kapak_gorselleri.json` > "kapak" listesine yazılır (ürün handle'ı, tür,
+  4. Eşiği geçenlerin hepsi "temiz" listesine, en iyi 40'ı `veri/kaynak/kapak_gorselleri.json` > "kapak" listesine yazılır (ürün handle'ı, tür,
      ölçülen görselin CDN adresi, puan). Eşiği geçemeyen adaylar "elenen" listesindedir: açılış ve fotoğraf dolgusu bu
      görselleri sona bırakır (doku / ortam fotoğrafı, renkli zemin).
 
@@ -173,7 +173,7 @@ def isle(arg):
 
 
 def main(argv):
-    adet = int(argv[argv.index("--adet") + 1]) if "--adet" in argv else 200
+    adet = int(argv[argv.index("--adet") + 1]) if "--adet" in argv else 2000     # bütün ürünler
     en_iyi = int(argv[argv.index("--en-iyi") + 1]) if "--en-iyi" in argv else 40
     urunler = json.loads(DATA.read_text(encoding="utf-8"))["urunler"]
     ad = adaylar(urunler, adet)
@@ -196,6 +196,8 @@ def main(argv):
                   "esik": {"beyaz_kanal": BEYAZ, "kenar_halkasi": HALKA, "kenar_beyaz_min": ESIK_KENAR, "kenar_sapma_max": ESIK_SAPMA,
                            "doluluk": [DOLU_MIN, DOLU_MAX]}, "sure_sn": round(time.time() - t0, 1)},
         "kapak": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar", "sapma", "dolu")} for m in secim],
+        # eşiği geçen bütün görseller (kesik ürün şeritleri, kenar kümeleri bunlardan seçer)
+        "temiz": [{k: m[k] for k in ("handle", "gorsel", "puan")} for m in gecen],
         "elenen": [{k: m.get(k) for k in ("handle", "gorsel", "neden")} for m in elenen],
     }
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

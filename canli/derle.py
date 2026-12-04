@@ -445,7 +445,7 @@ def ornek(veri, tema=None, kapak=None, renk=None):
         m = re.search(r'data-no="(\d+)"', sec)
         if m:
             sayfalar[int(m.group(1))] = sec
-    secim = [(a, o.get(a)) for a in ("kapak", "acilis", "icerik", "surup", "siparis") if o.get(a) in sayfalar]
+    secim = [(a, o.get(a)) for a in ("kapak", "acilis", "icerik", "tur", "kenar", "surup", "siparis") if o.get(a) in sayfalar]
     if not secim and sayfalar:
         nos = sorted(sayfalar)
         secim = [("kapak", nos[0]), ("siparis", nos[-1])]
