@@ -1650,6 +1650,25 @@ def photo_runs(items, img_of):
     return spans
 
 
+BIRLESIK_ETIKET_MIN = 44.0   # T3: tek tabloda (ölçü ve ambalaj sütunları ana tabloda) etiket sütunu en az
+
+
+def baslik_h(cols):
+    """Tablo başlığının yüksekliği: birleşik tabloda (T3) iki satırlık başlık."""
+    return TH2_H if any(c.get("th2") for c in cols or []) else TH_H
+
+
+def iki_satir_genisligi(c):
+    """T3: başlığı iki satıra saran sütunun genişliği: başlığın en dengeli iki satırlık bölünmesinin uzun yarısı ile en uzun değer."""
+    sozcuk = (c.get("head") or "").split()
+    bas = len(c.get("head") or "")
+    for k in range(1, len(sozcuk)):
+        bas = min(bas, max(len(" ".join(sozcuk[:k])), len(" ".join(sozcuk[k:]))))
+    n = max([len(v or "") for v in c.get("vals") or []] + [0])
+    w = max(bas * CH_HEAD, n * CH_VAL) + CELL_PAD
+    return round(min(COL_TEXT_MAX if c.get("cls") == "tx" else COL_SPEC_MAX, max(COL_SPEC_MIN, w)), 1)
+
+
 def fit_split(cols, photo_w, label_min=COL_LABEL_MIN, width=None, photo_w2=0.0):
     """F: boş sütun kuralı + sığdırma. Önce barkod düşer; yine sığmazsa tablo ikiye bölünür:
     ana tablo (stok kodu, etiket, sığan ilk teknik sütunlar) + 'Ölçü ve ambalaj' (stok kodu, etiket, kalanlar).
@@ -1668,6 +1687,12 @@ def fit_split(cols, photo_w, label_min=COL_LABEL_MIN, width=None, photo_w2=0.0):
             dropped.append(bc["head"])
     if width_(cols, photo_w, label_min) <= W:
         return cols, None, dropped
+    if width is None:
+        # T3: ikinci tablo ("Ölçü ve ambalaj") aynı satırları ikinci kez listeler. Önce tek tablo denenir: sütun başlıkları iki
+        # satıra sarar (TH2_H), sütun genişliği en uzun değere ve başlığın iki satırlık yarısına göre; etiket sütunu en az BIRLESIK_ETIKET_MIN
+        birlesik = [c if c["key"] in ("sku", "nm") else dict(c, w=iki_satir_genisligi(c), th2=True) for c in cols]
+        if width_(birlesik, photo_w, max(label_min, BIRLESIK_ETIKET_MIN)) <= W:
+            return birlesik, None, dropped
     base = [c for c in cols if c["key"] in ("sku", "nm")]
     rest = [c for c in cols if c["key"] not in ("sku", "nm")]
     main = list(base)
@@ -2045,7 +2070,7 @@ class Family:
             if only_label and nrows >= TWO_COL_MIN and all(it[0] == "row" for it in its):
                 self.segs.append(two_col_seg(its, main, photo))
             else:
-                self.segs.append(Seg("table", list_units(its, photo), cols=main, photo=photo))
+                self.segs.append(Seg("table", list_units(its, photo), cols=main, photo=photo, th_h=baslik_h(main)))
                 if second is not None:
                     p2 = photo if her else None       # v3 (E): ikinci tablo da aynı satır görsellerini taşır
                     self.segs.append(Seg("table", list_units(its, p2), cols=second, title="Ölçü ve ambalaj", photo=p2))
@@ -2241,7 +2266,7 @@ class Family:
         main, second, self.dropped = self._fit(cols, tp.col_w if tp else 0.0, label_min=30.0)
         self.cols = main
         self.sg_img = {id(sg): sg.get("gorsel") for sg in self.subs}
-        self.segs = [Seg("table", list_units(self.items, tp), cols=main, title="Teknik özellikler", extra={"sgimg": not her}, photo=tp)]
+        self.segs = [Seg("table", list_units(self.items, tp), cols=main, title="Teknik özellikler", extra={"sgimg": not her}, photo=tp, th_h=baslik_h(main))]
         if second is not None:
             self.segs.append(Seg("table", list_units(self.items, tp), cols=second, title="Ölçü ve ambalaj", photo=tp))
         bd, bk, bp, cb = [], [], [], []
@@ -3500,7 +3525,7 @@ def thead(cols, has_img):
     th = '<th class="im c1"></th>' if has_img else ""
     for k, c in enumerate(cols):
         th += '<th class="' + c["cls"] + (" c1" if k == 0 and not has_img else "") + '">' + e(c["head"]) + '</th>'
-    return '<thead><tr>' + th + '<th class="go"></th></tr></thead>'
+    return '<thead><tr' + (' class="th2"' if baslik_h(cols) != TH_H else '') + '>' + th + '<th class="go"></th></tr></thead>'
 
 
 def table_html(fam, seg, units, R):
@@ -5420,6 +5445,9 @@ def css():
 .lt thead tr{height:@TH_H@}
 .lt th{height:@TH_H@;font-size:1.7mm;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);text-align:left;
   padding:0 1.2mm .9mm;border-bottom:.3mm solid var(--cizgi,var(--bolum));vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* T3: birleşik tablo (ölçü ve ambalaj sütunları ana tabloda): başlık iki satıra sarar */
+.lt thead tr.th2,.lt thead tr.th2 th{height:@TH2_H@}
+.lt thead tr.th2 th{white-space:normal;line-height:1.3;text-overflow:clip}
 .lt tbody tr{height:@ROW_H@}
 .lt td{height:@ROW_H@;padding:0 1.2mm;border-bottom:.2mm solid #e2e2de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .lt .c1{padding-left:0}
@@ -5679,7 +5707,7 @@ def css():
 """
     rep = {"@M_TOP@": fmt_mm(M_TOP), "@M_RIGHT@": fmt_mm(M_RIGHT), "@M_BOTTOM@": fmt_mm(M_BOTTOM), "@M_LEFT@": fmt_mm(M_LEFT),
            "@BODY_H@": fmt_mm(BODY_H), "@TH_H@": fmt_mm(TH_H), "@ROW_H@": fmt_mm(ROW_H), "@SG_H@": fmt_mm(SG_H),
-           "@VTOP_H@": fmt_mm(VTOP_H), "@ROW_PH_H@": fmt_mm(ROW_PH_H), "@TH2_HALF@": fmt_mm(TH2_H / 2), "@HERO_PAD@": fmt_mm(HERO_PAD), "@VSG_H@": fmt_mm(VSG_H), "@TITLE_H_MINUS@": fmt_mm(TITLE_H), "@OP_TOP@": fmt_mm(OPENER_LIST_TOP), "@VIMG@": fmt_mm(VIMG),
+           "@VTOP_H@": fmt_mm(VTOP_H), "@ROW_PH_H@": fmt_mm(ROW_PH_H), "@TH2_HALF@": fmt_mm(TH2_H / 2), "@TH2_H@": fmt_mm(TH2_H), "@HERO_PAD@": fmt_mm(HERO_PAD), "@VSG_H@": fmt_mm(VSG_H), "@TITLE_H_MINUS@": fmt_mm(TITLE_H), "@OP_TOP@": fmt_mm(OPENER_LIST_TOP), "@VIMG@": fmt_mm(VIMG),
            "@TUR_IMG@": fmt_mm(TUR_IMG), "@FIM@": fmt_mm(FIM), "@SXI@": fmt_mm(SXI), "@LEAF_STRIP_IMG@": fmt_mm(LEAF_STRIP_IMG),
            "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TUR_BANNER_H@": fmt_mm(TUR_BANNER_H), "@DAR_W@": fmt_mm(DAR_W), "@VURGU_W@": fmt_mm(VURGU_W), "@VURGU_EK@": fmt_mm(VURGU_EK),
            "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),

@@ -997,6 +997,60 @@ def yedek_sayaci_testi(out):
     out.append(("yedek çizim sayacı (S2)", "kitap", r["sayfa_sayisi"], round(time.time() - t0, 2), "%s" % yc.get("toplam"), hatalar))
 
 
+def birlesik_etiket(fam):
+    """T3: ailenin bütün sütunları tek tabloda (iki satırlık başlıkla) olsaydı etiket sütununa kalan genişlik (mm)."""
+    cols, photo_w = getattr(fam, "ham_cols", (None, None))
+    if cols is None:
+        return None
+    cs = [c for c in cols if (c["key"] == "nm" or any(v not in (None, "") for v in c["vals"])) and c["head"] not in (fam.dropped or [])]
+    return ku.BODY_W - photo_w - ku.COL_GO - sum((c["w"] or 0) if c["key"] in ("sku", "nm") else ku.iki_satir_genisligi(c) for c in cs)
+
+
+def satir_kumesi_testi(out):
+    """T3 + sahibin şartı: varsayılan temada kitaba basılan (ürün handle, satır id) çoklu kümesi girdideki satırlara eşit (her satır bir
+    kez; "Ölçü ve ambalaj" ikinci tablosu sayılmaz) ve bir satırı iki tabloda basan aile yalnız birleşik tablonun sığmadığı aile
+    (etiket sütunu < BIRLESIK_ETIKET_MIN): ölçü ve ambalaj sütunları sığdığında ana tablodadır."""
+    from collections import Counter, defaultdict
+    t0 = time.time()
+    hatalar = []
+    beklenen = Counter((p.get("handle"), r.get("id")) for p in URUNLER for r in (p.get("rows") or []) if isinstance(r, dict))
+    with ku.tema_baglami(None):
+        ctx = ku.Ctx(ku.temiz_yapi(YAPI), ku.temiz_urunler(URUNLER))
+        pages, _bi, _st, _f = ku.paginate(ctx)
+        basilan, tablolar, aileler_ = Counter(), defaultdict(Counter), {}
+        for p in pages:
+            for b in p.get("blocks", []):
+                fam = b.get("fam")
+                if fam is None:
+                    continue
+                aileler_[fam.f.get("id")] = fam
+                tablo = b["seg"].title if b.get("seg") is not None else b["type"]
+                rows = [fam.rows[0]] if (b["type"] == "head" and fam.layout == "single") else []
+                for u in b.get("units") or []:
+                    rows += ([u["row"]] if u.get("row") is not None else []) + list(u.get("rows") or []) + list(u.get("cells") or [])
+                    if u.get("mrow"):
+                        rows += [r for r in u["mrow"][1].values() if r is not None]
+                for r in rows:
+                    k = (r.get("handle"), r.get("id"))
+                    tablolar[(fam.f.get("id"),) + k][tablo] += 1
+                    if tablo != "Ölçü ve ambalaj":
+                        basilan[k] += 1
+        if basilan != beklenen:
+            eksik, fazla = beklenen - basilan, basilan - beklenen
+            hatalar.append("basılan satırlar girdiden farklı: eksik %d %s, fazla %d %s" % (sum(eksik.values()), list(eksik)[:3],
+                                                                                         sum(fazla.values()), list(fazla)[:3]))
+        iki = sorted({k[0] for k, v in tablolar.items() if len(v) > 1})
+        for a in iki:
+            w = birlesik_etiket(aileler_[a])
+            if w is None or w >= 44.0:      # sahibin kuralı: etiket sütunu en az 44 mm ise tek tablo
+                hatalar.append("%s satırları iki tabloda ama birleşik tablo sığıyor (etiket %s mm)" % (a, w if w is None else round(w, 1)))
+        tek = sum(1 for k, v in tablolar.items() if len(v) == 1 and next(iter(v.values())) > 1 and next(iter(v)) not in ("head",))
+        if tek:
+            hatalar.append("aynı tabloda iki kez basılan satır: %d" % tek)
+    out.append(("satır kümesi (T3) · iki tablolu aile %d: %s" % (len(iki), ", ".join(a.split("-", 1)[-1][:14] for a in iki)), "kitap",
+                len(pages), round(time.time() - t0, 2), "%d/%d" % (sum(basilan.values()), sum(beklenen.values())), hatalar))
+
+
 def katalog_yili_testi(out):
     """T9: katalog yılı tasarim.json > katalog_yili'dan; yoksa İstanbul saatiyle Ekim–Aralık'ta gelecek yıl. Kitapta ve liste
     görünümünde yıl elle yazılmaz (başka bir yıl verilince 2027 hiçbir yerde kalmaz)."""
@@ -1048,6 +1102,10 @@ def main():
         kapsama_kontrolu(out)
     except Exception as ex:
         out.append(("kapsama", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        satir_kumesi_testi(out)
+    except Exception as ex:
+        out.append(("satır kümesi", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         katalog_yili_testi(out)
     except Exception as ex:
