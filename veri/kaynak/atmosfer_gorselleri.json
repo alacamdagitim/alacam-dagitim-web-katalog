@@ -1,0 +1,623 @@
+{
+ "_aciklama": "Ürünlerin ortam (atmosfer) fotoğrafları: scripts/atmosfer_gorselleri.py yazar, elle düzenlenebilir. Yatay temanın dış üçte birindeki panel türün görselini buradan seçer; türün görseli yoksa panel çizilmez.",
+ "olcum": {
+  "zaman": "2026-12-04T15:29:48",
+  "aday": 1148,
+  "gecen": 219,
+  "yazilan": 60,
+  "esik": {
+   "beyaz_kanal": 240,
+   "kenar_halkasi": 0.08,
+   "kenar_beyaz_max": 0.35,
+   "dolu_min": 0.8,
+   "doku_min": 10.0,
+   "oran": [
+    0.6,
+    1.9
+   ]
+  },
+  "sure_sn": 65.7
+ },
+ "gorseller": [
+  {
+   "handle": "kirmizi-parti-bardak-beer-pong",
+   "tur": "Parti Bardağı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kirmizi-parti-bardagi-pet-25-adet-16-oz-500-ml-4.jpg?v=1795969528",
+   "puan": 106.1,
+   "kenar_beyaz": 0.0,
+   "doku": 55.8,
+   "renk": 0.47,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-festival-bira-polikarbonat-bardagi",
+   "tur": "Polikarbonat Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-festival-bira-polikarbonat-bardagi.png?v=1795972305",
+   "puan": 103.77,
+   "kenar_beyaz": 0.0,
+   "doku": 52.9,
+   "renk": 0.455,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-bomonti-stoklanabilir-bardak-300-ml",
+   "tur": "Polikarbonat Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-bomonti-stoklanabilir-bardak-300-ml-3.png?v=1795972273",
+   "puan": 102.81,
+   "kenar_beyaz": 0.0,
+   "doku": 66.8,
+   "renk": 0.38,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-exclusive-prisma-polikarbonat-bardak",
+   "tur": "Polikarbonat Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-exclusive-prisma-polikarbonat-bardak-200-ml.png?v=1795971962",
+   "puan": 99.24,
+   "kenar_beyaz": 0.009,
+   "doku": 63.1,
+   "renk": 0.331,
+   "oran": 1.0
+  },
+  {
+   "handle": "beyaz-kadeh-klipsi",
+   "tur": "Kadeh",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-kadeh-klipsi-2.jpg?v=1795972282",
+   "puan": 98.22,
+   "kenar_beyaz": 0.0,
+   "doku": 64.4,
+   "renk": 0.305,
+   "oran": 1.0
+  },
+  {
+   "handle": "siyah-kil-pipet",
+   "tur": "Pipet",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/siyah-kil-pipet-2.jpg?v=1795972778",
+   "puan": 97.58,
+   "kenar_beyaz": 0.0,
+   "doku": 51.2,
+   "renk": 0.384,
+   "oran": 0.88
+  },
+  {
+   "handle": "3-katli-5-bolmeli-metal-pipet-pecetelik-sekerlik-siyah-organizer-stand-model-3",
+   "tur": "Bar Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/3-katli-5-bolmeli-pipetlik-pecetelik-ve-sekerlik-organizer-1.png?v=1795973446",
+   "puan": 95.65,
+   "kenar_beyaz": 0.016,
+   "doku": 70.5,
+   "renk": 0.272,
+   "oran": 1.0
+  },
+  {
+   "handle": "espresso-turk-kahvesi-fincani-70-ml",
+   "tur": "Fincan",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/espresso-ve-turk-kahvesi-fincani-70-ml.png?v=1795972196",
+   "puan": 93.61,
+   "kenar_beyaz": 0.0,
+   "doku": 60.6,
+   "renk": 0.234,
+   "oran": 1.0
+  },
+  {
+   "handle": "espresso-turk-kahvesi-fincani-tabagi",
+   "tur": "Tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/espresso-ve-turk-kahvesi-fincani-tabagi.png?v=1795972212",
+   "puan": 93.61,
+   "kenar_beyaz": 0.0,
+   "doku": 60.6,
+   "renk": 0.234,
+   "oran": 1.0
+  },
+  {
+   "handle": "3-bolmeli-karton-bardaklik-ve-2-li-tek-yuvali-karistirici-ve-seker-endustriyel-mutfak-kahve-aksesuar-duzenleyici-siyah-cok-bolmeli-kafeofis-kahve-standi",
+   "tur": "Bardak Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/3-bolmeli-bardaklik-ve-2li-karistirici-sekerlik-standi-3.png?v=1795973547",
+   "puan": 93.44,
+   "kenar_beyaz": 0.002,
+   "doku": 69.2,
+   "renk": 0.227,
+   "oran": 1.0
+  },
+  {
+   "handle": "modern-mini-patateslik-sunum-sepeti-model-1-siyah",
+   "tur": "Bardak Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/mini-patateslik-sunum-sepeti-1.jpg?v=1795973362",
+   "puan": 93.31,
+   "kenar_beyaz": 0.0,
+   "doku": 60.2,
+   "renk": 0.222,
+   "oran": 1.0
+  },
+  {
+   "handle": "ayder-timya-gold",
+   "tur": "Siyah Çay",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ayder-timya-gold-400-g-2.jpg?v=1795971255",
+   "puan": 92.76,
+   "kenar_beyaz": 0.009,
+   "doku": 70.1,
+   "renk": 0.249,
+   "oran": 0.79
+  },
+  {
+   "handle": "kare-pet-sise-500-cc-5-adet",
+   "tur": "PET Şişe",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kare-pet-sise-5-adet-500-cc-2.webp?v=1795965430",
+   "puan": 92.62,
+   "kenar_beyaz": 0.0,
+   "doku": 45.0,
+   "renk": 0.335,
+   "oran": 1.0
+  },
+  {
+   "handle": "kare-pet-sise-330-cc-5-adet",
+   "tur": "PET Şişe",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kare-pet-sise-5-adet-330-cc-2.webp?v=1795965432",
+   "puan": 92.62,
+   "kenar_beyaz": 0.0,
+   "doku": 45.0,
+   "renk": 0.335,
+   "oran": 1.0
+  },
+  {
+   "handle": "kare-pet-sise-250-cc-5-adet",
+   "tur": "PET Şişe",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kare-pet-sise-5-adet-250-cc-2.webp?v=1795965434",
+   "puan": 92.61,
+   "kenar_beyaz": 0.0,
+   "doku": 45.0,
+   "renk": 0.335,
+   "oran": 1.0
+  },
+  {
+   "handle": "waffle-kraft-karton-bardak-12-oz-350-ml",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/waffle-kraft-karton-bardak-8-oz-230-ml-5.jpg?v=1795971280",
+   "puan": 92.45,
+   "kenar_beyaz": 0.0,
+   "doku": 43.2,
+   "renk": 0.347,
+   "oran": 1.0
+  },
+  {
+   "handle": "decorelax-3-katli-metal-tekerlekli-servis-arabasi-mutfak-restoran-barbeku-atolye-tasima-arabasi-siyah-82x50",
+   "tur": "Bar Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/3-katli-tekerlekli-servis-arabasi-82x50-cm-4.png?v=1795973508",
+   "puan": 92.01,
+   "kenar_beyaz": 0.016,
+   "doku": 63.2,
+   "renk": 0.211,
+   "oran": 1.0
+  },
+  {
+   "handle": "siyah-masaustu-sosluk-standi-i-love-burger-yazili",
+   "tur": "Bar Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/i-love-burger-masaustu-sosluk-standi-2.jpg?v=1795973326",
+   "puan": 91.83,
+   "kenar_beyaz": 0.0,
+   "doku": 62.0,
+   "renk": 0.197,
+   "oran": 1.0
+  },
+  {
+   "handle": "masa-tipi-ocakbasi",
+   "tur": "Izgara",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/masa-tipi-ocakbasi-2.jpg?v=1795972656",
+   "puan": 91.7,
+   "kenar_beyaz": 0.009,
+   "doku": 74.7,
+   "renk": 0.246,
+   "oran": 1.33
+  },
+  {
+   "handle": "ayder-timya-filiz",
+   "tur": "Siyah Çay",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ayder-timya-filiz-1000-g.jpg?v=1795971268",
+   "puan": 91.61,
+   "kenar_beyaz": 0.0,
+   "doku": 46.8,
+   "renk": 0.303,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-exclusive-prisma-kokteyl-polikarbonat-bardagi",
+   "tur": "Kokteyl Bardağı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-exclusive-prisma-kokteyl-polikarbonat-bardagi-3.jpg?v=1795971953",
+   "puan": 90.89,
+   "kenar_beyaz": 0.0,
+   "doku": 68.0,
+   "renk": 0.183,
+   "oran": 1.0
+  },
+  {
+   "handle": "16-oz-cay-kahve-ve-2-li-tek-yuvali-organizer-siyahstand-kahve-istasyonu-duzenleyicisi-sik-tasarim-ofis-self-servis-icin",
+   "tur": "Şurup Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/16-oz-cay-kahve-ve-2li-tek-yuvali-organizer-standi-3.png?v=1795973527",
+   "puan": 90.35,
+   "kenar_beyaz": 0.033,
+   "doku": 64.7,
+   "renk": 0.196,
+   "oran": 1.0
+  },
+  {
+   "handle": "doner-12-bolmeli-poset-cay-standi-4x3-model-1-siyah",
+   "tur": "Bardak Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/doner-12-bolmeli-poset-cay-standi-3.png?v=1795973211",
+   "puan": 90.16,
+   "kenar_beyaz": 0.0,
+   "doku": 62.8,
+   "renk": 0.169,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-surahi-1-5-lt",
+   "tur": "Diğer Ürünler",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-surahi-1-5-lt-2.jpg?v=1795972190",
+   "puan": 89.07,
+   "kenar_beyaz": 0.001,
+   "doku": 79.4,
+   "renk": 0.163,
+   "oran": 1.0
+  },
+  {
+   "handle": "islak-mendil",
+   "tur": "Islak Mendil",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/04f2354ab68b9a017f0565ed649abc6e.jpg?v=1796070175",
+   "puan": 87.86,
+   "kenar_beyaz": 0.0,
+   "doku": 44.4,
+   "renk": 0.261,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-kumlu-flut-sampanya-bardagi-180-ml",
+   "tur": "Kokteyl Bardağı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-kumlu-flut-sampanya-bardagi-180-ml.png?v=1795971987",
+   "puan": 87.65,
+   "kenar_beyaz": 0.031,
+   "doku": 76.0,
+   "renk": 0.153,
+   "oran": 1.0
+  },
+  {
+   "handle": "flut-sampanya-bardagi-180-ml",
+   "tur": "Kokteyl Bardağı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/flut-sampanya-bardagi-180-ml.png?v=1795971984",
+   "puan": 87.65,
+   "kenar_beyaz": 0.031,
+   "doku": 76.0,
+   "renk": 0.153,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-polikarbonat-kupa",
+   "tur": "Kupa",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polikarbonat-kupa.jpg?v=1795972206",
+   "puan": 87.48,
+   "kenar_beyaz": 0.033,
+   "doku": 49.6,
+   "renk": 0.243,
+   "oran": 1.0
+  },
+  {
+   "handle": "2-katli-6-bolmeli-surup-model-3-sos-standi-cafe-bar-ve-restaurant",
+   "tur": "Şurup Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/2-katli-6-bolmeli-surup-standi-1.png?v=1795973432",
+   "puan": 87.41,
+   "kenar_beyaz": 0.03,
+   "doku": 76.5,
+   "renk": 0.148,
+   "oran": 1.0
+  },
+  {
+   "handle": "kagit-sargili-kup-seker-4-kg-1360-adet",
+   "tur": "Şeker",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kagit-sargili-kup-seker-5-kg-3.webp?v=1795965448",
+   "puan": 87.25,
+   "kenar_beyaz": 0.0,
+   "doku": 61.0,
+   "renk": 0.121,
+   "oran": 1.0
+  },
+  {
+   "handle": "ayder-timya-demlik",
+   "tur": "Siyah Çay",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ayder-timya-demlik-300-g-4.png?v=1795971275",
+   "puan": 86.99,
+   "kenar_beyaz": 0.113,
+   "doku": 71.2,
+   "renk": 0.197,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-polikarbonat-tabak-kapagi-dortgen",
+   "tur": "Kapak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polikarbonat-tabak-kapagi-dortgen.jpg?v=1795971908",
+   "puan": 86.99,
+   "kenar_beyaz": 0.01,
+   "doku": 58.6,
+   "renk": 0.139,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-polikarbonat-tabak",
+   "tur": "Tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polikarbonat-tabak-1.jpg?v=1795972038",
+   "puan": 86.99,
+   "kenar_beyaz": 0.01,
+   "doku": 58.6,
+   "renk": 0.139,
+   "oran": 1.0
+  },
+  {
+   "handle": "nice-match-artizan-bitki-cayi-cesitleri",
+   "tur": "Artizan Bitki Çayı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/nice-match-artizan-bitki-cayi-hibiscus-lemonade-tea-limonlu-hibiskus-cayi-50-g-teneke.png?v=1795969991",
+   "puan": 86.53,
+   "kenar_beyaz": 0.0,
+   "doku": 13.2,
+   "renk": 0.513,
+   "oran": 0.9
+  },
+  {
+   "handle": "metal-2-katli-6-bolmeli-surup-standi",
+   "tur": "Sos Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/metal-2-katli-6-bolmeli-surup-standi-2.webp?v=1795965350",
+   "puan": 86.27,
+   "kenar_beyaz": 0.074,
+   "doku": 85.8,
+   "renk": 0.16,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-exclusive-prisma-polikarbonat-goblet",
+   "tur": "Kadeh",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-exclusive-prisma-polikarbonat-goblet-2.png?v=1795971946",
+   "puan": 86.27,
+   "kenar_beyaz": 0.003,
+   "doku": 55.7,
+   "renk": 0.148,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-goblet-460-ml",
+   "tur": "Kadeh",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-goblet-460-ml-2.jpg?v=1795971981",
+   "puan": 85.63,
+   "kenar_beyaz": 0.007,
+   "doku": 38.8,
+   "renk": 0.278,
+   "oran": 1.0
+  },
+  {
+   "handle": "beyaz-plastik-cukur-tabak-19-cm",
+   "tur": "Tabak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-plastik-cukur-tabak-19-cm-2.jpg?v=1795972046",
+   "puan": 85.12,
+   "kenar_beyaz": 0.002,
+   "doku": 80.0,
+   "renk": 0.087,
+   "oran": 1.0
+  },
+  {
+   "handle": "eska-aile-seffaf-kilitli-doypack",
+   "tur": "Doypack",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-kilitli-doypack-2.jpg?v=1795968578",
+   "puan": 85.01,
+   "kenar_beyaz": 0.0,
+   "doku": 100.7,
+   "renk": 0.084,
+   "oran": 1.0
+  },
+  {
+   "handle": "3-katli-6-bolmeli-surup-standi-model-1-siyah-barista-kahve-sos-duzenleyici-organizer1",
+   "tur": "Şurup Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/3-katli-6-bolmeli-surup-standi-3.png?v=1795973158",
+   "puan": 84.93,
+   "kenar_beyaz": 0.002,
+   "doku": 80.8,
+   "renk": 0.084,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-bodega-bardak-250-ml",
+   "tur": "Plastik Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-bodega-bardak-250-ml-2.png?v=1795972241",
+   "puan": 84.3,
+   "kenar_beyaz": 0.0,
+   "doku": 66.9,
+   "renk": 0.072,
+   "oran": 1.0
+  },
+  {
+   "handle": "ekonomik-amerikan-servis-90-gr",
+   "tur": "",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ekonomik-amerikan-servis-90-gr-2.png?v=1795971160",
+   "puan": 81.68,
+   "kenar_beyaz": 0.003,
+   "doku": 54.2,
+   "renk": 0.125,
+   "oran": 1.3
+  },
+  {
+   "handle": "cook-premium-filtre-kahve-kagidi",
+   "tur": "Kahve Filtresi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-premium-filtre-kahve-kagidi-1.webp?v=1795972904",
+   "puan": 80.36,
+   "kenar_beyaz": 0.044,
+   "doku": 71.1,
+   "renk": 0.077,
+   "oran": 0.79
+  },
+  {
+   "handle": "cook-muffin-kek-kalibi-40-li",
+   "tur": "Kek Kapsülü",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-muffin-kek-kalibi-40li-2.webp?v=1795973052",
+   "puan": 80.18,
+   "kenar_beyaz": 0.147,
+   "doku": 44.3,
+   "renk": 0.276,
+   "oran": 0.75
+  },
+  {
+   "handle": "seffaf-duz-kapak-mc-12-kapagi-60-x-60-mm",
+   "tur": "Kapak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-duz-kapak-mc-12-kapagi-60x60-mm-2.jpg?v=1795971995",
+   "puan": 80.02,
+   "kenar_beyaz": 0.021,
+   "doku": 48.3,
+   "renk": 0.123,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-duz-kapak-mc-24-kapagi-74-x-74-mm",
+   "tur": "Kapak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-duz-kapak-mc-24-kapagi-74x74-mm-2.jpg?v=1795971997",
+   "puan": 80.02,
+   "kenar_beyaz": 0.021,
+   "doku": 48.3,
+   "renk": 0.123,
+   "oran": 1.0
+  },
+  {
+   "handle": "rubikap-mini-polistiren-kap",
+   "tur": "Tatlı Kasesi",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-mini-polistiren-kap-1.jpg?v=1795972004",
+   "puan": 80.02,
+   "kenar_beyaz": 0.021,
+   "doku": 48.3,
+   "renk": 0.123,
+   "oran": 1.0
+  },
+  {
+   "handle": "baskili-sargili-kurdan",
+   "tur": "Kürdan",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/baskili-sargili-kurdan-havada-ikili-mockup.png?v=1796218591",
+   "puan": 76.61,
+   "kenar_beyaz": 0.0,
+   "doku": 20.6,
+   "renk": 0.272,
+   "oran": 1.0
+  },
+  {
+   "handle": "karton-bardak-beyaz-9-oz-50-adet",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-karton-bardak-9-oz-270-ml-2.webp?v=1795965427",
+   "puan": 75.74,
+   "kenar_beyaz": 0.0,
+   "doku": 32.1,
+   "renk": 0.162,
+   "oran": 1.0
+  },
+  {
+   "handle": "bardak-tutacagi-8-9-12-oz-25-adet",
+   "tur": "Bardak Tutacağı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bardak-tutacagi-8-9-12-25-adet-12-oz-350-ml-3.webp?v=1795965526",
+   "puan": 75.74,
+   "kenar_beyaz": 0.0,
+   "doku": 32.1,
+   "renk": 0.162,
+   "oran": 1.0
+  },
+  {
+   "handle": "bardak-tutacagi-14-16-oz-25-adet",
+   "tur": "Bardak Tutacağı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/bardak-tutacagi-14-16-25-adet-16-oz-480-ml-2.webp?v=1795965528",
+   "puan": 75.74,
+   "kenar_beyaz": 0.0,
+   "doku": 32.1,
+   "renk": 0.162,
+   "oran": 1.0
+  },
+  {
+   "handle": "cook-strec-film",
+   "tur": "Streç Film",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-strec-film-30-cm-x-33-m-1.webp?v=1795972844",
+   "puan": 73.82,
+   "kenar_beyaz": 0.0,
+   "doku": 31.9,
+   "renk": 0.159,
+   "oran": 0.79
+  },
+  {
+   "handle": "cook-dogada-cozunur-buzd-pos-24-x-38-cm",
+   "tur": "Buzdolabı Poşeti",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/cook-dogada-cozunur-buzd-pos-24x38-cm-3.webp?v=1795973004",
+   "puan": 72.82,
+   "kenar_beyaz": 0.0,
+   "doku": 27.0,
+   "renk": 0.183,
+   "oran": 0.79
+  },
+  {
+   "handle": "karton-bardak-tutacagi",
+   "tur": "",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/karton-bardak-tutacagi-sleeve-4.png?v=1795971197",
+   "puan": 72.66,
+   "kenar_beyaz": 0.0,
+   "doku": 21.7,
+   "renk": 0.198,
+   "oran": 1.0
+  },
+  {
+   "handle": "seffaf-plastik-bardak",
+   "tur": "Plastik Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/1f19e7178bd10d05e8d0cadb75c7f72a.jpg?v=1796315812",
+   "puan": 72.17,
+   "kenar_beyaz": 0.0,
+   "doku": 31.1,
+   "renk": 0.138,
+   "oran": 0.79
+  },
+  {
+   "handle": "exclusive-sampanya-kovasi-28-x-24-x-25-cm-5l",
+   "tur": "Buz Kovası",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/exclusive-sampanya-kovasi-28x24x25-cm-5l-1.png?v=1795971936",
+   "puan": 71.12,
+   "kenar_beyaz": 0.0,
+   "doku": 31.7,
+   "renk": 0.088,
+   "oran": 1.0
+  },
+  {
+   "handle": "karton-bardak-sicak-i-cecek",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/baskili-karton-bardak-4.webp?v=1795972757",
+   "puan": 70.92,
+   "kenar_beyaz": 0.001,
+   "doku": 29.6,
+   "renk": 0.103,
+   "oran": 1.0
+  },
+  {
+   "handle": "baskili-baharatlar-ve-tuz",
+   "tur": "Baharat",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/IMG_2675-1024x998.jpg?v=1796072473",
+   "puan": 67.44,
+   "kenar_beyaz": 0.006,
+   "doku": 31.0,
+   "renk": 0.056,
+   "oran": 1.03
+  },
+  {
+   "handle": "premium-pure-matcha-premium-saf-matcha",
+   "tur": "Matcha Çayı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/nice-match-premium-saf-matcha-1.png?v=1795970183",
+   "puan": 67.02,
+   "kenar_beyaz": 0.0,
+   "doku": 22.3,
+   "renk": 0.111,
+   "oran": 0.9
+  },
+  {
+   "handle": "pro-cook-cay-makinesi",
+   "tur": "Çay Kazanı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/pro-cook-cay-makinesi-2.jpg?v=1795972533",
+   "puan": 66.21,
+   "kenar_beyaz": 0.0,
+   "doku": 13.6,
+   "renk": 0.158,
+   "oran": 1.0
+  }
+ ]
+}

@@ -450,7 +450,8 @@ def ornek(veri, tema=None, kapak=None, renk=None):
         nos = sorted(sayfalar)
         secim = [("kapak", nos[0]), ("siparis", nos[-1])]
     return {"meta": k.get("meta"), "tema": k.get("tema") or tema_adi(tema), "kapak": (k.get("meta") or {}).get("kapak"),
-            "renk": (k.get("meta") or {}).get("renk"), "temalar": k.get("temalar") or temalar(), "css": k.get("css") or "",
+            "renk": (k.get("meta") or {}).get("renk"), "sayfa_boyu": k.get("sayfa_boyu") or [210.0, 297.0],
+            "temalar": k.get("temalar") or temalar(), "css": k.get("css") or "",
             "sayfa_sayisi": k.get("sayfa_sayisi"), "sayfalar": [{"ad": a, "no": n} for a, n in secim],
             "html": "".join(sayfalar[n] for _a, n in secim)}
 

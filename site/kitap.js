@@ -151,7 +151,7 @@ function cozumle(veri){
   var meta=o.meta&&typeof o.meta==="object"?o.meta:{};
   return{sayfalar:sayfalar,css:css,dizin:Array.isArray(o.dizin)?o.dizin:[],bantlar:Array.isArray(o.bantlar)?o.bantlar:[],aileler:ail,
     kaynak:meta.kaynak||o.kaynak||"",zaman:meta.zaman||o.zaman||null,iletisim:o.iletisim&&typeof o.iletisim==="object"?o.iletisim:null,
-    tema:o.tema||meta.tema||""};
+    tema:o.tema||meta.tema||"",boyut:Array.isArray(o.sayfa_boyu)&&o.sayfa_boyu.length===2&&o.sayfa_boyu[0]>0&&o.sayfa_boyu[1]>0?o.sayfa_boyu:null};
 }
 
 /* bölüm (tür) ve bant bilgilerini tamamla: eksikse sayfaların kendi işaretlemesinden türet */
@@ -308,13 +308,24 @@ function kaydirmaAyarla(){
   E.ic.style.transform=x?"translateX("+x+"px)":"";
 }
 
+/* sayfa boyu (mm): dikey A4 210 × 297, yatay tema 297 × 210; ölçek, yayılar ve baskı buna göre */
+function sayfaBoyu(b){
+  if(!b)return;
+  PW=b[0]*MM;PH=b[1]*MM;
+  de.style.setProperty("--sw",b[0]+"mm");de.style.setProperty("--sh",b[1]+"mm");
+  de.classList.toggle("k-yatay",b[0]>b[1]);
+  var st=$("k-sayfa-boyu")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-boyu"}));
+  st.textContent=b[0]>b[1]?"@page{size:A4 landscape;margin:0}":"";
+  S.boyut="";
+}
 /* ---------- ölçek ve yerleşim ---------- */
 function olc(){
   var w=E.sahneKap.clientWidth,h=E.sahneKap.clientHeight;
   if(!w||!h)return;
   S.boyut=w+"x"+h;
   var dar=w<640;
-  var ikili=qs.get("tek")==="1"?false:(qs.get("cift")==="1"?true:(w>=h*1.02&&w>=600));
+  var yatay=PW>PH;   // yatay sayfa: iki sayfa yan yana ancak geniş ekranda
+  var ikili=qs.get("tek")==="1"?false:(qs.get("cift")==="1"?true:(yatay?(w>=h*1.7&&w>=900):(w>=h*1.02&&w>=600)));
   var padX=dar?(GM?6:8):(ikili?72:64),padY=dar?10:(GM?14:22);
   if(ikili!==S.ikili||!S.yayilar.length){
     var simdiki=S.yayilar.length?(yayiSayfalari(S.cur)[0]||1):S.baslangic||1;
@@ -926,7 +937,7 @@ function yukseklikBildir(){
   if(!GM||W.parent===W)return;
   var w=de.clientWidth;if(!w||w===sonGenislik)return;sonGenislik=w;
   var ust=E.ust.offsetHeight,alt=$("k-alt").offsetHeight;
-  var ikili=w>=600,dar=w<640;
+  var ikili=PW>PH?w>=900:w>=600,dar=w<640;
   var padX=dar?6:(ikili?72:64),padY=dar?10:14;
   var s=(w-2*padX)/((ikili?2:1)*PW);
   var h=Math.round(ust+alt+PH*s+2*padY+2);
@@ -980,6 +991,7 @@ function yukle(){
     if(!c.sayfalar.length)throw new Error("Yanıtta sayfa bulunamadı");
     S.sayfalar=c.sayfalar;S.N=c.sayfalar.length;S.dizin=c.dizin;S.bantlar=c.bantlar;S.aileler=c.aileler;S.kaynak=c.kaynak;S.zaman=c.zaman;S.metin=null;
     S.iletisim=c.iletisim;S.tema=c.tema;if(c.tema)de.setAttribute("data-tema",c.tema);
+    sayfaBoyu(c.boyut);
     var st=$("k-sayfa-css")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-css"}));
     st.textContent=kapsamla(c.css,".kk");
     bolumleriTamamla();

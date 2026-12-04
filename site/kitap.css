@@ -89,8 +89,8 @@ html.k-bekliyor .k-ust .k-btn:not(#k-pdf):not(#k-liste),html.k-bekliyor .k-no,ht
 .k-park{position:absolute;left:0;top:0;width:var(--pw);height:var(--ph);visibility:hidden;pointer-events:none;z-index:-1}
 .k-park>.k-sayfa{position:absolute;left:0;top:0}
 .k-sayfa{position:relative;width:var(--pw);height:var(--ph);overflow:hidden;background:#fff}
-.k-olcek{position:absolute;left:0;top:0;width:210mm;height:297mm;transform:scale(var(--s));transform-origin:0 0}
-.k-olcek>section,.k-olcek>.sayfa{margin:0!important;box-shadow:none!important;width:210mm;height:297mm}
+.k-olcek{position:absolute;left:0;top:0;width:var(--sw,210mm);height:var(--sh,297mm);transform:scale(var(--s));transform-origin:0 0}
+.k-olcek>section,.k-olcek>.sayfa{margin:0!important;box-shadow:none!important;width:var(--sw,210mm);height:var(--sh,297mm)}
 /* sırt gölgesi */
 .k-kitap:not(.tek) .k-yuva--sol>.k-sayfa::after,.k-kitap:not(.tek) .k-yuva--sag>.k-sayfa::after{content:"";position:absolute;top:0;bottom:0;width:7%;
   pointer-events:none;z-index:3}

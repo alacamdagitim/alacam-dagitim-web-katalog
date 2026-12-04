@@ -9,7 +9,7 @@ verisinden kurulan yapılarla (yeni / kaybolan tür, 150 tür, 400 satırlı tü
 yapılarla çağrılır. Beklenen: hiçbir durumda istisna yok, sayfa sayısı geçerli (kapak + içindekiler + her harf bandı için
 açılış + marka dizini + sipariş sayfası en az), her A4 sayfa sözleşmedeki kabı taşır, içindekiler bütün türleri ve marka
 dizini bütün tür × marka çiftlerini sayfa numarasıyla verir, hiçbir satır kaybolmaz, dosya yazılmaz.
-Beş tasarım teması (secki, canli, klasik, vitrin, gorsel) gerçek ve değiştirilmiş veriyle, Seçki ayrıca her kapak (sade, serit,
+Sekiz tasarım teması (secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel) gerçek ve değiştirilmiş veriyle, Seçki ayrıca her kapak (sade, serit,
 kartlar) × her palet (sakin, gecis, marka, canli) ile aynı kontrollerden geçer. Ayrıca: üretilen
 HTML/CSS/JS ile site/ altındaki statik dosyalarda ok karakteri (U+2190–U+21FF, U+2B00–U+2BFF; telefonlarda emoji olur) yoktur,
 kalabalık aileler (SATIR_ESIK ve üstü) satır olarak çizilir, iletişim bilgileri kapakta, her içerik sayfasının altında, bant
@@ -496,7 +496,9 @@ def ek_kontroller(out):
 
 
 # tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
-TARAYICI_TASARIMLARI = list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK]
+TARAYICI_TASARIMLARI = (list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK] +
+                        ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["yatay|serit|marka", "yatay|kartlar|marka",
+                                                                             "urunkarti|serit|marka", "satir|kartlar|sakin"])
 
 
 def tarayici_denetimi(out):

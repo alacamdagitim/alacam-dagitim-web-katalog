@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alaçam Dağıtım · Ürün Kataloğu 2027 · Tasarım seçenekleri</title>
-<meta name="description" content="Alaçam Dağıtım ürün kataloğunun tasarım seçenekleri: önerilen Seçki, kapak ve renk seçenekleri, önceki temalar.">
+<meta name="description" content="Alaçam Dağıtım ürün kataloğunun tasarım seçenekleri: Rubikap'tan esinlenen üç düzen, Seçki, kapak ve renk seçenekleri, önceki temalar.">
 <meta name="theme-color" content="#111111">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -35,6 +35,10 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 .giris p b{color:var(--i)}
 .bl{margin:22px 0 30px;background:#fff;border-top:6px solid var(--i)}
 .bl--ana{border-top-color:var(--y)}
+.bl--rb{border-top-color:var(--i);background:#f7f6f2}
+.bl--rb>.bl-b{background:#fff}
+.bl--alt{margin:0;border-top:1px solid var(--l)}
+.iz--5{grid-template-columns:repeat(2,minmax(0,1fr))}
 .bl-b{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding:16px 16px 14px;border-bottom:1px solid var(--l)}
 .bl-b h2{font-size:24px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .bl-b h2 em{font:700 11px var(--fb);font-style:normal;letter-spacing:.1em;text-transform:uppercase;background:var(--y);padding:3px 7px}
@@ -83,6 +87,7 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
   .bl-b{padding:18px 20px 16px}
 }
 @media (min-width:1280px){.iz--p{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:900px){.iz--5{grid-template-columns:repeat(5,minmax(0,1fr))}.iz--y{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:639.98px){.hd nav .btn:first-child{display:none}.hd img{height:26px}.btn{min-height:40px;padding:0 12px;font-size:13.5px}}
 .gm .hd{display:none}
 </style>
@@ -97,7 +102,7 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 <main class="w" id="main">
   <section class="giris">
     <h1>Tasarım seçenekleri</h1>
-    <p>Aynı canlı veri, birkaç tasarım. Önerimiz <b>Seçki</b>: Canlı'nın düzeni, Klasik'in bant açılışları, Görsel'in büyük fotoğraflı tür başlıkları, sakin renkler ve sade kapak. Altında kapak ve renk seçenekleri, en altta önceki temalar. Bir sayfaya tıklayınca katalog o seçimle, o sayfada açılır; her seçeneğin adres parametreleri altında yazılı, paylaşmak için kopyalayabilirsiniz.</p>
+    <p>Aynı canlı veri, birkaç tasarım. En üstte Rubikap kataloğundan esinlenen üç yeni seçenek (<b>Satır</b>, <b>Ürün kartı</b>, <b>Yatay</b>); altında önerimiz <b>Seçki</b>: Canlı'nın düzeni, Klasik'in bant açılışları, Görsel'in büyük fotoğraflı tür başlıkları, sakin renkler ve sade kapak. Altında kapak ve renk seçenekleri, en altta önceki temalar. Bir sayfaya tıklayınca katalog o seçimle, o sayfada açılır; her seçeneğin adres parametreleri altında yazılı, paylaşmak için kopyalayabilirsiniz.</p>
   </section>
   <div id="pano"><p class="yuk" style="height:120px">Yükleniyor…</p></div>
   <p class="alt">Varsayılan seçim <code>veri/kaynak/tasarim.json</code> dosyasında: <code>"varsayilan"</code> (tema) ve <code>"secki": {"kapak": …, "renk": …}</code>. Adresle: <code>index.html?tema=secki&amp;kapak=serit&amp;renk=gecis</code>; liste görünümünde <code>liste.html?tema=secki&amp;renk=gecis</code>; gömülü <code>&amp;gomulu=1</code>, baskı <code>&amp;yazdir=1</code>.</p>
@@ -107,14 +112,14 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 "use strict";
 var d=document,API=d.documentElement.getAttribute("data-api")||"/api/katalog";
 var GM=/[?&]gomulu=1(&|$)/.test(location.search);
-var AD={kapak:"Kapak",acilis:"Bant açılışı",icerik:"İçerik sayfası",surup:"Şurup",siparis:"Sipariş ve iletişim"};
+var AD={kapak:"Kapak",acilis:"Bant açılışı",icerik:"İçerik, birkaç marka",surup:"Şurup",siparis:"Sipariş ve iletişim"};
 var OK='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 var OK_A='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8.5 10 4.5"/></svg>';
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 /* seçim -> adres parametreleri (hepsi açık yazılır: paylaşılan adres varsayılan değişse de aynı tasarımı açar) */
 function par(s){var a=["tema="+s.tema];if(s.kapak)a.push("kapak="+s.kapak);if(s.renk)a.push("renk="+s.renk);return a.join("&")}
 function adres(s,hash){return"index.html?"+par(s)+(GM?"&gomulu=1":"")+(hash||"")}
-function olcekle(){[].forEach.call(d.querySelectorAll(".mp-k"),function(k){k.style.setProperty("--s",String(k.clientWidth/(210*96/25.4)))})}
+function olcekle(){[].forEach.call(d.querySelectorAll(".mp-k"),function(k){k.style.setProperty("--s",String(k.clientWidth/((+k.getAttribute("data-w")||210)*96/25.4)))})}
 var ro=window.ResizeObserver?new ResizeObserver(olcekle):null;
 var bellek={};
 function ornek(s){var k=par(s);if(!bellek[k])bellek[k]=fetch(API+"?p=ornek&"+k,{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()});return bellek[k]}
@@ -125,12 +130,14 @@ function doldur(kap,s,yaz){
     var tpl=d.createElement("template");tpl.innerHTML=j.html||"";
     var css=String(j.css||"").replace(/:root/g,":host").replace(/@page[^{]*\{[^}]*\}/g,"");
     var no={};(j.sayfalar||[]).forEach(function(o){no[o.ad]=o.no});
+    var sb=Array.isArray(j.sayfa_boyu)?j.sayfa_boyu:[210,297];
     if(yaz)yaz(j);
     [].forEach.call(kap.querySelectorAll(".mp"),function(f){
       var n=no[f.getAttribute("data-ad")];var pg=n&&tpl.content.querySelector('section.sayfa[data-no="'+n+'"]');
       var k=f.querySelector(".mp-k");
+      k.setAttribute("data-w",sb[0]);k.style.aspectRatio=sb[0]+"/"+sb[1];
       if(!pg){k.innerHTML='<div class="yuk">Sayfa yok</div>';return}
-      k.innerHTML="";var kok=d.createElement("div");kok.className="kok";k.appendChild(kok);
+      k.innerHTML="";var kok=d.createElement("div");kok.className="kok";kok.style.width=sb[0]+"mm";kok.style.height=sb[1]+"mm";k.appendChild(kok);
       var sh=kok.attachShadow?kok.attachShadow({mode:"open"}):kok;
       sh.innerHTML="<style>"+css+":host{display:block}.pg{margin:0;box-shadow:none}</style>";
       var kopya=d.importNode(pg,true);kopya.removeAttribute("id");
@@ -162,6 +169,20 @@ function kur(j){
   var g1=d.createElement("div");g1.className="iz iz--4";g1.innerHTML=["kapak","acilis","icerik","siparis"].map(function(a){return fig(sk,a)}).join("");
   b1.appendChild(g1);pano.appendChild(b1);
   doldur(g1,sk,function(o){b1.querySelector(".n1").textContent=o.sayfa_sayisi?o.sayfa_sayisi+" sayfa":""});
+  /* 1b. Rubikap'tan esinlenen seçenekler */
+  var rb=d.createElement("section");rb.className="bl bl--rb";
+  rb.innerHTML='<div class="bl-b"><div><h2>Rubikap\'tan esinlenen seçenekler</h2><p>Tek vurgu rengi, ince gri üst şerit, kalın alt şerit, bol beyaz alan; gri zeminli bant açılışları, iki ağırlıklı başlıklar. Üç düzen: satırlar, ürün kartları ve yatay sayfa. Varsayılan renk siyah ve sarı (<code>renk=marka</code>); <code>renk=sakin</code> ile de açılabilir.</p></div></div>';
+  pano.insertBefore(rb,pano.firstChild);
+  ["satir","urunkarti","yatay"].forEach(function(ad){
+    var t=T[ad];if(!t)return;
+    var s={tema:ad,kapak:t.kapak,renk:t.renk},s2={tema:ad,kapak:t.kapak,renk:"sakin"};
+    var b=blok("bl--alt",esc(t.baslik),' <small class="n"></small>',esc(t.aciklama),s,true);
+    b.querySelector(".bl-a").insertAdjacentHTML("afterbegin",'<a class="btn" href="'+esc(adres(s2))+'">Sakin renkle</a>');
+    var g=d.createElement("div");g.className="iz iz--5"+(ad==="yatay"?" iz--y":"");
+    g.innerHTML=["kapak","acilis","icerik","surup","siparis"].map(function(a){return fig(s,a)}).join("");
+    b.appendChild(g);rb.appendChild(b);
+    doldur(g,s,function(o){b.querySelector(".n").textContent=o.sayfa_sayisi?o.sayfa_sayisi+" sayfa":""});
+  });
   /* 2. kapaklar */
   var b2=blok("","Kapak seçenekleri","","Seçki üzerinde üç kapak. <code>?kapak=</code> her temayla çalışır.",null,false);
   var g2=d.createElement("div");g2.className="iz iz--3";
@@ -189,7 +210,7 @@ function kur(j){
   var yuklendi=false;
   on.addEventListener("toggle",function(){
     if(!on.open||yuklendi)return;yuklendi=true;
-    (j.temalar||[]).filter(function(t){return t.ad!=="secki"}).forEach(function(t){
+    (j.temalar||[]).filter(function(t){return["secki","satir","urunkarti","yatay"].indexOf(t.ad)<0}).forEach(function(t){
       var s={tema:t.ad,kapak:t.kapak,renk:t.renk};
       var b=blok("",esc(t.baslik),' <small class="n"></small>',esc(t.aciklama),s,true);
       var g=d.createElement("div");g.className="iz iz--4";g.innerHTML=["kapak","acilis","icerik","siparis"].map(function(a){return fig(s,a)}).join("");
