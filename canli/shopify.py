@@ -25,13 +25,39 @@ MAKS_MALIYET = 1000
 
 
 class ShopifyHatasi(Exception):
-    def __init__(self, kod, ileti=""):
+    def __init__(self, kod, ileti="", shopify_iletisi=None):
         super().__init__(kod)
         self.kod = kod
         self.ileti = ileti or kod
+        self.shopify_iletisi = temizle(shopify_iletisi) if shopify_iletisi else None   # /api/durum'da gösterilir
 
     def __str__(self):
         return self.kod
+
+
+_GIZLI = (re.compile(r"https?://\S+"), re.compile(r"\bshp[a-z]{2}_[A-Za-z0-9]+"),
+          re.compile(r"\b[A-Fa-f0-9]{32,}\b"), re.compile(r"\b[A-Za-z0-9_\-]{40,}\b"))
+
+
+def temizle(ileti, sinir=240):
+    """Shopify'ın döndürdüğü hata metni -> gösterilebilir kısa metin (adres, belirteç, uzun anahtar yok)."""
+    if isinstance(ileti, (list, tuple)):
+        ileti = " | ".join(str(x) for x in ileti if x)
+    s = str(ileti or "")
+    for r in _GIZLI:
+        s = r.sub("[gizlendi]", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:sinir] or None
+
+
+def _hata_iletileri(errors):
+    out = []
+    for e in errors if isinstance(errors, list) else []:
+        if isinstance(e, dict):
+            m = e.get("message")
+            c = ((e.get("extensions") or {}).get("code"))
+            out.append(("%s: %s" % (c, m)) if c and m else (m or c or ""))
+    return out
 
 
 def ayarlar(env=None):
@@ -176,13 +202,14 @@ class Istemci:
                 self.bekle(delay)
                 continue
             if "MAX_COST_EXCEEDED" in codes:
-                raise ShopifyHatasi("max_cost_exceeded")
+                raise ShopifyHatasi("max_cost_exceeded", "", _hata_iletileri(errors))
             if "ACCESS_DENIED" in codes:
-                raise ShopifyHatasi("access_denied", "Shopify okuma izinleri eksik.")
+                raise ShopifyHatasi("access_denied", "Shopify okuma izinleri eksik.", _hata_iletileri(errors))
             if status >= 500 or status == 0:
                 raise ShopifyHatasi("shopify_unavailable", "Shopify verisi okunamadı.")
             if status != 200 or not isinstance(body, dict) or errors or not isinstance(body.get("data"), dict):
-                raise ShopifyHatasi("query_failed", "Shopify sorgusu tamamlanamadı.")
+                raise ShopifyHatasi("query_failed", "Shopify sorgusu tamamlanamadı.",
+                                    _hata_iletileri(errors) or ("HTTP %s" % status))
             return body["data"]
 
 
@@ -303,6 +330,7 @@ def _toplu_oku(ist):
     try:
         cur = (ist.sorgu(TOPLU_SIMDIKI) or {}).get("currentBulkOperation")
     except ShopifyHatasi as e:
+        tum_urunleri_oku.son_denemeler.append(deneme_kaydi("toplu_simdiki", e))
         if e.kod in ("timeout", "authentication_failed", "shopify_unavailable"):
             raise
         cur = None
@@ -316,7 +344,9 @@ def _toplu_oku(ist):
         data = ist.sorgu(TOPLU_BASLAT, {"q": TOPLU_SORGU}, yazma=True)
         res = data.get("bulkOperationRunQuery") or {}
         if res.get("userErrors") or not (res.get("bulkOperation") or {}).get("id"):
-            raise ShopifyHatasi("bulk_rejected", "Toplu okuma başlatılamadı.")
+            ue = ["%s%s" % (("/".join(map(str, u.get("field") or [])) + ": ") if u.get("field") else "", u.get("message"))
+                  for u in res.get("userErrors") or [] if isinstance(u, dict)]
+            raise ShopifyHatasi("bulk_rejected", "Toplu okuma başlatılamadı.", ue or "bulkOperation boş")
         op_id = res["bulkOperation"]["id"]
     aralik = 1.0
     while True:
@@ -328,7 +358,8 @@ def _toplu_oku(ist):
                 return []
             return _jsonl_indir(ist, url)
         if st in ("FAILED", "CANCELED", "CANCELING", "EXPIRED") or st is None:
-            raise ShopifyHatasi("bulk_failed", "Toplu okuma tamamlanamadı.")
+            raise ShopifyHatasi("bulk_failed", "Toplu okuma tamamlanamadı.",
+                                "status=%s errorCode=%s" % (st, node.get("errorCode")))
         ist._sure_kontrol(aralik + 3)
         ist.bekle(aralik)
         aralik = min(3.0, aralik * 1.5)
@@ -404,14 +435,22 @@ def tum_urunleri_oku(ist=None, yol=None):
     yol: None (önce toplu, olmazsa sayfalı), "toplu" ya da "sayfali"."""
     ist = ist or Istemci(ayarlar())
     hamlar, kullanilan = None, None
+    tum_urunleri_oku.son_denemeler = denemeler = []
     if yol in (None, "toplu"):
         try:
             hamlar, kullanilan = _toplu_oku(ist), "toplu"
+            denemeler.append({"yol": "toplu", "kod": "tamam"})
         except ShopifyHatasi as e:
+            denemeler.append(deneme_kaydi("toplu", e))
             if yol == "toplu" or e.kod in ("timeout", "authentication_failed", "configuration_missing"):
                 raise
     if hamlar is None:
-        hamlar, kullanilan = _sayfali_oku(ist), "sayfali"
+        try:
+            hamlar, kullanilan = _sayfali_oku(ist), "sayfali"
+            denemeler.append({"yol": "sayfali", "kod": "tamam"})
+        except ShopifyHatasi as e:
+            denemeler.append(deneme_kaydi("sayfali", e))
+            raise
     etkin = [h for h in hamlar if (h.get("status") or "ACTIVE") == "ACTIVE"]
     yayinda = [h for h in etkin if h.get("onlineStoreUrl")]
     if not yayinda and etkin:
@@ -422,6 +461,14 @@ def tum_urunleri_oku(ist=None, yol=None):
 
 
 tum_urunleri_oku.son_yol = None
+tum_urunleri_oku.son_denemeler = []
+
+
+def deneme_kaydi(yol, e):
+    d = {"yol": yol, "kod": getattr(e, "kod", "beklenmeyen_hata")}
+    if getattr(e, "shopify_iletisi", None):
+        d["ileti"] = e.shopify_iletisi
+    return d
 
 
 def menu_oku(ist=None, handle="main-menu"):

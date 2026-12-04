@@ -35,9 +35,11 @@ RENKLER = ["#C2334D", "#E0782F", "#2F5BD3", "#7357C9", "#1597A8", "#2E8B57", "#D
 _kilit = threading.Lock()          # önbellek sözlükleri
 _okuma_kilidi = threading.Lock()   # aynı anda tek Shopify okuması
 _veri_onbellek = {"veri": None, "an": 0.0}
-_son_shopify = {"veri": None}
+_son_shopify = {"veri": None, "an": 0.0}
+_gorulen = {"veri": None, "an": 0.0}     # sayfa isteklerinin kendi ?p=veri önbelleğinden gördüğü son veri
 _onbellek = OrderedDict()     # (tür, sürüm) -> sonuç
 _son_durum = {}               # /api/durum için son okuma tanısı
+TANI_ALANLARI = ("okuma_yolu", "sure_sn", "istek_sayisi", "menu", "denemeler", "son_hata_denemeleri")
 
 
 def simdi_iso():
@@ -126,8 +128,9 @@ def _shopify_oku(son_tarih=None):
         menu = shopify.menu_oku(ist)
         mt = menu_metni(menu)
     _son_durum.update(okuma_yolu=getattr(shopify.tum_urunleri_oku, "son_yol", None), sure_sn=round(time.monotonic() - t0, 2),
-                      istek_sayisi=ist.istek_sayisi, menu=("shopify" if mt else ("okunamadi" if menu is None else "kullanilmadi")))
-    tani = {k: _son_durum.get(k) for k in ("okuma_yolu", "sure_sn", "istek_sayisi", "menu")}
+                      istek_sayisi=ist.istek_sayisi, menu=("shopify" if mt else ("okunamadi" if menu is None else "kullanilmadi")),
+                      denemeler=list(shopify.tum_urunleri_oku.son_denemeler))
+    tani = {k: _son_durum.get(k) for k in TANI_ALANLARI}
     return {"urunler": urunler, "kaynak": "shopify", "zaman": simdi_iso(), "menu_metni": mt, "tani": tani}
 
 
@@ -143,16 +146,18 @@ def veri_al(son_tarih=None, yedek_zorla=False):
                 v = _shopify_oku(son_tarih)
                 v["surum"] = _surum(v["urunler"], v["menu_metni"])
                 _veri_onbellek.update(veri=v, an=time.monotonic())
-                _son_shopify["veri"] = v
+                _son_shopify.update(veri=v, an=time.monotonic())
                 _son_durum.update(hata_kodu=None, son_basarili=v["zaman"])
                 return v
             except shopify.ShopifyHatasi as e:
                 hata = e.kod
             except Exception:  # noqa: BLE001 — ayrıntı yazılmaz (gizli bilgi içerebilir)
                 hata = "beklenmeyen_hata"
-            _son_durum.update(hata_kodu=hata, son_deneme=simdi_iso())
+            _son_durum.update(hata_kodu=hata, son_deneme=simdi_iso(),
+                              son_hata_denemeleri=list(shopify.tum_urunleri_oku.son_denemeler))
             if _son_shopify["veri"] is not None:  # bu süreçte daha önce okunmuş sağlam veri
                 v = dict(_son_shopify["veri"], hata_kodu=hata)
+                v["tani"] = dict(v.get("tani") or {}, son_hata_denemeleri=_son_durum.get("son_hata_denemeleri"))
                 return v
     elif not yedek_zorla:
         hata = "configuration_missing"
@@ -160,8 +165,23 @@ def veri_al(son_tarih=None, yedek_zorla=False):
     v = yedek_oku()
     if hata:
         v["hata_kodu"] = v.get("hata_kodu") or hata
+        v["tani"] = {"son_hata_denemeleri": _son_durum.get("son_hata_denemeleri")}
     v["surum"] = _surum(v["urunler"], v.get("menu_metni"))
     return v
+
+
+def surec_verisi():
+    """-> (bu süreçteki en yeni veri ya da None, yaşı sn). Shopify'a gitmez, beklemez."""
+    adaylar = [(x["an"], x["veri"]) for x in (_son_shopify, _gorulen) if x["veri"] is not None]
+    if not adaylar:
+        return None, float("inf")
+    an, v = max(adaylar, key=lambda a: a[0])
+    return v, time.monotonic() - an
+
+
+def gorulen_kaydet(v):
+    if isinstance(v, dict) and v.get("urunler"):
+        _gorulen.update(veri=v, an=time.monotonic())
 
 
 def veri_dogrula(d):
@@ -175,7 +195,7 @@ def veri_dogrula(d):
     if d.get("hata_kodu"):
         v["hata_kodu"] = str(d["hata_kodu"])[:60]
     if isinstance(d.get("tani"), dict):
-        v["tani"] = {k: d["tani"].get(k) for k in ("okuma_yolu", "sure_sn", "istek_sayisi", "menu")}
+        v["tani"] = {k: d["tani"].get(k) for k in TANI_ALANLARI}
     v["surum"] = d.get("surum") if isinstance(d.get("surum"), str) else _surum(v["urunler"], v["menu_metni"])
     return v
 
@@ -383,3 +403,11 @@ def liste_css(veri):
 
 def son_durum():
     return dict(_son_durum)
+
+
+def esitleme_ozeti(veri):
+    """/api/durum için eşitleme durumu (veri sözlüğündeki 'esitleme' kaydından; gizli bilgi yok)."""
+    e = veri.get("esitleme") if isinstance(veri, dict) else None
+    if not isinstance(e, dict):
+        return {"yenileme_suruyor": None, "sema": None}
+    return {k: e.get(k) for k in ("sema", "zaman", "tam_okuma", "kol_tarama", "yenileme_suruyor", "bekleyen")}

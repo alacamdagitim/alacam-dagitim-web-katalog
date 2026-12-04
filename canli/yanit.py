@@ -15,6 +15,7 @@ import zlib
 from canli import derle, shopify
 
 ONBELLEK = "public, s-maxage=60, stale-while-revalidate=604800"
+KISA = "public, s-maxage=15"   # yedek / geçici veriyle kurulan yanıt: kısa sürede yenisiyle değişir
 JSON_T = "application/json; charset=utf-8"
 HTML_T = "text/html; charset=utf-8"
 CSS_T = "text/css; charset=utf-8"
@@ -113,14 +114,20 @@ def kendi_verisi(h, zaman_asimi):
         return None
 
 
-def _veri(h, t0):
-    v = kendi_verisi(h, min(20.0, TOPLAM - (time.monotonic() - t0) - 25))
+def hazir_veri(h, zaman_asimi=3.0):
+    """Sayfalar ve /api/durum için: Shopify'ı HİÇ beklemeden eldeki en iyi veri.
+    Sıra: süreç içi taze veri (<120 sn) -> kendi ?p=veri önbelleği (kısa süre) -> süreç içi eski veri -> yedek dosya.
+    -> (veri, gecici): gecici=True ise yanıt kısa ömürlü önbelleklenmeli (yedek veriyle kuruldu)."""
+    v, yas = derle.surec_verisi()
+    if v is not None and yas < 120:
+        return v, v.get("kaynak") != "shopify"
+    k = kendi_verisi(h, zaman_asimi)
+    if k is not None:
+        derle.gorulen_kaydet(k)
+        return k, k.get("kaynak") != "shopify"
     if v is not None:
-        return v
-    kalan = TOPLAM - (time.monotonic() - t0) - 10   # yapı ve sayfa üretimi için ~10 sn bırak
-    if kalan < 8:
-        return derle.veri_al(yedek_zorla=True)
-    return derle.veri_al(son_tarih=time.monotonic() + kalan)
+        return v, v.get("kaynak") != "shopify"
+    return derle.veri_al(yedek_zorla=True), True
 
 
 # ------------------------------------------------------------------------------------------------
@@ -177,16 +184,17 @@ def katalog_get(h):
     try:
         if p == "veri":
             veri = derle.veri_al(son_tarih=t0 + 50)
+            gecici = veri.get("kaynak") != "shopify" or bool(veri.get("gecici"))
             durum, govde, tur = 200, veri_govdesi(veri), JSON_T
         else:
-            veri = _veri(h, t0)
+            veri, gecici = hazir_veri(h)
             durum, govde, tur = _katalog_uret(h, p, q, veri)
         ek = {"X-Katalog-Surum": str(veri.get("surum") or "")}
         if veri.get("hata_kodu"):
             ek["X-Katalog-Hata"] = str(veri["hata_kodu"])
-        if durum == 200:
+        if durum == 200 and not gecici:
             _son_saglam[anahtar] = (govde, tur, veri.get("kaynak"), ek)
-        return gonder(h, durum, govde, tur, veri.get("kaynak"), ek)
+        return gonder(h, durum, govde, tur, veri.get("kaynak"), ek, onbellek=KISA if gecici else ONBELLEK)
     except Exception:  # noqa: BLE001 — katalog sayfası 500 dönmez
         pass
     if anahtar in _son_saglam:
@@ -198,7 +206,7 @@ def katalog_get(h):
             durum, govde, tur = 200, veri_govdesi(veri), JSON_T
         else:
             durum, govde, tur = _katalog_uret(h, p, q, veri)
-        return gonder(h, durum, govde, tur, "yedek", {"X-Katalog-Durum": "yedek-derleme"})
+        return gonder(h, durum, govde, tur, "yedek", {"X-Katalog-Durum": "yedek-derleme"}, onbellek=KISA)
     except Exception:  # noqa: BLE001
         pass
     sade = {"hata": "gecici", "kaynak": "yedek"} if p in ("veri", "kitap", "arama") else None
@@ -212,7 +220,28 @@ def katalog_get(h):
 # ------------------------------------------------------------------------------------------------
 # /api/durum
 # ------------------------------------------------------------------------------------------------
+def _arka(fn, sure):
+    """fn'i ayrı iş parçacığında çalıştırır, en çok `sure` sn bekler -> (bitti, sonuç)."""
+    import threading
+    kutu = {}
+
+    def calis():
+        try:
+            kutu["s"] = fn()
+        except Exception as e:  # noqa: BLE001
+            kutu["e"] = e
+    t = threading.Thread(target=calis, daemon=True)
+    t.start()
+    t.join(max(0.0, sure))
+    if t.is_alive():
+        return False, None
+    if "e" in kutu:
+        raise kutu["e"]
+    return True, kutu.get("s")
+
+
 def durum_get(h):
+    """Her zaman ~3 sn içinde döner: Shopify okuması BEKLENMEZ; veri kendi ?p=veri önbelleğinden ya da yedekten."""
     t0 = time.monotonic()
     d = {"zaman": derle.simdi_iso()}
     sh = {"ayar_var": shopify.ayar_var(), "erisilebilir": False, "hata_kodu": None, "yetkiler": None}
@@ -227,42 +256,57 @@ def durum_get(h):
                       "yayin_kimligi": (_os.environ.get("VERCEL_DEPLOYMENT_ID") or "")[-8:] or None}
     except Exception:  # noqa: BLE001
         pass
-    if sh["ayar_var"]:
+
+    def yetki_oku():
+        ist = shopify.Istemci(shopify.ayarlar(), son_tarih=time.monotonic() + 2.2)
+        return shopify.yetkiler(ist)
+    import threading
+    yetki_kutu = {}
+
+    def yetki_calis():
         try:
-            ist = shopify.Istemci(shopify.ayarlar(), son_tarih=time.monotonic() + 12)
-            ad, scopes = shopify.yetkiler(ist)
-            sh.update(erisilebilir=True, magaza=ad, yetkiler=scopes,
-                      eksik_yetki=[s for s in ("read_products", "read_publications") if s not in scopes
-                                   and s.replace("read_", "write_") not in scopes],
-                      menu_yetkisi=any(s.endswith("online_store_navigation") for s in scopes))
+            yetki_kutu["s"] = yetki_oku()
         except shopify.ShopifyHatasi as e:
-            sh["hata_kodu"] = e.kod
+            yetki_kutu["kod"] = e.kod
         except Exception:  # noqa: BLE001
-            sh["hata_kodu"] = "beklenmeyen_hata"
+            yetki_kutu["kod"] = "beklenmeyen_hata"
+    yt = None
+    if sh["ayar_var"]:
+        yt = threading.Thread(target=yetki_calis, daemon=True)
+        yt.start()
     else:
         sh["hata_kodu"] = "configuration_missing"
     try:
-        veri = kendi_verisi(h, 15.0)
-        veri_yolu = "kendi-onbellek"
-        if veri is None:
-            veri = derle.veri_al(son_tarih=time.monotonic() + max(5.0, TOPLAM - 10 - (time.monotonic() - t0)))
-            veri_yolu = "surec-ici"
-        y = derle.yapi(veri)
-        ym = y.get("meta", {})
-        aile = ym.get("aile")
-        d.update(kaynak=veri.get("kaynak"), veri_yolu=veri_yolu, son_esitleme=veri.get("zaman"), surum=veri.get("surum"),
-                 veri_hata_kodu=veri.get("hata_kodu"), shopify_okumasi=veri.get("tani"),
-                 sayilar={"urun": len(veri["urunler"]), "satir": sum(len(p.get("rows") or []) for p in veri["urunler"]),
-                          "bolum": ym.get("bolum"), "yaprak": ym.get("yaprak"), "aile": aile,
-                          "sayfa_tahmini": ym.get("sayfa_tahmini")},
-                 menu_kaynagi="shopify" if veri.get("menu_metni") else "dosya",
-                 kontrol=ym.get("kontrol"), uyari_sayisi=len(ym.get("uyarilar") or []),
-                 uyarilar=(ym.get("uyarilar") or [])[:20])
+        veri, gecici = hazir_veri(h, 2.0)
+        d.update(kaynak=veri.get("kaynak"), veri_yolu="yedek" if gecici and veri.get("kaynak") != "shopify" else "hazir",
+                 son_esitleme=veri.get("zaman"), surum=veri.get("surum"), veri_hata_kodu=veri.get("hata_kodu"),
+                 shopify_okumasi=veri.get("tani"), esitleme=derle.esitleme_ozeti(veri),
+                 sayilar={"urun": len(veri["urunler"]), "satir": sum(len(p.get("rows") or []) for p in veri["urunler"])},
+                 menu_kaynagi="shopify" if veri.get("menu_metni") else "dosya")
+        bitti, y = _arka(lambda: derle.yapi(veri), 2.6 - (time.monotonic() - t0))
+        if bitti and y:
+            ym = y.get("meta", {})
+            d["sayilar"].update(bolum=ym.get("bolum"), yaprak=ym.get("yaprak"), aile=ym.get("aile"),
+                                sayfa_tahmini=ym.get("sayfa_tahmini"))
+            d.update(kontrol=ym.get("kontrol"), uyari_sayisi=len(ym.get("uyarilar") or []),
+                     uyarilar=(ym.get("uyarilar") or [])[:20])
+        else:
+            d["yapi"] = "hesaplaniyor"
         k = derle._onbellek.get(("kitap", veri.get("surum")))
         if k:
             d["sayilar"]["kitap_sayfa"] = k.get("sayfa_sayisi")
     except Exception:  # noqa: BLE001
         d["veri_hatasi"] = True
+    if yt is not None:
+        yt.join(max(0.0, 2.8 - (time.monotonic() - t0)))
+        if "s" in yetki_kutu:
+            ad, scopes = yetki_kutu["s"]
+            sh.update(erisilebilir=True, magaza=ad, yetkiler=scopes,
+                      eksik_yetki=[s for s in ("read_products", "read_publications") if s not in scopes
+                                   and s.replace("read_", "write_") not in scopes],
+                      menu_yetkisi=any(s.endswith("online_store_navigation") for s in scopes))
+        else:
+            sh["hata_kodu"] = yetki_kutu.get("kod") or "yanit_gecikti"
     sh.update({k: v for k, v in derle.son_durum().items() if k not in sh or sh[k] is None})
     d["shopify"] = sh
     d["sure_sn"] = round(time.monotonic() - t0, 2)
