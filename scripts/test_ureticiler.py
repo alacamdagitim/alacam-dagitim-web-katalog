@@ -565,6 +565,38 @@ def atmosfer_v2_kontrolleri(out):
     rs_ = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="secki")
     if "data-zm" in rs_["html"] or "crossorigin" in rs_["html"]:
         hatalar.append("başka temada zemin işareti")
+    # çizgiler (sahip, 4 Aralık: v2'nin yatay çizgileri ölçülü): aile adının üstünde 0,25 mm çizgi (2,75 mm ara), üst şeritte 0,2 mm kıl
+    # (4 mm boşluk), devam başlığından sonra 0,2 mm kıl; ölçüler tema tablosunda. Her aile başı (tam, küçük, tek ürün, föy) çizgiyle
+    # başlar; devam başında ve alt grupta çizgi yok; başka temada yok
+    olc = ku.TEMALAR["atmosfer"]["olcu"]
+    for k, v in (("FAM_KURAL", 0.25), ("FAM_KURAL_ARA", 2.75), ("RH_KIL", 0.2), ("RH_KIL_ARA", 4.0), ("DEVAM_KIL", 0.2)):
+        if olc.get(k) != v:
+            hatalar.append("çizgi ölçüsü %s %r (beklenen %r)" % (k, olc.get(k), v))
+    bas = re.findall(r'<div class="blk (?:dar )?(fam(?: fam--[a-z]+)*|tf)"[^>]*>(<i class="fk"|<div class="fh"><h3 class="fh-d">.*?</div>)?', h)
+    if not bas:
+        hatalar.append("aile başı bulunamadı")
+    for cls, ic in bas:
+        devam = "fam--d" in cls
+        if devam != ic.startswith('<div class="fh"><h3 class="fh-d">') or (not devam and ic != '<i class="fk"'):
+            hatalar.append("aile çizgisi: %s başı %s" % (cls, "devam kılı yok" if devam else "çizgiyle başlamıyor"))
+            break
+        if devam and ('class="dk"' not in ic or 'class="fk"' in ic):
+            hatalar.append("devam başlığı kılı yok ya da aile çizgisi var")
+            break
+    if h.count('class="fk"') != sum(1 for c, _i in bas if "fam--d" not in c) + h.count('class="how-l fam"'):
+        hatalar.append("aile çizgisi sayısı başlarla eşit değil (%d)" % h.count('class="fk"'))
+    if re.search(r'<tr class="sg[^"]*">(?:(?!</tr>).)*class="fk"', h):
+        hatalar.append("alt grup satırında aile çizgisi")
+    icerik_s = [s_ for s_ in re.split(r'(?=<section class="sayfa)', h) if 'class="ts ts--r"' in s_]
+    if not icerik_s or any('<i class="rh-c" aria-hidden="true"></i>' not in s_ for s_ in icerik_s):
+        hatalar.append("üst şerit kılı (rh-c) eksik")
+    if ".rh-c{display:block" not in r1["css"] or ".fk{display:block" not in r1["css"] or ".fam--d .dk{display:block" not in r1["css"]:
+        hatalar.append("çizgi CSS'i eksik")
+    if 'class="fk"' in rs_["html"] or 'class="dk"' in rs_["html"]:
+        hatalar.append("başka temada aile çizgisi / devam kılı")
+    wcss = wu.site_uret(YAPI, URUNLER, tema="atmosfer")["css"]
+    if ".fm{border-top:1px solid #16181D" not in wcss:
+        hatalar.append("liste görünümünde aile çizgisi (1 px #16181D) yok")
     # 2. dar kuralı: her dar aile koşulları sağlar; bloklarının hepsi dar çizilir; şartnamedeki örnekler
     ctx = ku.Ctx(ku.temiz_yapi(YAPI), ku.temiz_urunler(URUNLER))
     with ku.tema_baglami("atmosfer"):
@@ -588,6 +620,12 @@ def atmosfer_v2_kontrolleri(out):
                 if second is not None or dropped:
                     hatalar.append("dar aile 110 mm'ye sığmıyor: " + f.title)
         dar_ids = {f.aile_id for f in fams if f.dar}
+        # aile çizgisi başla birlikte: sayfa sonunda tablosuz kalan baş (çizgi + ad) yok
+        for p in pages:
+            bl = [b for b in p.get("blocks") or [] if b.get("type") in ("head", "seg", "cont", "tur", "leaf")]
+            if bl and bl[-1]["type"] == "head" and bl[-1]["fam"].segs and bl[-1]["fam"].layout != "single":
+                hatalar.append("aile başı sayfa sonunda yalnız: sayfa %s %s" % (p["no"], bl[-1]["fam"].title))
+                break
         for p in pages:
             for b in p.get("blocks") or []:
                 f = b.get("fam")
@@ -736,11 +774,14 @@ def tarayici_denetimi(out):
                         if not v3:
                             hatalar.append("v3 denetimi yok")
                         else:
-                            for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "merkez", "zemin", "isaret", "zebra"):
+                            for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "merkez", "zemin", "isaret", "zebra", "cizgi"):
                                 if v3[k]:
                                     hatalar.append("v3 %s %d: %s" % (k, len(v3[k]), json.dumps(v3[k][0], ensure_ascii=False)[:160]))
                             if v3["rowspan"]:
                                 hatalar.append("v3 rowspan %d" % v3["rowspan"])
+                            # çizgiler (sahip, 4 Aralık): aile çizgisi, üst şerit kılı ve devam kılı ölçüldü (gerçek veride üçü de var)
+                            if not v3.get("kural") or not v3.get("serit") or (vad == "gerçek" and not v3.get("devam")):
+                                hatalar.append("v3 çizgi ölçülmedi: aile %s, şerit %s, devam %s" % (v3.get("kural"), v3.get("serit"), v3.get("devam")))
                 out.append(("tarayıcı · %s [%s]" % (vad, tema), "chrome", r["sayfa_sayisi"], round(time.time() - t0, 2),
                             "dolgu %d" % len(r.get("dolgu") or []), hatalar))
     finally:

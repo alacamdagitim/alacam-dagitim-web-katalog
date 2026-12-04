@@ -222,6 +222,33 @@ TUR_QR = 12.0             # v3 tür QR'ı (bandın en sağında)
 TUR_F_MIN_SATIR = 10      # v3: biçim F yalnız en az bu kadar kalemli türde
 VURGU_FOTO_MIN, VURGU_FOTO_MAX = 60.0, 96.0     # v3: büyük bölgenin altındaki fotoğraf yuvası
 VURGU_SAYFA_MAX = 2       # v3: sayfa başına en çok panel (fotoğraf yuvası dahil)
+# Atmosfer v3 çizgileri (sahip, 4 Aralık: v2'nin yatay çizgileri ölçülü olarak geri). Basamak: tür = renkli bant, marka = kenar çubuğu,
+# aile = siyah çizgi, satır = zebra. Değerler tema tablosunda (TEMALAR["atmosfer"]["olcu"]); 0 olan çizgi çizilmez (diğer temalar).
+FAM_KURAL = 0.0           # aile adının üstünde, ailenin tablosu genişliğinde çizgi (kalınlık); alt grup başlığında yok
+FAM_KURAL_ARA = 0.0       # çizginin altı ile aile adının büyük harf yüksekliği arası (ad, QR ve föy / tek ürün görseli buna hizalı)
+HEAD_COMPACT_NQ_H = HEAD_COMPACT_H   # QR'sız küçük aile başı (çizgi + ad satırı)
+RH_KIL = 0.0              # üst şeritte TÜR / Marka ile web adresi arasındaki kıl (kalınlık), metne ortalı
+RH_KIL_ARA = 4.0          # kılın iki yanındaki boşluk
+DEVAM_KIL = 0.0           # "… (devam)" başlığından bloğun sağ kenarına kıl (kalınlık), x yüksekliğine ortalı
+DEVAM_KIL_ARA = 3.0       # devam başlığı ile kıl arası
+FAM_KURAL_RENK = "#16181D"
+RH_KIL_RENK = "#E6E3DA"
+DEVAM_KIL_RENK = "#C9C5BA"
+# Instrument Sans ölçüleri (em; Chrome'da canvas measureText ile ölçüldü): çizgiler büyük harf / x yüksekliğine bu değerlerle hizalanır
+IS_ASC, IS_DESC, IS_CAP, IS_XH = 0.97, 0.25, 0.72, 0.51
+FH_BOY, FH_SATIR = 3.8, 1.2       # v3 aile adı (.fh h3): boy (mm), satır yüksekliği
+SXN_BOY, SXN_SATIR = 3.4, 1.15    # v3 tek ürün satırı adı (.sxn)
+DEVAM_BOY = 3.0                   # v3 "… (devam)" (.fh-d), satır yüksekliği FH_SATIR
+
+
+def cap_ust(boy, satir):
+    """Satır kutusunun üstünden büyük harf yüksekliğinin üstüne (mm), Instrument Sans."""
+    return ((satir - IS_ASC - IS_DESC) / 2.0 + IS_ASC - IS_CAP) * boy
+
+
+def x_orta_alt(boy, satir):
+    """Satır kutusunun altından x yüksekliğinin ortasına (mm), Instrument Sans."""
+    return ((satir - IS_ASC - IS_DESC) / 2.0 + IS_DESC + IS_XH / 2.0) * boy
 
 
 # ==========================================================================
@@ -501,7 +528,13 @@ TEMALAR = {
                  "SROW_H": 9.0, "SROW_IMG": 8.0, "FAM_GAP": 8.0, "LEAF_GAP": 7.0, "LEAF_H": 10.0, "AFTER_LEAF_GAP": 3.5, "SINGLE_H": 14.0, "SXI": 11.0,
                  "SATIR_ESIK": 1, "HEAD_FULL_H": 17.0, "HEAD_COMPACT_H": 10.0, "HEAD_CONT_H": 7.0,
                  "VURGU_YALIN_MIN": 45.0, "VURGU_ORTA_MIN": 70.0, "VURGU_TAM_MIN": 104.0, "VURGU_CIFT_MIN": 180.0,
-                 "VURGU_KUNYE_TAM": 34.0, "VURGU_KUNYE_ORTA": 20.0},
+                 "VURGU_KUNYE_TAM": 34.0, "VURGU_KUNYE_ORTA": 20.0,
+                 # çizgiler (sahip, 4 Aralık: dört seçenekten "ince siyah"): aile adının üstünde 0,25 mm m1 çizgi, 2,75 mm ara (çizgi + ara
+                 # = 3 mm); üst şeritte 0,2 mm kıl, 4 mm boşlukla; devam başlığından sonra 0,2 mm kıl. Aile başı yükseklikleri çizgiyle:
+                 # tam 17 + 3, küçük (QR'lı) 10 + 3, QR'sız küçük 7 (çizgi + ara + ad satırı + 0,35), föy 57 + 3 (blok); tek ürün satırı
+                 # 14'e sığar (0,25 + 2,75 + 11)
+                 "FAM_KURAL": 0.25, "FAM_KURAL_ARA": 2.75, "HEAD_COMPACT_NQ_H": 7.0, "RH_KIL": 0.2, "RH_KIL_ARA": 4.0,
+                 "DEVAM_KIL": 0.2, "DEVAM_KIL_ARA": 3.0},
         "bayrak": {"kapak": "sade", "acilis": "atmosfer", "tur": "bant", "kafa": "rubikap", "hucre": "satir", "serit": "atmosfer",
                    "dar": True, "kenar": None, "acilis_foto": 1, "kapak_foto": 0, "dolgu_sutun": 6, "dolgu_satir": 0,
                    "v3": True, "satir_gorsel": "her", "qr_esik": 6, "b_degisken": True},
@@ -1871,6 +1904,8 @@ class Family:
             except Exception as ex:
                 self.dar = False
                 yedek_say("dar", fam.get("id") if isinstance(fam, dict) else "", ex)
+        if bayrak("v3") and FAM_KURAL > 0:
+            self.head_h = aile_basi_v3(self)     # çizgili baş; tam başın yüksekliği genişliğe (dar) göre
 
     def href(self, row):
         return quote_link(self.title) if self.quote else with_utm(row.get("url") or SITE, "pdf")
@@ -2701,6 +2736,44 @@ def place_family(flow, fam, lh, keep_first):
                 flow.add(dict(type="cont", h=HEAD_CONT_H, fam=fam), 0, fam)
 
 
+def aile_basi_v3(fam):
+    """v3 aile başı yüksekliği, adın üstündeki çizgiyle (FAM_KURAL + FAM_KURAL_ARA). Çizgi başla birlikte çizilir; sayfa sonunda ad
+    olmadan kalamaz (sayfalayıcı başı bölmez). Tek ürün satırı: çizgi + ara + görsel SINGLE_H'ye sığar."""
+    pay = FAM_KURAL + FAM_KURAL_ARA
+    if fam.head == "single":
+        return max(SINGLE_H, round(pay + SXI, 2))
+    if fam.head == "hero":
+        return HERO_H + pay
+    if fam.head == "full":
+        return min(HEAD_FULL_H + pay, tam_bas_v3(fam))
+    if fam.head == "compact":
+        return HEAD_COMPACT_H + pay if fam.qr_goster else HEAD_COMPACT_NQ_H
+    return fam.head_h
+
+
+FD_KAR = 0.55             # v3 açıklama (2,4 mm Instrument Sans) karakter başı genişlik, em (ihtiyatlı: satır sayısı fazla tahmin edilir)
+TAM_BAS_PAY = 0.4         # v3 tam aile başının altında tabloya kadar pay
+
+
+def tam_bas_v3(fam):
+    """v3 tam aile başı içeriğe göre: çizgi + ara + ad satırı + açıklama (dar ailede 1, genişte 1–2 satır) + özellik satırı; QR'lı
+    ailede en az çizgi + ara + QR. Boşluk başın içinde kalmaz (çizgi bir önceki tablodan hep FAM_GAP kadar uzakta), üst sınır
+    HEAD_FULL_H + çizgi."""
+    pay = FAM_KURAL + FAM_KURAL_ARA
+    gen = (DAR_W if getattr(fam, "dar", False) else BODY_W) - (15.0 if fam.qr_goster else 0.0)     # .fx: 1fr + 5 mm + 10 mm QR
+    h = pay - cap_ust(FH_BOY, FH_SATIR) + FH_BOY * FH_SATIR
+    if fam.aciklama or fam.props:
+        h += 0.9                                                    # .fx .ft
+    if fam.aciklama:
+        n = 1 if getattr(fam, "dar", False) or len(fam.aciklama) * FD_KAR * 2.4 <= min(gen, 64 * 2.4) else 2
+        h += n * 2.4 * 1.3 + 0.9                                    # .fd: 2,4 mm, satır 1,3, alt boşluk 0,9
+    if fam.props:
+        h += 2.3 * 1.3                                              # .props: tek satır (nowrap)
+    if fam.qr_goster:
+        h = max(h, pay + 10.0)                                      # QR üstü büyük harf yüksekliğinde
+    return round(h + TAM_BAS_PAY, 2)
+
+
 def leaf_strip_imgs(leaf):
     """Yaprak başlığı şeridi: yapraktaki farklı ürün görselleri; önce her aileden biri, sonra kalanlar."""
     per_fam = []
@@ -3459,6 +3532,12 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:60]
 
 
+def aile_kurali():
+    """v3: aile adının üstündeki siyah çizgi (FAM_KURAL); başın ilk öğesi, blok genişliğinde (= ailenin tablosu: dar kolonda 110 mm,
+    iki sütunlu tabloda 183 mm). Alt grup ve devam başlıklarında yok."""
+    return '<i class="fk" aria-hidden="true"></i>' if FAM_KURAL > 0 else ""
+
+
 def fam_head3(b, R):
     """v3 (H.1): aile başı: ad (Instrument Sans %85, 3,8 mm), açıklama (dar ailede 1, geniş ailede 2 satır), özellik satırı; marka
     etiketi yok; QR yalnız qr_esik ve üstü satırlı ailede (10 mm, etiketsiz)."""
@@ -3467,12 +3546,12 @@ def fam_head3(b, R):
     q = qr(fam.qr, fam.qr_label, "qr--k", etiketsiz=True) if fam.qr_goster else ""
     nq = "" if q else " fx--nq"
     if fam.head == "compact":
-        inner = '<div class="fx fx--c' + nq + '"><div class="fh"><h3>' + e(fam.title) + '</h3></div>' + q + '</div>'
+        inner = aile_kurali() + '<div class="fx fx--c' + nq + '"><div class="fh"><h3>' + e(fam.title) + '</h3></div>' + q + '</div>'
         return blk("fam fam--c", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
     props = fam.props[:3] if dar else fam.props
     txt = ('<div class="ft">' + ('<p class="fd' + (" fd--1" if dar else "") + '">' + e(fam.aciklama) + '</p>' if fam.aciklama else "") +
            (props_line(props) if props else "") + '</div>')
-    inner = '<div class="fx' + nq + '"><div class="fh"><h3>' + e(fam.title) + '</h3></div>' + txt + q + '</div>'
+    inner = aile_kurali() + '<div class="fx' + nq + '"><div class="fh"><h3>' + e(fam.title) + '</h3></div>' + txt + q + '</div>'
     return blk("fam", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
 
 
@@ -3502,8 +3581,9 @@ def cont_head(b):
     fam = b["fam"]
     if bayrak("v3"):
         # v3 (H.9): "Aile adı (devam)" tek öğe, gri ve ince; marka yok
-        return blk("fam fam--d", b["gap"], b["h"], '<div class="fh"><h3 class="fh-d">' + e(fam.title or fam.brand) + ' (devam)</h3></div>',
-                   aile_attr(fam))
+        kil = '<i class="dk" aria-hidden="true"></i>' if DEVAM_KIL > 0 else ""
+        return blk("fam fam--d", b["gap"], b["h"], '<div class="fh"><h3 class="fh-d">' + e(fam.title or fam.brand) + ' (devam)</h3>' + kil +
+                   '</div>', aile_attr(fam))
     return blk("fam fam--d", b["gap"], b["h"], '<div class="fh"><h3>' + e(fam.title or fam.brand) + ' <span>· devam</span></h3><span class="br">' +
                e(fam.brand) + '</span></div>', aile_attr(fam))
 
@@ -3760,7 +3840,7 @@ def single_block(b, R):
         vr = id(r) in (getattr(R, "vurgu_satir", None) or ())
         if bayrak("v3"):
             # v3 (H.1, H.2): tek ürün satırında marka etiketi ve QR yok; ad bağlantı, sonunda sakin bağlantı işareti
-            inner = ('<div class="sx sx--t' + (" vr" if vr else "") + '"><span class="sxk kare">' +
+            inner = (aile_kurali() + '<div class="sx sx--t' + (" vr" if vr else "") + '"><span class="sxk kare">' +
                      kare_gorsel(fam.single_img, SXI, R, r.get("handle"), "sxi") + '</span>'
                      '<div class="sxt"><div class="sxa"><a class="sxn" href="' + e(href) + '">' + e(fam.title) + '</a><a class="ar" href="' +
                      e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></div>' +
@@ -3791,7 +3871,7 @@ def hero_block(b, R):
     if bayrak("v3"):
         # v3 (B, F): görsel kutusu kum zeminli, çerçevesiz, 57 × 57 (görsel 49 × 49, ortalı); marka etiketi yok; QR yalnız büyük ailede
         k = HERO_H - 8.0
-        inner = ('<div class="tfb tfb3' + ("" if fam.qr_goster else " tfb--nq") + '"><span class="tfk kare">' +
+        inner = (aile_kurali() + '<div class="tfb tfb3' + ("" if fam.qr_goster else " tfb--nq") + '"><span class="tfk kare">' +
                  kare_gorsel(fam.hero_img, k, R, fam.img_handle(fam.hero_img), "tfi") + '</span><div class="fh"><h3>' + e(fam.title) +
                  '</h3></div><div class="tft"><p class="fd">' + e(fam.intro) + '</p>' + kv + feats + '</div>' +
                  (qr(fam.qr, fam.qr_label, "qr--k", etiketsiz=True) if fam.qr_goster else "") + '</div>')
@@ -4819,7 +4899,7 @@ def how_to_read_v2(ctx, R, fams):
             t = re.sub(r'(<th class="nm[^"]*">)', r'\1<b class="mk">2</b> ', t, count=1)
             t = re.sub(r'(<th class="(?:n|tx)">)', r'\1<b class="mk">3</b> ', t, count=1)
             tbl = tbl.replace(th.group(0), t)
-        head = '<div class="fx fx--c fx--nq"><div class="fh"><h3>' + e(fam.title) + '</h3></div></div>'
+        head = aile_kurali() + '<div class="fx fx--c fx--nq"><div class="fh"><h3>' + e(fam.title) + '</h3></div></div>'
         pan, _h = vurgu_paneli3((r0, fam, u0, tz0), "orta", 0.0, HOW_V2_H - 1.0 - VURGU_KUNYE_ORTA, R)
         pan = pan.replace('<div class="vp ', '<div class="vp vp--how ', 1).replace('<b class="vp-kod">', '<b class="vp-kod"><b class="mk">4</b>', 1)
         legend = [
@@ -5739,7 +5819,15 @@ def css():
            "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H),
            "@TUR_FOTO_H@": fmt_mm(TUR_FOTO_H), "@TUR_H_B@": fmt_mm(TUR_H_B), "@TUR_H_C@": fmt_mm(TUR_H_C), "@TUR_KARE@": fmt_mm(TUR_KARE),
-           "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA, "@ZEBRA_BASKI@": ZEBRA_BASKI}
+           "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA, "@ZEBRA_BASKI@": ZEBRA_BASKI,
+           # v3 çizgileri: aile çizgisi, üst şerit kılı, devam kılı; hizalar Instrument Sans ölçülerinden (cap_ust, x_orta_alt)
+           "@FAM_KURAL@": fmt_mm(FAM_KURAL), "@FAM_KURAL_ARA@": fmt_mm(FAM_KURAL_ARA), "@FAM_KURAL_RENK@": FAM_KURAL_RENK,
+           "@HERO_H@": fmt_mm(HERO_H),
+           "@FK_ARA_FH@": fmt_mm(FAM_KURAL_ARA - cap_ust(FH_BOY, FH_SATIR)), "@FH_CAP@": fmt_mm(cap_ust(FH_BOY, FH_SATIR)),
+           "@FK_ARA_SX@": fmt_mm(FAM_KURAL_ARA - cap_ust(SXN_BOY, SXN_SATIR)), "@SX_CAP@": fmt_mm(cap_ust(SXN_BOY, SXN_SATIR)),
+           "@RH_KIL@": fmt_mm(RH_KIL), "@RH_KIL_ARA@": fmt_mm(RH_KIL_ARA), "@RH_KIL_RENK@": RH_KIL_RENK,
+           "@DEVAM_KIL@": fmt_mm(DEVAM_KIL), "@DEVAM_KIL_ARA@": fmt_mm(DEVAM_KIL_ARA), "@DEVAM_KIL_RENK@": DEVAM_KIL_RENK,
+           "@DK_ALT@": fmt_mm(x_orta_alt(DEVAM_BOY, FH_SATIR) - DEVAM_KIL / 2.0)}
     c += TEMA_CSS.get(TEMA_SU["ad"], "")
     c += ACILIS_CSS.get(bayrak("acilis"), "") + TUR_CSS.get(bayrak("tur"), "") + KAPAK_CSS.get(TEMA_SU.get("kapak"), "")
     if bayrak("kafa") == "rubikap":
@@ -6303,9 +6391,10 @@ ATMOSFER_V3_CSS = r"""
 .lt .tim.kare>img,.lt .tim.kare>.ph{position:absolute;inset:0;margin:auto;width:100%;height:100%;max-height:100%}
 .ph--yt{display:grid;place-items:center;background:var(--kum-1)}
 .ph--yt .yt-a{display:block;width:45%;height:auto;fill:#D9D5C9}
-/* üst şerit: gri çubuk yok; solda TÜR / Marka, sağda web adresi */
-.ts--r{justify-content:space-between}
-.rh-c{display:none}
+/* üst şerit: solda TÜR / Marka, sağda web adresi; arada metne ortalı kıl (sahip, 4 Aralık: v2'nin çizgisi, gri çubuk değil),
+   iki yanında RH_KIL_ARA boşluk */
+.ts--r{justify-content:space-between;gap:0}
+.rh-c{display:block;flex:1 1 auto;min-width:0;height:@RH_KIL@;margin:0 @RH_KIL_ARA@;background:@RH_KIL_RENK@}
 .rh{font-family:var(--fb);font-weight:400;font-size:2.1mm;letter-spacing:.03em;color:var(--m3)}
 .rh b{font-family:var(--fb);font-weight:500;letter-spacing:.06em;color:var(--b-rh)}
 .rh-w{font-size:2.1mm;font-weight:400;color:var(--m3)}
@@ -6346,8 +6435,16 @@ ATMOSFER_V3_CSS = r"""
 .pg .lfh--k .lfk-a{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-family:var(--fh);font-weight:600;font-size:5.6mm;
   line-height:1.05;letter-spacing:-.01em;color:var(--m1)}
 .pg .lfh--k .lfk-m{display:block;font-family:var(--fb);font-weight:500;font-size:2.6mm;line-height:1.25;letter-spacing:0;color:var(--m3)}
-/* aile başı: çizgi yok, marka yok; QR 10 mm etiketsiz */
+/* aile başı: marka yok; QR 10 mm etiketsiz. Üstte siyah çizgi (sahip, 4 Aralık; .fk, kenarlık değil): blok genişliğinde, ad / QR /
+   görsel çizginin FAM_KURAL_ARA altında büyük harf yüksekliğine hizalı; blok tabloya oturur, boşluk çizginin üstünde kalır */
 .pg--ic .fam,.pg--ic .fam--s,.pg--ic .fam--t,.pg--ic .tf,.how-l{border-top:0;padding-top:0}
+.pg--ic .blk.fam:not(.fam--d):not(.fam--y),.pg--ic .blk.tf{display:flex;flex-direction:column;justify-content:flex-end}
+.fk{display:block;flex:none;height:@FAM_KURAL@;background:@FAM_KURAL_RENK@}
+.pg{--fk:@FAM_KURAL@;--fk-ara:@FAM_KURAL_ARA@;--rh-kil:@RH_KIL@;--rh-kil-ara:@RH_KIL_ARA@;--dk:@DEVAM_KIL@;--dk-ara:@DEVAM_KIL_ARA@}
+.fk+.fx{flex:none;margin-top:@FK_ARA_FH@}
+.fk+.sx--t{flex:none;margin-top:@FK_ARA_SX@;align-items:start}
+.fk+.sx--t .sxk{margin-top:@SX_CAP@}
+.fk+.tfb{flex:none;height:@HERO_H@;margin-top:@FK_ARA_FH@}
 .br{display:none}
 .pg .fh h3{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:3.8mm;line-height:1.2;letter-spacing:0;color:var(--m1)}
 .fx{grid-template-columns:minmax(0,1fr) 10mm;column-gap:5mm}
@@ -6362,12 +6459,17 @@ ATMOSFER_V3_CSS = r"""
 .props b{color:var(--m2);font-weight:500}
 .qr--k{width:10mm;gap:0}
 .qr--k .qrc{width:10mm;height:10mm}
-.pg--ic .fam>.fx{height:100%;align-content:end}
-.pg--ic .fam>.fx>.qr{align-self:end}
-.fx--c{align-items:flex-end;height:100%}
-.fx--c .fh{align-self:flex-end;padding-bottom:.4mm}
+.pg--ic .fam>.fx{height:auto;align-content:start}
+.pg--ic .fam>.fx>.qr,.tfb3 .qr{align-self:start;margin-top:@FH_CAP@}
+.fx--c{align-items:flex-start;height:auto}
+.fx--c .fh{align-self:flex-start;padding-bottom:0}
+.how-l>.fx--c{height:auto}
 .mg{font-size:2mm;font-weight:500;color:var(--m2);border-bottom:0}
 .pg .fam--d .fh h3.fh-d{font-stretch:85%;font-weight:500;font-size:3mm;color:var(--m3);padding-top:1mm}
+/* devam başlığı: sonunda bloğun sağ kenarına dek kıl, x yüksekliğine ortalı (ağırlık eklemeden devamı işaretler) */
+.fam--d .fh{gap:0}
+.fam--d .dk{display:block;flex:1 1 auto;min-width:6mm;align-self:flex-end;height:@DEVAM_KIL@;margin:0 0 @DK_ALT@ @DEVAM_KIL_ARA@;
+  background:@DEVAM_KIL_RENK@}
 /* tablolar: tek çizgi türü (satır kılı), zemin yok, zebra yok */
 .lt{color:var(--m1)}
 .lt th{font-size:1.7mm;font-weight:500;letter-spacing:.06em;color:var(--m3);border-bottom:.2mm solid var(--kil)}
@@ -6466,7 +6568,9 @@ ATMOSFER_V3_CSS = r"""
 .how-s>h2{font-family:var(--fh);font-weight:600;font-size:3.6mm!important;line-height:1.2;margin:0 0 2.6mm!important;color:var(--m1)}
 .hs-g{display:grid;grid-template-columns:92mm minmax(0,1fr);column-gap:8mm;align-items:start}
 .hs-f{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:3mm;line-height:1.2;color:var(--m1);margin:0 0 1mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* örnek aile, sayfalardaki aile başı gibi ince siyah çizgiyle başlar (FAM_KURAL) */
 .hs-x{--b-ana:#FEC61F}
+.hs-x.fam{border-top:@FAM_KURAL@ solid @FAM_KURAL_RENK@}
 .hs-x .lt{width:100%}
 .hs-x .lt th{color:var(--m2);overflow:visible}
 .hs-x .lt th .mk{margin-right:.6mm}
@@ -6540,6 +6644,17 @@ JS = r"""
   // atmosfer v3 (I.14–I.16): ağırlık, renk, kenarlık, satır görseli, rowspan, object-position, panel görselinin ortalanması
   function rgb(h){ h = (h || '').trim(); var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h);
     return m ? 'rgb(' + parseInt(m[1], 16) + ', ' + parseInt(m[2], 16) + ', ' + parseInt(m[3], 16) + ')' : h; }
+  // metnin taban çizgisi, büyük harf üstü ve x yüksekliği ortası (sayfa koordinatı, px): yüklü yazı tipinin canvas ölçüleriyle
+  var tuval = document.createElement('canvas').getContext('2d');
+  function harf(el){
+    var st = getComputedStyle(el);
+    tuval.font = st.fontStyle + ' ' + st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily;
+    var H = tuval.measureText('H'), x = tuval.measureText('x');
+    var asc = H.fontBoundingBoxAscent, desc = H.fontBoundingBoxDescent, lh = parseFloat(st.lineHeight);
+    if (isNaN(lh)) lh = asc + desc;
+    var taban = el.getBoundingClientRect().top + parseFloat(st.paddingTop) + parseFloat(st.borderTopWidth) + (lh - asc - desc) / 2 + asc;
+    return {taban: taban, cap: taban - H.actualBoundingBoxAscent, x: taban - x.actualBoundingBoxAscent / 2};
+  }
   function ad(el){ return el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ').join('.') : ''); }
   function v3denetim(p, no, o){
     o.sayfa++;
@@ -6624,6 +6739,66 @@ JS = r"""
         if (tr.classList.contains('z') !== bek || bg !== (bek ? zeb : 'rgba(0, 0, 0, 0)')) o.zebra.push({page: no, sira: i, zemin: bg, text: txt(tr).slice(0, 40)});
       });
     });
+    // çizgiler (sahip, 4 Aralık): aile adının üstünde m1 çizgi (kalınlık --fk, büyük harf yüksekliğine --fk-ara, genişlik = ailenin
+    // tablosu; alt grup ve devam başlığında yok), üst şeritte metne ortalı kıl (--rh-kil, iki yanda --rh-kil-ara), devam başlığından
+    // sonra x yüksekliğine ortalı kıl (--dk, --dk-ara) bloğun sağ kenarına dek
+    var fk = parseFloat(cs.getPropertyValue('--fk')), fka = parseFloat(cs.getPropertyValue('--fk-ara')),
+        rk = parseFloat(cs.getPropertyValue('--rh-kil')), rka = parseFloat(cs.getPropertyValue('--rh-kil-ara')),
+        dk = parseFloat(cs.getPropertyValue('--dk')), dka = parseFloat(cs.getPropertyValue('--dk-ara'));
+    function hata(tur, el, s){ o.cizgi.push({page: no, tur: tur, text: txt(el).slice(0, 40), sorun: s}); }
+    p.querySelectorAll('.blk.fam:not(.fam--d):not(.fam--y), .blk.tf, .how-l').forEach(function(b){
+      var k = b.firstElementChild;
+      if (!k || !k.classList.contains('fk') || b.querySelectorAll('.fk').length !== 1) { hata('aile', b, 'çizgi yok ya da ilk öğe değil'); return; }
+      o.kural++;
+      var r = k.getBoundingClientRect(), sorun = [];
+      if (getComputedStyle(k).backgroundColor !== 'rgb(22, 24, 29)') sorun.push('renk ' + getComputedStyle(k).backgroundColor);
+      if (Math.abs(mm(r.height) - fk) > 0.05) sorun.push('kalınlık ' + mm(r.height));
+      var t = null;
+      if (!b.classList.contains('how-l')) {
+        for (var n = b.nextElementSibling; n && !t; n = n.nextElementSibling) {
+          if (n.getAttribute('data-aile') !== b.getAttribute('data-aile')) break;
+          t = n.querySelector('table.lt, .tc2');
+        }
+      } else t = b.querySelector('table.lt');
+      var hd = (t || b).getBoundingClientRect();
+      if (Math.abs(mm(r.left - hd.left)) > 0.3 || Math.abs(mm(r.right - hd.right)) > 0.3) sorun.push('genişlik ' + mm(r.width) + ' != tablo ' + mm(hd.width));
+      var ad = b.querySelector('.fh h3, .sxn');
+      if (!ad) sorun.push('ad yok');
+      else { var g = mm(harf(ad).cap - r.bottom); if (Math.abs(g - fka) > 0.15) sorun.push('ara ' + g); }
+      if (mm(b.getBoundingClientRect().top - r.top) > 0.1) sorun.push('çizgi bloğun üstünde');
+      if (sorun.length) hata('aile', b, sorun.join('; '));
+    });
+    p.querySelectorAll('.fk').forEach(function(k){
+      if (!k.parentElement.matches('.blk.fam:not(.fam--d):not(.fam--y), .blk.tf, .how-l')) hata('yer', k.parentElement, 'aile başı dışında çizgi');
+    });
+    p.querySelectorAll('.lt tr.sg, .sgh, .vsg').forEach(function(sg){
+      var bt = getComputedStyle(sg.firstElementChild || sg);
+      if (sg.querySelector('.fk') || (parseFloat(bt.borderTopWidth) > 0 && bt.borderTopColor === 'rgb(22, 24, 29)')) hata('altgrup', sg, 'alt grupta çizgi');
+    });
+    p.querySelectorAll('.ts--r').forEach(function(ts){
+      var c = ts.querySelector('.rh-c'), a = ts.querySelector('.rh'), w = ts.querySelector('.rh-w');
+      if (!c || !a || !w || getComputedStyle(c).display === 'none') { hata('şerit', ts, 'kıl yok'); return; }
+      o.serit++;
+      var r = c.getBoundingClientRect(), ra = a.getBoundingClientRect(), rw = w.getBoundingClientRect(), sorun = [], hm = harf(a);
+      if (getComputedStyle(c).backgroundColor !== 'rgb(230, 227, 218)') sorun.push('renk ' + getComputedStyle(c).backgroundColor);
+      if (Math.abs(mm(r.height) - rk) > 0.05) sorun.push('kalınlık ' + mm(r.height));
+      if (Math.abs(mm(r.left - ra.right) - rka) > 0.1 || Math.abs(mm(rw.left - r.right) - rka) > 0.1) sorun.push('boşluk ' + mm(r.left - ra.right) + ' / ' + mm(rw.left - r.right));
+      if (Math.abs(mm((r.top + r.bottom) / 2 - (hm.cap + hm.taban) / 2)) > 0.15) sorun.push('ortalama ' + mm((r.top + r.bottom) / 2 - (hm.cap + hm.taban) / 2));
+      if (sorun.length) hata('şerit', ts, sorun.join('; '));
+    });
+    p.querySelectorAll('.blk.fam--d').forEach(function(b){
+      var k = b.querySelector('.dk'), h = b.querySelector('.fh-d');
+      if (b.querySelector('.fk')) hata('devam', b, 'devamda aile çizgisi');
+      if (!k || !h) { hata('devam', b, 'kıl yok'); return; }
+      o.devam++;
+      var r = k.getBoundingClientRect(), rh = h.getBoundingClientRect(), rb = b.getBoundingClientRect(), sorun = [], hm = harf(h);
+      if (getComputedStyle(k).backgroundColor !== 'rgb(201, 197, 186)') sorun.push('renk ' + getComputedStyle(k).backgroundColor);
+      if (Math.abs(mm(r.height) - dk) > 0.05) sorun.push('kalınlık ' + mm(r.height));
+      if (Math.abs(mm(rb.right - r.right)) > 0.3) sorun.push('sağ kenar ' + mm(rb.right - r.right));
+      if (Math.abs(mm(r.left - rh.right) - dka) > 0.15) sorun.push('boşluk ' + mm(r.left - rh.right));
+      if (Math.abs(mm((r.top + r.bottom) / 2 - hm.x)) > 0.15) sorun.push('x ortası ' + mm((r.top + r.bottom) / 2 - hm.x));
+      if (sorun.length) hata('devam', b, sorun.join('; '));
+    });
     p.querySelectorAll('.vp-g').forEach(function(g){
       var im = g.querySelector('img'); if (!im) return;
       var a = g.getBoundingClientRect(), b = im.getBoundingClientRect();
@@ -6635,7 +6810,7 @@ JS = r"""
     var out = {pages: 0, overflow: [], blockOverflow: [], wideTables: [], heightMismatch: [], imgFailed: [], qrEmpty: [],
                openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [], footerOverlap: [], birlesikKesik: [],
                v3: {sayfa: 0, agirlik: [], renk: [], kenar: [], gorselsiz: [], rowspan: 0, objpos: [], merkez: [], satir: 0, yerTutucu: 0, gorselli: 0,
-                   zemin: [], isaret: [], zebra: [], zm: {}}};
+                   zemin: [], isaret: [], zebra: [], zm: {}, cizgi: [], kural: 0, serit: 0, devam: 0}};
     var pgs = document.querySelectorAll('.pg');
     out.pages = pgs.length;
     pgs.forEach(function(p){

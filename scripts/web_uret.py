@@ -1130,6 +1130,9 @@ body{color:#16181D}
 .lh--k .lhk-m{margin:0;font:500 12px/1.25 var(--fb);letter-spacing:0;text-transform:none;color:#5F646E}
 .lf{margin-top:26px}
 .tu+.lf{margin-top:18px}
+/* aile çizgisi (sahip, 4 Aralık: "ince siyah"; kitaptaki 0,25 mm çizginin karşılığı): her aile adının üstünde 1 px m1, adın büyük
+   harf yüksekliğine ~10 px (kitapta 2,75 mm); alt grup başlıklarında yok */
+.fm{border-top:1px solid #16181D;padding-top:5px}
 @media (max-width:639.98px){.lt--s tr:not(.sg){border-bottom-color:transparent}}
 """,
     "klasik": r"""
