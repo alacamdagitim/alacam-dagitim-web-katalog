@@ -8,6 +8,7 @@ Düzeni yalnız Shopify belirler: bölüm = ürün türü (productType), grup = 
 - Liste görünümü: `/liste.html`
 - Shopify sayfasına gömme: `site/GOMME.md`
 - Tanı: `/api/durum`
+- PDF: `/katalog.pdf` (saatte bir kendiliğinden üretilir; aşağıda **PDF**)
 - Mimari ve sözleşmeler: `CANLI-MIMARI.md`
 
 ## Vercel kurulumu
@@ -31,6 +32,14 @@ python3 -I scripts/test_dayaniklilik.py
 python3 -I scripts/test_ureticiler.py
 python3 -I scripts/test_esitleme.py
 ```
+
+## PDF
+"PDF indir" düğmesi `/katalog.pdf` adresini indirir. Dosya GitHub Actions'ta (`.github/workflows/katalog-pdf.yml`) yayındaki baskı sayfasından (`index.html?yazdir=1`) headless Chrome ile üretilir, 20 MB'ı aşarsa görselleri 150 dpi JPEG'e indirilir ve `katalog-pdf` sürümüne `alacam-dagitim-katalog.pdf` olarak yüklenir; `vercel.json` `/katalog.pdf`'i oraya yönlendirir.
+- Ne zaman: saatte bir (her saatin 37. dakikası), `main`'e her push'ta (Vercel yayınından sonra) ve elle.
+- Elle yeniden üretmek: GitHub → **Actions** → **katalog-pdf** → **Run workflow**.
+- Ürün sayısı Shopify'la eşit değilse (`/api/durum` > `esit`), sayfada hata varsa ya da sayfa sayısı tutmazsa iş akışı başarısız olur ve eski PDF yerinde kalır.
+- GitHub, herkese açık depoda 60 gün commit olmazsa zamanlanmış iş akışını kapatır. Yeniden açmak: Actions → katalog-pdf → **Enable workflow** (ya da `gh workflow enable katalog-pdf.yml`), ardından **Run workflow**.
+- Yerelde: `node --experimental-websocket scripts/pdf_uret.mjs --cikti cikti/katalog-ham.pdf` ve `python3 scripts/pdf_sikistir.py cikti/katalog-ham.pdf cikti/katalog.pdf` (`pip install pymupdf`). Ayrıntı: `CANLI-MIMARI.md` > "İndirilebilir PDF".
 
 ## Acil durum kopyası
 `veri/yedek/urunler.json` yalnızca canlı Shopify verisinin kopyasıdır: `python3 -I scripts/yedek_guncelle.py` yayındaki `/api/katalog?p=veri`'yi indirir (tam okuması bitmiş Shopify verisi değilse dosyaya dokunmaz).

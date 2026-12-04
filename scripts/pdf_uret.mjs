@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+/* Alaçam Dağıtım · indirilebilir katalog PDF'i
+   Yayındaki baskı sayfasını (index.html?yazdir=1&otomatik=0) headless Chrome'da açar, kitap.js'in "baskı hazır" işaretini
+   (html[data-baski-hazir="1"]) ve bütün görsellerin, görsel zemini kararlarının (site/zemin.js), QR kodlarının ve yazı tiplerinin
+   bitmesini bekler, A4 (CSS sayfa boyu) olarak yazdırır. Bağımlılık yok: Chrome DevTools Protocol, Node'un yerleşik WebSocket'i
+   (Node 22+, Node 20.10+ için --experimental-websocket) ve fetch.
+
+   Yayımlamayı reddeder (çıkış kodu ≠ 0):
+     · /api/durum > urun_sayilari.esit true değilse,
+     · hazır işareti süresinde gelmezse (yüklenmeyen görsel, bitmeyen zemin kararı, boş QR),
+     · PDF'in sayfa sayısı görüntüleyicinin bildirdiğinden (AlacamKitap.durum().N ve sayfa öğeleri) farklıysa,
+     · sayfada JS hatası olduysa (Runtime.exceptionThrown ya da window.__hatalar).
+
+   Kullanım:
+     node scripts/pdf_uret.mjs [--adres https://…] [--cikti cikti/katalog-ham.pdf] [--chrome yol] [--sure 600]
+   Ayrıca yanına <cikti>.json rapor yazar (sayfa, boyut, süre, veri sürümü, görsel sayıları). */
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "node:fs";
+import { join, dirname } from "node:path";
+
+const arg = (ad, vars) => { const i = process.argv.indexOf("--" + ad); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : vars; };
+const ADRES = arg("adres", process.env.KATALOG_ADRES || "https://alacam-dagitim-web-katalog.vercel.app").replace(/\/+$/, "");
+const CIKTI = arg("cikti", "cikti/katalog-ham.pdf");
+const SURE = +arg("sure", "600") * 1000;          // hazır işareti için en uzun bekleme
+const BASKI = ADRES + "/index.html?yazdir=1&otomatik=0";
+const t0 = Date.now();
+const sn = () => ((Date.now() - t0) / 1000).toFixed(1) + " sn";
+const log = (...a) => console.log("[" + sn() + "]", ...a);
+function dur(mesaj, kod = 2) { console.error("YAYIMLANMADI: " + mesaj); temizle(); process.exit(kod); }
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+if (typeof WebSocket === "undefined") {
+  console.error("Bu Node sürümünde WebSocket yok: Node 22+ kullanın ya da `node --experimental-websocket` ile çalıştırın.");
+  process.exit(3);
+}
+
+function chromeYolu() {
+  const a = arg("chrome", process.env.CHROME);
+  if (a) return a;
+  for (const p of ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable",
+                   "/usr/bin/chromium", "/usr/bin/chromium-browser"]) if (existsSync(p)) return p;
+  return "google-chrome";
+}
+
+async function jsonAl(url, deneme = 4) {
+  let son;
+  for (let i = 0; i < deneme; i++) {
+    try {
+      const r = await fetch(url, { headers: { "Accept": "application/json", "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(90000) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } catch (e) { son = e; await bekle(5000 * (i + 1)); }
+  }
+  throw son;
+}
+
+/* ---------- Chrome ---------- */
+let chrome = null, profil = null;
+function temizle() {
+  try { if (chrome && chrome.exitCode === null) chrome.kill("SIGKILL"); } catch (e) {}
+  try { if (profil) rmSync(profil, { recursive: true, force: true }); } catch (e) {}
+}
+process.on("exit", temizle);
+
+async function chromeAc() {
+  /* geçici Chrome profili çıktının yanında (bazı korumalı ortamlarda sistem geçici klasörüne Chrome yazamıyor) */
+  mkdirSync(dirname(CIKTI) || ".", { recursive: true });
+  profil = mkdtempSync(join(process.env.KATALOG_PROFIL_KOK || dirname(CIKTI) || ".", ".chrome-profil-"));
+  const bayrak = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
+    "--disable-extensions", "--disable-background-networking", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows", "--mute-audio", "--window-size=1280,1800", "--remote-debugging-port=0",
+    "--user-data-dir=" + profil, "about:blank"];
+  if (process.env.CI || process.platform === "linux") bayrak.unshift("--no-sandbox");   // Ubuntu 24.04 koşucusunda ad alanı kısıtı
+  chrome = spawn(chromeYolu(), bayrak, { stdio: ["ignore", "ignore", "pipe"] });
+  chrome.stderr.on("data", () => {});
+  const dosya = join(profil, "DevToolsActivePort");
+  for (let i = 0; i < 300; i++) {
+    if (existsSync(dosya)) {
+      const [port, yol] = readFileSync(dosya, "utf8").trim().split("\n");
+      if (port && yol) return "ws://127.0.0.1:" + port + yol;
+    }
+    if (chrome.exitCode !== null) break;
+    await bekle(100);
+  }
+  dur("Chrome başlatılamadı (" + chromeYolu() + ")", 4);
+}
+
+/* ---------- DevTools Protocol (tek bağlantı, oturum kimlikli) ---------- */
+function cdpBagla(ws) {
+  let no = 0;
+  const bekleyen = new Map(), dinleyici = [];
+  ws.addEventListener("message", (ev) => {
+    const m = JSON.parse(typeof ev.data === "string" ? ev.data : Buffer.from(ev.data).toString());
+    if (m.id && bekleyen.has(m.id)) {
+      const { ok, red } = bekleyen.get(m.id); bekleyen.delete(m.id);
+      m.error ? red(new Error(m.error.message + " (" + (m.error.data || "") + ")")) : ok(m.result);
+    } else if (m.method) dinleyici.forEach((f) => f(m));
+  });
+  ws.addEventListener("close", () => { for (const { red } of bekleyen.values()) red(new Error("CDP bağlantısı kapandı")); });
+  return {
+    gonder(method, params = {}, sessionId) {
+      const id = ++no;
+      return new Promise((ok, red) => { bekleyen.set(id, { ok, red }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+    },
+    dinle(f) { dinleyici.push(f); },
+  };
+}
+
+/* sayfanın durumu: hazır işareti, sayfa sayıları, görseller, zemin kararları, QR, yazı tipleri, hatalar */
+const DURUM = `(()=>{
+  const de=document.documentElement,kap=document.querySelector(".k-baski");
+  const im=kap?[...kap.querySelectorAll("img")]:[];
+  const zm=im.filter(i=>i.hasAttribute("data-zm"));
+  let N=null;try{N=window.AlacamKitap&&window.AlacamKitap.durum().N}catch(e){}
+  return {
+    hazir:de.getAttribute("data-baski-hazir")||"",
+    N, bolum:kap?kap.querySelectorAll(":scope > section.sayfa, :scope > .sayfa").length:0,
+    durumYazi:(document.getElementById("k-baski-durum")||{}).textContent||"",
+    gorsel:im.length, yuklenmeyen:im.filter(i=>!i.complete).length, bozuk:im.filter(i=>i.complete&&!i.naturalWidth).map(i=>i.currentSrc||i.src).slice(0,30),
+    bozukSayi:im.filter(i=>i.complete&&!i.naturalWidth).length,
+    zm:zm.length, zmBekleyen:zm.filter(i=>i.complete&&i.naturalWidth&&!i.hasAttribute("data-zemin")).length,
+    zmSayac:window.AlacamZemin?Object.assign({},window.AlacamZemin.sayac):null,
+    qrBos:kap?[...kap.querySelectorAll(".qrc[data-qr]")].filter(q=>!q.firstElementChild).length:0,
+    qr:kap?kap.querySelectorAll(".qrc[data-qr]").length:0,
+    yaziTipi:document.fonts?document.fonts.status:"loaded",
+    hatalar:(window.__hatalar||[]).slice(0,20),
+    hata:!!document.querySelector(".k-hata")
+  };
+})()`;
+
+function pdfSayfaSayisi(buf) {
+  const s = buf.toString("latin1");
+  let kok = 0;
+  for (const m of s.matchAll(/<<((?:(?!<<|>>)[\s\S])*?\/Type\s*\/Pages\b[\s\S]*?)>>/g)) {
+    const c = /\/Count\s+(\d+)/.exec(m[1]);
+    if (c) kok = Math.max(kok, +c[1]);
+  }
+  const tek = (s.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
+  return { kok, tek };
+}
+
+async function main() {
+  log("adres:", BASKI);
+  /* 1. Shopify ile katalog eşit mi */
+  const durum = await jsonAl(ADRES + "/api/durum").catch((e) => dur("/api/durum okunamadı: " + e.message));
+  const us = durum.urun_sayilari || {};
+  log("durum: shopify_aktif", us.shopify_aktif, "katalog_urun", us.katalog_urun, "esit", us.esit, "sürüm", durum.surum, "kaynak", durum.kaynak);
+  if (us.esit !== true) dur("/api/durum esit: true değil (" + JSON.stringify(us) + ")");
+
+  /* 2. Chrome ve sayfa */
+  const wsUrl = await chromeAc();
+  const ws = new WebSocket(wsUrl);
+  await new Promise((ok, red) => { ws.addEventListener("open", ok, { once: true }); ws.addEventListener("error", () => red(new Error("WebSocket açılamadı")), { once: true }); });
+  const cdp = cdpBagla(ws);
+  const { targetId } = await cdp.gonder("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp.gonder("Target.attachToTarget", { targetId, flatten: true });
+  const S = (m, p) => cdp.gonder(m, p, sessionId);
+
+  const jsHatalari = [], konsolHatalari = [], agHatalari = [];
+  cdp.dinle((m) => {
+    if (m.sessionId !== sessionId) return;
+    if (m.method === "Runtime.exceptionThrown") {
+      const d = m.params.exceptionDetails || {};
+      jsHatalari.push(((d.exception && d.exception.description) || d.text || "?").split("\n")[0] + (d.url ? " @ " + d.url + ":" + d.lineNumber : ""));
+    } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+      konsolHatalari.push((m.params.args || []).map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
+    } else if (m.method === "Network.loadingFailed" && !m.params.canceled) {
+      agHatalari.push((m.params.type || "") + " " + (m.params.errorText || ""));
+    }
+  });
+  await S("Runtime.enable"); await S("Page.enable"); await S("Network.enable");
+  await S("Network.setCacheDisabled", { cacheDisabled: false });
+  await S("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1800, deviceScaleFactor: 1, mobile: false });
+  await S("Page.navigate", { url: BASKI });
+
+  /* 3. hazır işaretini ve bütün işlerin bitmesini bekle */
+  let d = null, sonYazi = "";
+  const son = Date.now() + SURE;
+  while (true) {
+    await bekle(1500);
+    try { d = (await S("Runtime.evaluate", { expression: DURUM, returnByValue: true })).result.value; } catch (e) { d = null; }
+    if (d) {
+      const y = `hazır=${d.hazir || "-"} sayfa=${d.bolum} görsel=${d.gorsel} yüklenmeyen=${d.yuklenmeyen} zemin bekleyen=${d.zmBekleyen}/${d.zm} qr boş=${d.qrBos}/${d.qr} yazı tipi=${d.yaziTipi}`;
+      if (y !== sonYazi) { log(y); sonYazi = y; }
+      if (d.hata) dur("görüntüleyici hata gösterdi (katalog yüklenemedi)");
+      if (d.hazir === "1" && d.bolum > 0 && d.yuklenmeyen === 0 && d.zmBekleyen === 0 && d.qrBos === 0 && d.yaziTipi === "loaded") break;
+    }
+    if (Date.now() > son) dur("hazır işareti " + SURE / 1000 + " sn içinde gelmedi: " + sonYazi, 5);
+  }
+  /* iki çizim karesi ve kısa bir soluk: zemin kararlarının stilleri otursun */
+  await S("Runtime.evaluate", { expression: "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,800))))", awaitPromise: true });
+  d = (await S("Runtime.evaluate", { expression: DURUM, returnByValue: true })).result.value;
+
+  /* 4. sayfa sayısı ve hatalar (yazdırmadan önce) */
+  const hatalar = [...new Set([...jsHatalari, ...(d.hatalar || [])])];
+  if (hatalar.length) dur("sayfada JS hatası: " + hatalar.slice(0, 5).join(" | "), 6);
+  if (!(d.N > 0) || d.N !== d.bolum) dur("görüntüleyicinin sayfa sayısı (" + d.N + ") ile sayfa öğeleri (" + d.bolum + ") farklı", 7);
+  if (d.bozukSayi) log("UYARI: yüklenemeyen görsel", d.bozukSayi, d.bozuk.slice(0, 5).join(" "));
+
+  /* 5. yazdır (CSS sayfa boyu: @page{size:A4;margin:0}) */
+  log("yazdırılıyor:", d.N, "sayfa");
+  const pr = await S("Page.printToPDF", {
+    printBackground: true, preferCSSPageSize: true, paperWidth: 210 / 25.4, paperHeight: 297 / 25.4,
+    marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, displayHeaderFooter: false,
+    generateTaggedPDF: false, generateDocumentOutline: false, transferMode: "ReturnAsStream",
+  });
+  const parca = [];
+  while (true) {
+    const r = await S("IO.read", { handle: pr.stream, size: 4 << 20 });
+    parca.push(Buffer.from(r.data, r.base64Encoded ? "base64" : "latin1"));
+    if (r.eof) break;
+  }
+  await S("IO.close", { handle: pr.stream });
+  const pdf = Buffer.concat(parca);
+  const ps = pdfSayfaSayisi(pdf);
+  log("PDF:", (pdf.length / 1048576).toFixed(1), "MB, sayfa", ps.kok, "(sayfa nesnesi", ps.tek + ")");
+  if (jsHatalari.length) dur("yazdırırken JS hatası: " + jsHatalari.slice(0, 5).join(" | "), 6);
+  if (ps.kok !== d.N || ps.tek !== d.N) dur("PDF sayfa sayısı (" + ps.kok + "/" + ps.tek + ") görüntüleyicininkinden (" + d.N + ") farklı: bir sayfa A4'e sığmamış olabilir", 7);
+
+  mkdirSync(dirname(CIKTI) || ".", { recursive: true });
+  writeFileSync(CIKTI, pdf);
+  const rapor = {
+    adres: BASKI, zaman: new Date().toISOString(), sure_sn: +((Date.now() - t0) / 1000).toFixed(1), surum: durum.surum, kaynak: durum.kaynak,
+    urun_sayilari: us, sayfa: d.N, boyut: pdf.length, gorsel: d.gorsel, bozuk_gorsel: d.bozukSayi, zemin: d.zmSayac, qr: d.qr,
+    konsol_hatasi: konsolHatalari.length, ag_hatasi: agHatalari.length,
+  };
+  writeFileSync(CIKTI.replace(/\.pdf$/i, "") + ".json", JSON.stringify(rapor, null, 2));
+  log("yazıldı:", CIKTI, JSON.stringify({ sayfa: rapor.sayfa, MB: +(pdf.length / 1048576).toFixed(1), zemin: rapor.zemin, bozuk: rapor.bozuk_gorsel }));
+  try { ws.close(); } catch (e) {}
+  temizle();
+  process.exit(0);
+}
+
+main().catch((e) => dur("beklenmeyen hata: " + (e && e.stack || e), 9));

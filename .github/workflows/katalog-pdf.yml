@@ -1,0 +1,98 @@
+# İndirilebilir katalog PDF'i: yayındaki baskı sayfasından (index.html?yazdir=1) üretilir ve
+# "katalog-pdf" sürümüne alacam-dagitim-katalog.pdf olarak yüklenir. Site /katalog.pdf adresini oraya yönlendirir.
+# Ayrıntı: CANLI-MIMARI.md > "İndirilebilir PDF".
+name: katalog-pdf
+
+on:
+  schedule:
+    - cron: "37 * * * *"        # saatte bir (Shopify'daki değişiklikler PDF'e en geç bir saatte girer)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write               # sürüm ve dosya yükleme (yalnız GITHUB_TOKEN)
+  statuses: read                # Vercel'in commit durumunu okumak için
+
+concurrency:
+  group: katalog-pdf
+  cancel-in-progress: true
+
+env:
+  ADRES: https://alacam-dagitim-web-katalog.vercel.app
+  ETIKET: katalog-pdf
+  DOSYA: alacam-dagitim-katalog.pdf
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: PyMuPDF
+        run: python -m pip install --quiet "pymupdf==1.26.5"
+
+      # push'ta Vercel bu commit'i yayına alana dek bekle (Vercel commit'e "Vercel" durumu yazar)
+      - name: Vercel yayınını bekle
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 45); do
+            durum=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/status" \
+                    --jq '[.statuses[] | select(.context == "Vercel") | .state][0] // "yok"' 2>/dev/null || echo "yok")
+            echo "Vercel: $durum"
+            if [ "$durum" = "success" ]; then sleep 20; exit 0; fi
+            if [ "$durum" = "failure" ] || [ "$durum" = "error" ]; then
+              echo "::warning::Vercel yayını başarısız; PDF yayındaki sürümden üretilecek"; exit 0
+            fi
+            sleep 20
+          done
+          echo "::warning::Vercel durumu 15 dakikada gelmedi; PDF yayındaki sürümden üretilecek"
+
+      - name: PDF üret (headless Chrome)
+        run: node scripts/pdf_uret.mjs --adres "$ADRES" --cikti cikti/katalog-ham.pdf --chrome "$(command -v google-chrome || command -v chromium)"
+
+      - name: Sıkıştır (20 MB üstündeyse)
+        run: |
+          boy=$(stat -c %s cikti/katalog-ham.pdf)
+          if [ "$boy" -gt 20971520 ]; then
+            python scripts/pdf_sikistir.py cikti/katalog-ham.pdf "cikti/$DOSYA"
+          else
+            cp cikti/katalog-ham.pdf "cikti/$DOSYA"
+          fi
+          ls -l cikti
+
+      - name: Sürüme yükle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$ETIKET" >/dev/null 2>&1 || \
+            gh release create "$ETIKET" --title "Katalog PDF" --latest=false \
+              --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml). Kalıcı adres: $ADRES/katalog.pdf"
+          gh release upload "$ETIKET" "cikti/$DOSYA" --clobber
+          sayfa=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['sayfa'])")
+          surum=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['surum'])")
+          mb=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/$DOSYA')/1048576))")
+          ham=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/katalog-ham.pdf')/1048576))")
+          gh release edit "$ETIKET" --latest=false --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml).
+          Kalıcı adres: $ADRES/katalog.pdf
+
+          Son üretim: $(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M') (İstanbul) · $sayfa sayfa · $mb MB (ham $ham MB) · veri sürümü $surum"
+          {
+            echo "### Katalog PDF"
+            echo "- $sayfa sayfa, $mb MB (ham $ham MB), veri sürümü \`$surum\`"
+            echo "- $ADRES/katalog.pdf"
+          } >> "$GITHUB_STEP_SUMMARY"
