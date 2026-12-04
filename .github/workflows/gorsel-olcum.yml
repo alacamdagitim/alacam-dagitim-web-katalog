@@ -1,0 +1,68 @@
+# Görsel ölçüm listeleri: hangi ürün fotoğrafının "beyaz zeminde temiz kesik" (büyük panel, kapak) ya da "ortam fotoğrafı"
+# (bant açılışı, fotoğraf yuvası) olduğu ölçülüp veri/kaynak altına yazılır. Katalog bu listeleri yalnız okur.
+# Bu iş günde bir kez yayındaki ürün listesine bakar, yalnız daha önce ölçülmemiş görselleri indirip ölçer ve liste
+# değiştiyse main'e commit eder (Vercel yeni sürümü yayına alır; PDF en geç bir saat içinde yenilenir).
+# Ürün eklemez, çıkarmaz, değiştirmez; Shopify'a bağlanmaz (yalnız yayındaki /api/katalog?p=veri ve cdn.shopify.com).
+# Ayrıntı: CANLI-MIMARI.md > "Görsel ölçüm listeleri".
+name: gorsel-olcum
+
+on:
+  schedule:
+    - cron: "23 2 * * *"        # her gün 05:23 (İstanbul)
+  workflow_dispatch:
+
+permissions:
+  contents: write               # yalnız listeleri commit etmek için (GITHUB_TOKEN)
+
+concurrency:
+  group: gorsel-olcum
+  cancel-in-progress: false
+
+jobs:
+  olcum:
+    runs-on: ubuntu-24.04         # test iş akışıyla aynı: Python 3.9
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.9"
+
+      - name: Pillow (görsel çözme; macOS'taki sips'in karşılığı)
+        run: python -m pip install --quiet "pillow==11.3.0"
+
+      - name: Temiz ürün görselleri
+        run: python3 scripts/kapak_gorselleri.py --canli --artimli
+
+      - name: Ortam fotoğrafları
+        run: python3 scripts/atmosfer_gorselleri.py --canli --artimli
+
+      - name: Değişiklik var mı
+        id: fark
+        run: |
+          git add -N veri/kaynak/atmosfer_olcum.json
+          if git diff --quiet -- veri/kaynak/kapak_gorselleri.json veri/kaynak/atmosfer_gorselleri.json veri/kaynak/atmosfer_olcum.json; then
+            echo "Listeler değişmedi."
+            echo "var=0" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat -- veri/kaynak
+            echo "var=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      # yeni listelerle katalog hâlâ eksiksiz kuruluyor mu (bütün ürünler, bütün satırlar); geçmezse commit yok
+      - name: Testler (yeni listelerle)
+        if: steps.fark.outputs.var == '1'
+        run: |
+          python3 -I scripts/test_dayaniklilik.py
+          python3 -I scripts/test_ureticiler.py
+
+      - name: Commit
+        if: steps.fark.outputs.var == '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add veri/kaynak/kapak_gorselleri.json veri/kaynak/atmosfer_gorselleri.json veri/kaynak/atmosfer_olcum.json
+          git commit -m "Görsel ölçüm listeleri yenilendi (otomatik, yalnız yeni görseller ölçüldü)"
+          git pull --rebase origin main
+          git push origin HEAD:main

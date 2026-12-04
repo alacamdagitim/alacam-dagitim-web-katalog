@@ -1099,6 +1099,67 @@ def satir_kumesi_testi(out):
                 len(pages), round(time.time() - t0, 2), "%d/%d" % (sum(basilan.values()), sum(beklenen.values())), hatalar))
 
 
+def gorsel_olcum_testi(out):
+    """Görsel ölçüm listelerinin artımlı yenilenmesi (scripts/kapak_gorselleri.py, atmosfer_gorselleri.py; ağ yok): eski ölçüm korunur,
+    yalnız yeni görsel eklenir, katalogdan çıkan ya da görseli değişen ürünün kaydı düşer, aynı girdi aynı çıktıyı verir; depodaki
+    listeyle yedek veri birleştirildiğinde liste değişmez."""
+    import kapak_gorselleri as kg
+    import atmosfer_gorselleri as ag
+    t0 = time.time()
+    hatalar = []
+    C = "https://cdn.shopify.com/s/files/1/1/files/"
+    eski_dosya = {"kapak": [{"handle": "a", "tur": "T", "gorsel": C + "a.jpg", "puan": 99.0, "kenar": 1.0, "sapma": 0.0, "dolu": 0.3}],
+                  "temiz": [{"handle": "a", "gorsel": C + "a.jpg", "puan": 99.0}, {"handle": "b", "gorsel": C + "b.jpg", "puan": 98.0},
+                            {"handle": "b2", "gorsel": C + "b.jpg", "puan": 98.0}, {"handle": "eski", "gorsel": C + "eski.jpg", "puan": 97.0}],
+                  "elenen": [{"handle": "c", "gorsel": C + "c.jpg", "neden": "kenar beyaz değil 0.50"},
+                             {"handle": "d", "gorsel": C + "d.jpg", "neden": "okunamadı: URLError"}]}
+    eski, sira = kg.eski_kayitlar(eski_dosya)
+    if set(eski) != {C + "a.jpg", C + "b.jpg", C + "eski.jpg", C + "c.jpg"}:
+        hatalar.append("eski kayıtlar: %s" % sorted(x[len(C):] for x in eski))        # okunamayan (d) yeniden denenmeli
+    ad = [("yeni", "T2", C + "yeni.jpg?width=160"), ("a", "T", C + "a.jpg?width=160&format=jpg"), ("b", "T", C + "b.jpg"), ("b2", "T", C + "b.jpg"),
+          ("c", "T3", C + "c2.jpg"), ("d", "T", C + "d.jpg"), ("x", "T", C + "indirilemedi.jpg")]
+    yeni = {C + "yeni.jpg": {"gecti": True, "puan": 99.5, "neden": ""}, C + "c2.jpg": {"gecti": False, "puan": -1, "neden": "kenar dokulu 20.0"},
+            C + "d.jpg": {"gecti": True, "puan": 90.0, "neden": ""}}
+    sonuc = kg.birlestir(eski, sira, ad, yeni)
+    cik = kg.cikti(sonuc, 40, len(ad), t0)
+    if [m["handle"] for m in cik["temiz"]] != ["yeni", "a", "b", "b2", "d"]:
+        hatalar.append("temiz sırası %s" % [m["handle"] for m in cik["temiz"]])
+    if [(m["handle"], m["gorsel"]) for m in cik["elenen"]] != [("c", C + "c2.jpg")]:
+        hatalar.append("elenen %s" % [(m["handle"], m["gorsel"][len(C):]) for m in cik["elenen"]])
+    if any(m["handle"] in ("eski", "x") for m in sonuc):
+        hatalar.append("katalogda olmayan ya da ölçülemeyen ürün listede")
+    if cik["kapak"][1].get("kenar") != 1.0 or cik["kapak"][0].get("tur") != "T2":
+        hatalar.append("kapak ayrıntısı korunmadı")
+    cik2 = kg.cikti(kg.birlestir(*kg.eski_kayitlar(cik), ad, {}), 40, len(ad), t0)
+    if any(cik2[k] != cik[k] for k in ("kapak", "temiz", "elenen")):
+        hatalar.append("ikinci çalışma listeyi değiştirdi")
+    # depodaki liste + yedek veri: değişiklik yok (yeni ölçüm olmadan), temiz liste boşalmaz
+    dosya = json.loads(kg.OUT.read_text(encoding="utf-8"))
+    ad_g = kg.adaylar(URUNLER, 2000)
+    e_g, s_g = kg.eski_kayitlar(dosya)
+    c_g = kg.cikti(kg.birlestir(e_g, s_g, ad_g, {}), 40, len(ad_g), t0)
+    if len(c_g["temiz"]) < 0.8 * len(dosya.get("temiz") or []) or not c_g["temiz"]:
+        hatalar.append("depodaki listeyle birleştirme temiz görselleri düşürdü: %d -> %d" % (len(dosya.get("temiz") or []), len(c_g["temiz"])))
+    # atmosfer: seçim puan sırasıyla, türden en çok 3, üründen 1; bellekte olmayan aday seçilmez
+    olc = {C + "p%d.jpg" % i: {"gecti": True, "puan": 100.0 - i} for i in range(6)}
+    olc[C + "kalmadi.jpg"] = {"gecti": True, "puan": 500.0}
+    olc[C + "gecmedi.jpg"] = {"gecti": False, "puan": 400.0}
+    ad_a = [("u%d" % i, "T", C + "p%d.jpg?width=160" % i) for i in range(5)] + [("u0", "T", C + "p5.jpg"), ("v", "S", C + "gecmedi.jpg"),
+                                                                       ("w", "S", C + "olculmedi.jpg")]
+    secim, gecen = ag.sec(ad_a, olc, 60, 3)
+    if [m["handle"] for m in secim] != ["u0", "u1", "u2"] or gecen != 6:
+        hatalar.append("atmosfer seçimi %s (geçen %d)" % ([m["handle"] for m in secim], gecen))
+    bellek = json.loads(ag.OLCUM.read_text(encoding="utf-8")).get("olcum") if ag.OLCUM.exists() else None
+    if not isinstance(bellek, dict) or not bellek:
+        hatalar.append("atmosfer ölçüm belleği yok (veri/kaynak/atmosfer_olcum.json)")
+    else:
+        liste = json.loads(ag.OUT.read_text(encoding="utf-8")).get("gorseller") or []
+        eksik = [x["gorsel"] for x in liste if ku.cdn_base(x["gorsel"]) not in bellek]
+        if eksik:
+            hatalar.append("atmosfer listesindeki %d görsel bellekte yok" % len(eksik))
+    out.append(("görsel ölçüm · artımlı yenileme", "ek", 0, round(time.time() - t0, 2), len(c_g["temiz"]), hatalar))
+
+
 def katalog_yili_testi(out):
     """T9: katalog yılı tasarim.json > katalog_yili'dan; yoksa İstanbul saatiyle Ekim–Aralık'ta gelecek yıl. Kitapta ve liste
     görünümünde yıl elle yazılmaz (başka bir yıl verilince 2027 hiçbir yerde kalmaz)."""
@@ -1158,6 +1219,10 @@ def main():
         katalog_yili_testi(out)
     except Exception as ex:
         out.append(("katalog yılı", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        gorsel_olcum_testi(out)
+    except Exception as ex:
+        out.append(("görsel ölçüm", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         yedek_sayaci_testi(out)
     except Exception as ex:

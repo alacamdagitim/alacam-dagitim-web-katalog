@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Atmosfer görselleri listesi (çevrimdışı, elle çalıştırılır): ürünün kullanımda göründüğü ortam fotoğrafları.
+"""Atmosfer görselleri listesi (çevrimdışı; GitHub'da günde bir kendiliğinden, bkz. .github/workflows/gorsel-olcum.yml): ürünün
+kullanımda göründüğü ortam fotoğrafları.
 
 Yatay temanın dış üçte birindeki atmosfer paneli için. Kapak görsellerinin (scripts/kapak_gorselleri.py) tersi:
   1. Adaylar: her ürünün ikinci ve sonraki görselleri (images[1..]); ilk görsel çoğunlukla beyaz zeminde kesik ürün.
@@ -11,18 +12,18 @@ Yatay temanın dış üçte birindeki atmosfer paneli için. Kapak görsellerini
      ürün handle'ı, tür, görsel adresi, puan.
 Üretici yalnız bu dosyayı okur; listedeki görsel ürünün görselleri arasında artık yoksa kaydı yok sayar.
 
-    python3 -I scripts/atmosfer_gorselleri.py [--adet 60] [--tur-basina 3]
-Yalnız standart kütüphane + macOS sips. İndirilen dosyalar geçici bir klasöre yazılır ve silinir.
+    python3 -I scripts/atmosfer_gorselleri.py [--adet 60] [--tur-basina 3]     yedek veriden, hepsini yeniden ölçer
+    python3 scripts/atmosfer_gorselleri.py --canli --artimli                    yayındaki ürün listesinden, yalnız yeni görseller
+
+--canli / --artimli: scripts/kapak_gorselleri.py ile aynı. Liste yalnız en iyi ~60 görseli tuttuğundan, ölçülen bütün görsellerin
+sonucu ayrı bir dosyada saklanır (veri/kaynak/atmosfer_olcum.json; katalog bu dosyayı okumaz): artımlı çalışma yalnız orada
+olmayan görselleri indirir, artık hiçbir üründe olmayan görselin kaydı düşer. Liste değişmediyse dosyalara dokunulmaz.
+Görsel çözme: macOS'ta `sips`, yoksa Pillow. İndirilen dosyalar geçici bir klasöre yazılır ve silinir.
 """
 import colorsys
 import json
-import shutil
-import subprocess
 import sys
-import tempfile
 import time
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +33,7 @@ import kapak_gorselleri as kg      # noqa: E402  (bmp_oku)
 
 DATA = ROOT / "veri" / "yedek" / "urunler.json"
 OUT = ROOT / "veri" / "kaynak" / "atmosfer_gorselleri.json"
+OLCUM = ROOT / "veri" / "kaynak" / "atmosfer_olcum.json"       # ölçülen bütün görseller (artımlı çalışmanın belleği)
 UA = "katalog-atmosfer-gorselleri/1.0"
 BEYAZ = 240
 HALKA = 0.08
@@ -78,33 +80,25 @@ def adaylar(urunler):
 
 def isle(arg):
     i, (hd, tur, u), tmp = arg
-    src, bmp = Path(tmp) / ("a%05d.jpg" % i), Path(tmp) / ("a%05d.bmp" % i)
     try:
-        url = ku.cdn_url(u, 160) + "&format=jpg"
-        if not url.startswith("https://cdn.shopify.com/"):
-            raise ValueError("CDN dışı adres")
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
-            src.write_bytes(r.read(4_000_000))
-        subprocess.run(["sips", "-s", "format", "bmp", "-Z", "96", str(src), "--out", str(bmp)], capture_output=True, timeout=60, check=True)
-        m = olc(*kg.bmp_oku(bmp))
+        m = kg.indir_olc(u, tmp, "a%05d" % i, olc, UA)
     except Exception as ex:  # noqa: BLE001
         m = {"gecti": False, "puan": -1, "hata": type(ex).__name__}
     m.update(handle=hd, tur=tur, gorsel=ku.cdn_base(u))
     return m
 
 
-def main(argv):
-    adet = int(argv[argv.index("--adet") + 1]) if "--adet" in argv else 60
-    tur_basina = int(argv[argv.index("--tur-basina") + 1]) if "--tur-basina" in argv else 3
-    urunler = json.loads(DATA.read_text(encoding="utf-8"))["urunler"]
-    ad = adaylar(urunler)
-    tmp = tempfile.mkdtemp(prefix="atmosfer-")
-    t0 = time.time()
-    try:
-        with ThreadPoolExecutor(10) as ex:
-            sonuc = list(ex.map(isle, [(i, a, tmp) for i, a in enumerate(ad)]))
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+ALANLAR = ("puan", "gecti", "kenar_beyaz", "dolu", "doku", "renk", "oran")
+
+
+def sec(ad, olcum, adet, tur_basina):
+    """Bugünkü adaylar + ölçümler -> (seçilen kayıtlar, geçen sayısı). Puan sırasıyla (kararlı: eşit puanda aday sırası), bir türden
+    en çok tur_basina, bir üründen bir görsel. Ağ yok."""
+    sonuc = []
+    for hd, tur, u in ad:
+        m = olcum.get(ku.cdn_base(u))
+        if m is not None:
+            sonuc.append(dict(m, handle=hd, tur=tur, gorsel=ku.cdn_base(u)))
     gecen = sorted([m for m in sonuc if m.get("gecti")], key=lambda m: -m["puan"])
     secim, say, urun = [], {}, set()
     for m in gecen:
@@ -115,19 +109,71 @@ def main(argv):
         secim.append(m)
         if len(secim) >= adet:
             break
+    return secim, len(gecen)
+
+
+def main(argv):
+    adet = int(argv[argv.index("--adet") + 1]) if "--adet" in argv else 60
+    tur_basina = int(argv[argv.index("--tur-basina") + 1]) if "--tur-basina" in argv else 3
+    urunler = kg.urunleri_oku(argv)
+    if urunler is None:
+        return 1
+    ad = adaylar(urunler)
+    t0 = time.time()
+    olcum = {}
+    if "--artimli" in argv:
+        try:
+            olcum = {b: m for b, m in json.loads(OLCUM.read_text(encoding="utf-8"))["olcum"].items() if isinstance(m, dict)}
+        except Exception:  # noqa: BLE001
+            olcum = {}
+    eski_sayi = len(olcum)
+    yeni_ad, gorulen = [], set()
+    for a in ad:
+        b = ku.cdn_base(a[2])
+        if b not in olcum and b not in gorulen:
+            gorulen.add(b)
+            yeni_ad.append(a)
+    olculen = kg.olc_hepsi(yeni_ad, isle, 10, "atmosfer-")
+    okunamayan = sum(1 for m in olculen if m.get("hata"))
+    for m in olculen:
+        if not m.get("hata"):
+            olcum[m["gorsel"]] = {k: m[k] for k in ALANLAR if k in m}
+    bugun = {ku.cdn_base(a[2]) for a in ad}
+    olcum = {b: olcum[b] for b in sorted(olcum) if b in bugun}        # katalogda kalmayan görselin kaydı düşer
+    secim, gecen = sec(ad, olcum, adet, tur_basina)
+    print("aday %d · bellekte %d · yeni ölçülen %d · okunamayan %d" % (len(ad), eski_sayi, len(olculen) - okunamayan, okunamayan))
     out = {
-        "_aciklama": ("Ürünlerin ortam (atmosfer) fotoğrafları: scripts/atmosfer_gorselleri.py yazar, elle düzenlenebilir. Yatay temanın "
-                      "dış üçte birindeki panel türün görselini buradan seçer; türün görseli yoksa panel çizilmez."),
-        "olcum": {"zaman": time.strftime("%Y-%m-%dT%H:%M:%S"), "aday": len(ad), "gecen": len(gecen), "yazilan": len(secim),
+        "_aciklama": ("Ürünlerin ortam (atmosfer) fotoğrafları: scripts/atmosfer_gorselleri.py yazar (GitHub'da günde bir, yalnız yeni "
+                      "görseller ölçülerek yenilenir), elle düzenlenebilir. Yatay temanın dış üçte birindeki panel türün görselini "
+                      "buradan seçer; türün görseli yoksa panel çizilmez."),
+        "olcum": {"zaman": time.strftime("%Y-%m-%dT%H:%M:%S"), "aday": len(ad), "gecen": gecen, "yazilan": len(secim),
                   "esik": {"beyaz_kanal": BEYAZ, "kenar_halkasi": HALKA, "kenar_beyaz_max": ESIK_KENAR_BEYAZ, "dolu_min": ESIK_DOLU,
                            "doku_min": ESIK_DOKU, "oran": [0.6, 1.9]}, "sure_sn": round(time.time() - t0, 1)},
         "gorseller": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar_beyaz", "doku", "renk", "oran")} for m in secim],
     }
+    try:
+        eski_dosya = json.loads(OUT.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        eski_dosya = {}
+    onceki = len(eski_dosya.get("gorseller") or [])
+    if "--artimli" in argv and onceki and len(secim) < 0.8 * onceki and "--zorla" not in argv:
+        print("Yazılmadı: atmosfer görseli %d -> %d (%%20'den fazla düşüş; --zorla ile yazılır)" % (onceki, len(secim)))
+        return 1
+    # bellek: yalnız içeriği değiştiyse yazılır (zaman damgası yok: gereksiz commit olmasın)
+    bellek = json.dumps({"_aciklama": "scripts/atmosfer_gorselleri.py'nin ölçtüğü bütün görseller (artımlı çalışmanın belleği). Katalog "
+                                      "bu dosyayı okumaz; elle düzenlenmez.", "olcum": olcum}, ensure_ascii=False, indent=0) + "\n"
+    if not OLCUM.exists() or OLCUM.read_text(encoding="utf-8") != bellek:
+        OLCUM.write_text(bellek, encoding="utf-8")
+    if "--artimli" in argv and out["gorseller"] == eski_dosya.get("gorseller"):
+        print("değişiklik yok · atmosfer görseli %d" % len(secim))
+        return 0
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("aday %d · geçen %d · yazılan %d · tür %d · %.1f sn" % (len(ad), len(gecen), len(secim), len(say), time.time() - t0))
+    print("aday %d · geçen %d · yazılan %d · tür %d · %.1f sn" % (len(ad), gecen, len(secim), len({m["tur"] for m in secim}),
+                                                                  time.time() - t0))
     for m in secim[:10]:
         print("  + %-46s %-20s kenar %.2f doku %.0f renk %.2f" % (m["handle"][:46], m["tur"][:20], m["kenar_beyaz"], m["doku"], m["renk"]))
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    sys.exit(main(sys.argv))

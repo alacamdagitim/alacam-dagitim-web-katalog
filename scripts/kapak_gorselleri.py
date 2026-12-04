@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Kapak görselleri listesi (çevrimdışı, elle çalıştırılır): beyaz zeminde temiz kesik ürün fotoğrafları.
+"""Kapak görselleri listesi (çevrimdışı; GitHub'da günde bir kendiliğinden, bkz. .github/workflows/gorsel-olcum.yml): beyaz
+zeminde temiz kesik ürün fotoğrafları.
 
 Canlı üretici ağ kullanmaz; hangi ürün fotoğrafının "beyaz zeminde kesik" olduğunu bilemez. Bu betik bunu önceden ölçer:
   1. Aday ürünler: her harf bandının en büyük ailelerinden (açılış ve kapakta görünecek olanlar, bantlar arasında sırayla),
@@ -15,8 +16,15 @@ Canlı üretici ağ kullanmaz; hangi ürün fotoğrafının "beyaz zeminde kesik
 Üretici yalnız listedeki görsel ürünün bugünkü görseliyle aynıysa kullanır (görsel Shopify'da değişirse liste o ürün için
 kendiliğinden geçersizleşir); liste boşsa "serit" kapağı "sade"ye düşer.
 
-    python3 -I scripts/kapak_gorselleri.py [--adet 200] [--en-iyi 40]
-Yalnız standart kütüphane + macOS sips. İndirilen dosyalar geçici bir klasöre yazılır ve silinir.
+    python3 -I scripts/kapak_gorselleri.py [--adet 200] [--en-iyi 40]      yedek veriden, hepsini yeniden ölçer
+    python3 scripts/kapak_gorselleri.py --canli --artimli                  yayındaki ürün listesinden, yalnız yeni görseller
+
+--canli   : ürünler veri/yedek yerine yayındaki /api/katalog?p=veri'den okunur (yalnız Shopify'dan gelmiş, tam veri; değilse çıkılır).
+--artimli : dosyadaki ölçümler korunur; yalnız dosyada olmayan görseller indirilip ölçülür, artık hiçbir ürünün ilk görseli
+            olmayan kayıtlar düşer. İndirilemeyen görsel kaydedilmez (sonraki çalışmada yeniden denenir). Liste değişmediyse
+            dosyaya dokunulmaz. Temiz görsel sayısı bir çalışmada %20'den fazla düşecekse yazılmaz (--zorla ile yazılır).
+Görsel çözme: macOS'ta `sips`, yoksa Pillow (GitHub'daki Linux). Başka bağımlılık yok. İndirilen dosyalar geçici bir klasöre
+yazılır ve silinir. Ürün eklenmez, çıkarılmaz, değiştirilmez: bu dosya yalnız hangi fotoğrafın büyük gösterileceğini sıralar.
 """
 import json
 import os
@@ -34,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import katalog_uret as ku   # noqa: E402
 import yapi_kur             # noqa: E402
+import yedek_guncelle       # noqa: E402  (indir: yayındaki ürün listesi)
 
 DATA = ROOT / "veri" / "yedek" / "urunler.json"
 OUT = ROOT / "veri" / "kaynak" / "kapak_gorselleri.json"
@@ -50,12 +59,16 @@ def adaylar(urunler, adet):
     """Bantların en büyük ailelerinden sırayla, sonra kalan en büyük aileler: [(handle, tür, görsel)]."""
     yapi = yapi_kur.yapi_kur(urunler)
     by_h = {p.get("handle"): p for p in urunler if isinstance(p, dict)}
+    asil = ku.elenen_gorseller
     ku.elenen_gorseller = lambda: frozenset()     # aday sırası önceki ölçümden bağımsız olsun
-    with ku.tema_baglami(None):
-        secs = ku.temiz_yapi(yapi)["bolumler"]
-        bantlar = ku.bant_gruplari(secs)
-        per = [ku.opener_pics(ku.bant_aileleri(bs), 60) for _n, bs in bantlar]
-        tum = ku.opener_pics(ku.bant_aileleri(secs), 2000)
+    try:
+        with ku.tema_baglami(None):
+            secs = ku.temiz_yapi(yapi)["bolumler"]
+            bantlar = ku.bant_gruplari(secs)
+            per = [ku.opener_pics(ku.bant_aileleri(bs), 60) for _n, bs in bantlar]
+            tum = ku.opener_pics(ku.bant_aileleri(secs), 2000)
+    finally:
+        ku.elenen_gorseller = asil                # içe aktaran (test) süreçte kalıcı değişmesin
     sira, seen = [], set()
     k = 0
     while any(k < len(x) for x in per):
@@ -152,61 +165,189 @@ def olc(w, h, px):
             "gecti": gecti, "neden": "; ".join(neden)}
 
 
+def urunleri_oku(argv, bekle=30, deneme=8):
+    """--canli: yayındaki ürün listesi (yalnız Shopify'dan gelmiş, tam veri); yoksa veri/yedek. Yeni bir yayından hemen sonra katalog
+    kısa süre yedek veriyle yanıt verir: uygun veri gelene dek `deneme` kez, `bekle` saniye arayla yeniden denenir.
+    -> ürünler ya da None (uygun değil)."""
+    if "--canli" not in argv:
+        return json.loads(DATA.read_text(encoding="utf-8"))["urunler"]
+    adres = argv[argv.index("--adres") + 1] if "--adres" in argv else yedek_guncelle.ADRES
+    sorun = []
+    for k in range(deneme):
+        if k:
+            time.sleep(bekle)
+        sorun = []
+        try:
+            d = yedek_guncelle.indir(adres)
+        except Exception as ex:  # noqa: BLE001
+            sorun.append("okunamadı: %s" % type(ex).__name__)
+            continue
+        e = d.get("esitleme") or {}
+        if d.get("kaynak") != "shopify":
+            sorun.append("kaynak=%s" % d.get("kaynak"))
+        if d.get("hata_kodu"):
+            sorun.append("hata_kodu=%s" % d.get("hata_kodu"))
+        if e.get("yenileme_suruyor") or e.get("bekleyen"):
+            sorun.append("tam okuma sürüyor")
+        if d.get("kirpildi"):
+            sorun.append("gövde kırpılmış")
+        if not isinstance(d.get("urunler"), list) or not d.get("urunler"):
+            sorun.append("ürün yok")
+        if not sorun:
+            return d["urunler"]
+    print("Canlı veri uygun değil, ölçüm yapılmadı: " + ", ".join(sorun))
+    return None
+
+
+def piksel_oku(src, tmp_bmp):
+    """İndirilmiş görsel -> (gen, yük, [(r, g, b)]), en uzun kenar 96 px. macOS'ta sips (dosyadaki eski ölçümlerle aynı yol), yoksa
+    Pillow."""
+    if shutil.which("sips"):
+        subprocess.run(["sips", "-s", "format", "bmp", "-Z", "96", str(src), "--out", str(tmp_bmp)], capture_output=True, timeout=60,
+                       check=True)
+        return bmp_oku(tmp_bmp)
+    from PIL import Image
+    with Image.open(str(src)) as im:
+        im = im.convert("RGBA")
+        zemin = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(zemin, im).convert("RGB")
+        im.thumbnail((96, 96), Image.LANCZOS)
+        w, h = im.size
+        return w, h, list(im.getdata())
+
+
+def indir_olc(u, tmp, ad, olc_fn, ua):
+    """Görseli (160 px JPG, yalnız cdn.shopify.com) indirir ve ölçer; hata fırlatabilir."""
+    src, bmp = Path(tmp) / (ad + ".jpg"), Path(tmp) / (ad + ".bmp")
+    url = ku.cdn_url(u, 160) + "&format=jpg"
+    if not url.startswith("https://cdn.shopify.com/"):
+        raise ValueError("CDN dışı adres")
+    req = urllib.request.Request(url, headers={"User-Agent": ua})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        src.write_bytes(r.read(4_000_000))
+    return olc_fn(*piksel_oku(src, bmp))
+
+
 def isle(arg):
     i, (hd, tur, u), tmp = arg
-    src = Path(tmp) / ("g%04d.jpg" % i)
-    bmp = Path(tmp) / ("g%04d.bmp" % i)
     try:
-        url = ku.cdn_url(u, 160) + "&format=jpg"
-        if not url.startswith("https://cdn.shopify.com/"):
-            raise ValueError("CDN dışı adres")
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            src.write_bytes(r.read(4_000_000))
-        subprocess.run(["sips", "-s", "format", "bmp", "-Z", "96", str(src), "--out", str(bmp)], capture_output=True, timeout=60,
-                       check=True)
-        m = olc(*bmp_oku(bmp))
+        m = indir_olc(u, tmp, "g%04d" % i, olc, UA)
     except Exception as ex:  # noqa: BLE001
         m = {"gecti": False, "neden": "okunamadı: %s" % type(ex).__name__, "puan": -1}
     m.update(handle=hd, tur=tur, gorsel=ku.cdn_base(u))
     return m
 
 
-def main(argv):
-    adet = int(argv[argv.index("--adet") + 1]) if "--adet" in argv else 2000     # bütün ürünler
-    en_iyi = int(argv[argv.index("--en-iyi") + 1]) if "--en-iyi" in argv else 40
-    urunler = json.loads(DATA.read_text(encoding="utf-8"))["urunler"]
-    ad = adaylar(urunler, adet)
-    tmp = tempfile.mkdtemp(prefix="kapak-gorsel-")
-    t0 = time.time()
-    try:
-        with ThreadPoolExecutor(8) as ex:
-            sonuc = list(ex.map(isle, [(i, a, tmp) for i, a in enumerate(ad)]))
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-    gecen = sorted([m for m in sonuc if m["gecti"]], key=lambda m: -m["puan"])
+def eski_kayitlar(eski):
+    """Dosyadaki ölçümler: ({görsel (parametresiz CDN adresi): ölçüm}, [(handle, görsel)] dosya sırasıyla: temiz, sonra elenen).
+    Okunamadığı için elenmiş görseller alınmaz (yeniden denenir)."""
+    olcum, sira = {}, []
+    ayrinti = {ku.cdn_base(x["gorsel"]): x for x in (eski.get("kapak") or []) if isinstance(x, dict) and isinstance(x.get("gorsel"), str)}
+    for x in eski.get("temiz") or []:
+        if isinstance(x, dict) and isinstance(x.get("gorsel"), str) and isinstance(x.get("puan"), (int, float)):
+            b = ku.cdn_base(x["gorsel"])
+            olcum.setdefault(b, dict(ayrinti.get(b) or {}, puan=x["puan"], gecti=True, neden=""))
+            sira.append((x.get("handle"), b))
+    for x in eski.get("elenen") or []:
+        if isinstance(x, dict) and isinstance(x.get("gorsel"), str) and not str(x.get("neden") or "").startswith("okunamadı"):
+            b = ku.cdn_base(x["gorsel"])
+            olcum.setdefault(b, {"gecti": False, "neden": x.get("neden") or "", "puan": -1})
+            sira.append((x.get("handle"), b))
+    return olcum, sira
+
+
+def birlestir(eski, sira, ad, yeni):
+    """Artımlı birleştirme (ağ yok). eski, sira: eski_kayitlar() çıktısı; ad: bugünkü adaylar [(handle, tür, görsel)]; yeni: bu
+    çalışmada ölçülenler {görsel: ölçüm}. -> bugünkü adayların sonuç listesi (ürün başına bir kayıt): önce dosyadaki sırayla hâlâ
+    aynı görseli taşıyan ürünler, sonra yeni / görseli değişen ürünler aday sırasıyla; tür bugünkü üründen. Ölçümü olmayan
+    (indirilemeyen) aday listede yer almaz; katalogda olmayan ya da görseli değişmiş ürünün eski kaydı düşer."""
+    bugun = {(hd, ku.cdn_base(u)): tur for hd, tur, u in ad}
+    out, yazilan = [], set()
+    for hd, b in sira:
+        if (hd, b) in bugun and (hd, b) not in yazilan:
+            yazilan.add((hd, b))
+            out.append(dict(eski[b], handle=hd, tur=bugun[(hd, b)], gorsel=b))
+    for hd, tur, u in ad:
+        b = ku.cdn_base(u)
+        m = eski.get(b) or yeni.get(b)
+        if m is not None and (hd, b) not in yazilan:
+            yazilan.add((hd, b))
+            out.append(dict(m, handle=hd, tur=tur, gorsel=b))
+    return out
+
+
+def cikti(sonuc, en_iyi, aday, t0):
+    gecen = sorted([m for m in sonuc if m["gecti"]], key=lambda m: -m["puan"])       # kararlı: eşit puanda eski sıra korunur
     elenen = [m for m in sonuc if not m["gecti"]]
-    secim = gecen[:en_iyi]
-    out = {
-        "_aciklama": ("Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; elle düzenlenebilir). "
-                      "'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama "
-                      "dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün "
-                      "görseli Shopify'da değişirse kaydı yok sayılır."),
-        "olcum": {"zaman": time.strftime("%Y-%m-%dT%H:%M:%S"), "aday": len(ad), "gecen": len(gecen), "elenen": len(elenen),
+    return {
+        "_aciklama": ("Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni "
+                      "görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler "
+                      "farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf "
+                      "dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır."),
+        "olcum": {"zaman": time.strftime("%Y-%m-%dT%H:%M:%S"), "aday": aday, "gecen": len(gecen), "elenen": len(elenen),
                   "esik": {"beyaz_kanal": BEYAZ, "kenar_halkasi": HALKA, "kenar_beyaz_min": ESIK_KENAR, "kenar_sapma_max": ESIK_SAPMA,
                            "doluluk": [DOLU_MIN, DOLU_MAX]}, "sure_sn": round(time.time() - t0, 1)},
-        "kapak": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar", "sapma", "dolu")} for m in secim],
+        "kapak": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar", "sapma", "dolu") if k in m} for m in gecen[:en_iyi]],
         # eşiği geçen bütün görseller (kesik ürün şeritleri, kenar kümeleri bunlardan seçer)
         "temiz": [{k: m[k] for k in ("handle", "gorsel", "puan")} for m in gecen],
         "elenen": [{k: m.get(k) for k in ("handle", "gorsel", "neden")} for m in elenen],
     }
+
+
+def olc_hepsi(ad, isle_fn, is_parcacigi=8, onek="kapak-gorsel-"):
+    tmp = tempfile.mkdtemp(prefix=onek)
+    try:
+        with ThreadPoolExecutor(is_parcacigi) as ex:
+            return list(ex.map(isle_fn, [(i, a, tmp) for i, a in enumerate(ad)]))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main(argv):
+    adet = int(argv[argv.index("--adet") + 1]) if "--adet" in argv else 2000     # bütün ürünler
+    en_iyi = int(argv[argv.index("--en-iyi") + 1]) if "--en-iyi" in argv else 40
+    urunler = urunleri_oku(argv)
+    if urunler is None:
+        return 1
+    ad = adaylar(urunler, adet)
+    t0 = time.time()
+    try:
+        eski_dosya = json.loads(OUT.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        eski_dosya = {}
+    okunamayan = 0
+    if "--artimli" in argv:
+        eski, sira = eski_kayitlar(eski_dosya)
+        yeni_ad, gorulen = [], set()
+        for a in ad:
+            b = ku.cdn_base(a[2])
+            if b not in eski and b not in gorulen:
+                gorulen.add(b)
+                yeni_ad.append(a)
+        olculen = olc_hepsi(yeni_ad, isle)
+        okunamayan = sum(1 for m in olculen if str(m.get("neden") or "").startswith("okunamadı"))
+        yeni = {m["gorsel"]: m for m in olculen if not str(m.get("neden") or "").startswith("okunamadı")}
+        sonuc = birlestir(eski, sira, ad, yeni)
+        print("aday %d · dosyada %d · yeni ölçülen %d · okunamayan %d" % (len(ad), len(eski), len(yeni), okunamayan))
+    else:
+        sonuc = olc_hepsi(ad, isle)
+    out = cikti(sonuc, en_iyi, len(ad), t0)
+    onceki = len(eski_dosya.get("temiz") or [])
+    if "--artimli" in argv and onceki and len(out["temiz"]) < 0.8 * onceki and "--zorla" not in argv:
+        print("Yazılmadı: temiz görsel %d -> %d (%%20'den fazla düşüş; --zorla ile yazılır)" % (onceki, len(out["temiz"])))
+        return 1
+    if "--artimli" in argv and all(out[k] == eski_dosya.get(k) for k in ("kapak", "temiz", "elenen")):
+        print("değişiklik yok · temiz %d · elenen %d" % (len(out["temiz"]), len(out["elenen"])))
+        return 0
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("aday %d · geçen %d · elenen %d · yazılan %d · %.1f sn" % (len(ad), len(gecen), len(elenen), len(secim), time.time() - t0))
-    for m in secim[:12]:
-        print("  + %-48s %-22s kenar %.3f sapma %.1f dolu %.2f" % (m["handle"][:48], m["tur"][:22], m["kenar"], m["sapma"], m["dolu"]))
-    for m in elenen[:12]:
+    print("aday %d · geçen %d · elenen %d · kapak %d · %.1f sn" % (len(ad), len(out["temiz"]), len(out["elenen"]), len(out["kapak"]),
+                                                                    time.time() - t0))
+    for m in out["kapak"][:12]:
+        print("  + %-48s %-22s puan %.2f" % (m["handle"][:48], m["tur"][:22], m["puan"]))
+    for m in out["elenen"][:12]:
         print("  - %-48s %s" % (m["handle"][:48], m["neden"]))
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    sys.exit(main(sys.argv))
