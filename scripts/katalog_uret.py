@@ -1191,6 +1191,10 @@ class Images:
             wa, ha = int(round(w_mm * 96 / 25.4)), int(round(h_mm * 96 / 25.4))
             if trim:
                 cls += " kk"          # kırpılmamış: CDN görseli kenar boşluğuyla gelir (bkz. .opi.kk)
+            # atmosfer v3 (sahip, 4 Aralık): ürün görsellerinin kutu zemini görüntüleyicide görselin kenarından örneklenir (site/zemin.js);
+            # canvas okuyabilmek için CORS'lu istek (Shopify CDN her yanıtta Access-Control-Allow-Origin: * gönderir)
+            if bayrak("v3") and cls.split(" ")[0] in ZEMIN_SINIF:
+                st += ' crossorigin="anonymous" data-zm=""'
             return ('<img class="ph foto ' + cls + '"' + st + ' src="' + e(cdn_url(url, px)) + '" width="' + str(wa) + '" height="' +
                     str(ha) + '" alt="" loading="lazy" decoding="async"' + self.foto_attrs(url, handle) + '>')
         k = self.key(url, width, trim) if (self.enabled and ok) else None
@@ -3140,6 +3144,12 @@ def qr(url, label="Mağazada gör", cls="", mark=None, etiketsiz=False):
     return ('<a class="qr ' + cls + '" href="' + e(url) + '">' + mk + inner + '<span class="mg">' + e(label) + '</span></a>')
 
 
+# Zemini görüntüleyicide örneklenen ürün görselleri (atmosfer v3): satır, tür bandı karesi, vurgu paneli, tek ürün satırı, föy
+ZEMIN_SINIF = ("timg", "tb3-ki", "vpi", "sxi", "tfi")
+# Zebra satır zemini (atmosfer v3): beyazda 1,07:1; kum-2 (#EFECE3) ve kıl (#E6E3DA) bundan koyu kalır
+ZEBRA = "#F8F6F1"
+
+
 def kare_gorsel(url, box, R, handle=None, cls="timg"):
     """v3 (E, F): satırın kare görseli; görsel yoksa yer tutucu (kum zeminli kare, ortasında logodaki A). Yer tutucular sayılır."""
     if isinstance(url, str) and "cdn.shopify.com" in url:
@@ -3162,7 +3172,8 @@ def aile_attr(fam):
 
 
 def leaf_heading(b, R):
-    """Marka başlığı: kısa renkli çizgi + marka adı (türde birden çok marka varsa)."""
+    """Marka başlığı: kısa renkli çizgi + marka adı (türde birden çok marka varsa). Başlığın bütün çizimi bu işlevde; ölçüleri
+    LEAF_H, LEAF_GAP, AFTER_LEAF_GAP (temanın "olcu" tablosu) ve sayfalayıcı pre_blocks / lead_h ile bunları okur."""
     fam = b["fam"]
     strip = ""
     if fam.leaf_strip and b["h"] >= LEAF_STRIP_H - 0.01:
@@ -3404,8 +3415,10 @@ def table_html(fam, seg, units, R):
     ncols = len(cols) + 1 + (1 if has_img else 0)
     body = []
     covered = 0
+    zebra, zi = bool(bayrak("v3")), 0     # v3 zebra: çift satırlar; tablo ve alt grup başında yeniden başlar
     for u in units:
         if u["t"] == "sg":
+            zi = 0
             sg = u["sg"]
             pic = ""
             if seg.extra.get("sgimg") and sg.get("gorsel"):
@@ -3450,6 +3463,9 @@ def table_html(fam, seg, units, R):
             rc = (rc + " vr").strip()
             if has_img and not tds.startswith('<td class="im'):
                 tds = tds.replace('<td class="', '<td class="vrk ', 1)     # görsel hücresi üstteki satırla birleşik
+        zi += 1
+        if zebra and zi % 2 == 0:
+            rc = (rc + " z").strip()
         body.append('<tr' + (' class="' + rc + '"' if rc else "") + '>' + tds + '</tr>')
     return ('<table class="lt"><colgroup>' + colgroup(cols, photo.col_w if has_img else 0) + '</colgroup>' + thead(cols, has_img) +
             '<tbody>' + "".join(body) + '</tbody></table>')
@@ -3524,7 +3540,8 @@ def matrix_html(fam, seg, units, R):
             else:
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
                 tds += '<td class="mc"><a href="' + e(fam.href(r)) + '">' + inner + '</a></td>'
-        body.append('<tr' + (' class="r8"' if u["h"] > ROW_H + 0.01 else "") + '>' + tds + '</tr>')
+        rc = ("r8" if u["h"] > ROW_H + 0.01 else "") + (" z" if bayrak("v3") and len(body) % 2 == 1 else "")
+        body.append('<tr' + (' class="' + rc.strip() + '"' if rc.strip() else "") + '>' + tds + '</tr>')
     return '<table class="lt lt--mx"><colgroup>' + cg + '</colgroup>' + th + '<tbody>' + "".join(body) + '</tbody></table>'
 
 
@@ -4717,7 +4734,7 @@ def how_to_read(ctx, R, fams):
         cells += ['<td class="n">' + e(fmt_num(r.get("packSize")) or DASH) + '</td>',
                   '<td class="n">' + e((case_col["vals"][i] if case_col else "") or DASH) + '</td>',
                   '<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>']
-        trs += '<tr>' + "".join(cells) + '</tr>'
+        trs += ('<tr class="z">' if bayrak("v3") and "<tr" in trs else '<tr>') + "".join(cells) + '</tr>'
     tbl = '<table class="lt lt--ex"><colgroup>' + cg + '</colgroup><thead><tr>' + "".join(hdr) + '</tr></thead><tbody>' + trs + '</tbody></table>'
     img = ex.head_imgs[0] if ex.head_imgs else (ex.f.get("gorsel"))
     head = ('<div class="fx fx--img"><div class="fh"><h3>' + e(ex.title) + '</h3><span class="br">' + e(ex.brand) + '</span></div>'
@@ -5500,7 +5517,7 @@ def css():
            "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H),
            "@TUR_FOTO_H@": fmt_mm(TUR_FOTO_H), "@TUR_H_B@": fmt_mm(TUR_H_B), "@TUR_H_C@": fmt_mm(TUR_H_C), "@TUR_KARE@": fmt_mm(TUR_KARE),
-           "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR)}
+           "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA}
     c += TEMA_CSS.get(TEMA_SU["ad"], "")
     c += ACILIS_CSS.get(bayrak("acilis"), "") + TUR_CSS.get(bayrak("tur"), "") + KAPAK_CSS.get(TEMA_SU.get("kapak"), "")
     if bayrak("kafa") == "rubikap":
@@ -6054,7 +6071,7 @@ ATMOSFER_V3_CSS = r"""
 /* ===== atmosfer v3 (oneriler/atmosfer-v3-sartname.md): sekiz basamak, tek çizgi türü, üç renk ailesi ===== */
 .pg{--m1:#16181D;--m2:#3A3E47;--m3:#5F646E;--m4:#7A7F89;--kum-1:#F7F5EF;--kum-2:#EFECE3;--kil:#E6E3DA;--slate:#5F646E;color:var(--m1);
   --b-koyu:#16181D;--b-koyu-yazi:#FEC61F;--b-ana:#FEC61F;--b-ton2:#FFE9A6;--b-ton1:#FFF4D1;--b-rh:#3A3E47;--b-acilis:#FFE9A6;
-  --b-acilis-yazi:#16181D;--b-acilis-kil:#E6D08A;--b-cubuk:#16181D}
+  --b-acilis-yazi:#16181D;--b-acilis-kil:#E6D08A;--b-cubuk:#16181D;--zebra:@ZEBRA@}
 .pg th{font-weight:500}
 /* kare görsel kalıbı (F): her yerde kare, iki eksende ortalı */
 .kare{display:grid;place-items:center;overflow:hidden}
@@ -6139,9 +6156,13 @@ ATMOSFER_V3_CSS = r"""
 .lt tr.sg td{border-bottom:.2mm solid var(--kil);font-family:var(--fb);font-stretch:100%;font-weight:600;font-size:2.6mm;letter-spacing:0;color:var(--m2);
   padding-bottom:.9mm}
 .lt tr.sg td i{font-family:var(--fb);font-weight:500;color:var(--m3)}
-.lt tr.vr>td{background:var(--b-ton1)}
-.lt tr.vr>td:first-child,.lt tr.vr>td.vrk{box-shadow:none;padding-left:0}
-.lt tr.vr .timg{mix-blend-mode:multiply}
+/* öne çıkan satır (v2 işareti): satırın solunda, satır boyunca 0,9 mm çizgi, bandın vurgu rengi; satır zemini yok */
+.lt tr.vr>td:first-child{box-shadow:-.5mm 0 0 0 #fff,-1.4mm 0 0 0 var(--b-ana)}
+.lt tr.vr>td.vrk{box-shadow:none;padding-left:0}
+/* zebra (sahip, 4 Aralık): gövde satırlarında çift satır sıcak açık zemin; tablo ve alt grup başında yeniden başlar (sınıf z, üretici).
+   Zebra satırları ayırdığı için gövde kılları saydam (geometri aynı kalsın diye kenarlık kalkmaz, rengi silinir) */
+.lt tbody tr:not(.sg)>td{border-bottom-color:transparent}
+.lt tbody tr.z>td{background:var(--zebra)}
 .lt td.go a{color:var(--m4)}
 .lt td.go .ik{width:2.4mm;height:2.4mm;stroke-width:1.2}
 @media screen{.lt tr:hover td.nm{text-decoration:underline}}
@@ -6158,14 +6179,19 @@ ATMOSFER_V3_CSS = r"""
 .sxa .ar{color:var(--m4)}
 .sxa .ar .ik{width:2.4mm;height:2.4mm;stroke-width:1.2}
 .sx--t .props{margin-top:.9mm;font-size:2.3mm}
-.sx--t.vr{background:var(--b-ton1)}
-.sx--t.vr .sxi{box-shadow:none;mix-blend-mode:multiply}
+.sx--t.vr{box-shadow:-.5mm 0 0 0 #fff,-1.4mm 0 0 0 var(--b-ana)}
+.sx--t.vr .sxi{box-shadow:none}
+/* görsel kutuları (sahip, 4 Aralık): renkli / kum zemin yok, multiply yok; kutunun zemini ya da kaplama görüntüleyicide görselin
+   kenarından örneklenir (site/zemin.js, img[data-zm]) */
+.pg img[data-zm]{mix-blend-mode:normal;background:transparent}
+/* zebra satırında yalnız beyaz kenarlı (a) görsel satırın zeminine karışır: beyaz kare kalmaz; gri / dokulu görsel olduğu gibi */
+.pg .lt tr.z .tim>img[data-zemin="a"]{mix-blend-mode:multiply}
 /* teknik föy: kum zeminli 57 mm kutu, çerçevesiz; ana değerler arası boşluk, çizgi yok */
 .tfb3{grid-template-columns:57mm minmax(0,1fr) 10mm;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"i h q" "i t q";column-gap:6mm;
   row-gap:1.4mm;padding:0}
 .tfb3.tfb--nq{grid-template-columns:57mm minmax(0,1fr);grid-template-areas:"i h" "i t"}
-.tfk{grid-area:i;width:57mm;height:57mm;background:var(--kum-1)}
-.tfk>.tfi{width:49mm;height:49mm;border:0;padding:0;background:transparent;mix-blend-mode:multiply}
+.tfk{grid-area:i;width:57mm;height:57mm;background:none}
+.tfk>.tfi{width:49mm;height:49mm;border:0;padding:0;background:transparent}
 .tfb3 .fh{grid-area:h}
 .tfb3 .qr{grid-area:q;align-self:start}
 .tfb3 .tft .fd{font-size:2.4mm;line-height:1.3;color:var(--m3);-webkit-line-clamp:3}
@@ -6176,9 +6202,9 @@ ATMOSFER_V3_CSS = r"""
 .tfb3 .kv3 span{font-size:2.2mm;color:var(--m3)}
 .tfb3 .feat{row-gap:1.2mm;column-gap:6mm;font-size:2.3mm;color:var(--m2)}
 .tfb3 .feat li{border:0;padding:0}
-/* vurgu paneli: kum zeminli kutu, görsel iki eksende ortalı; künye */
-.vp-g{display:grid;place-items:center;flex:none;margin-top:1mm;width:@VURGU_W@;padding:0;background:var(--kum-1)}
-.vp-g .vpi{object-fit:contain;object-position:50% 50%;mix-blend-mode:multiply;background:transparent}
+/* vurgu paneli: zeminsiz kutu (görselin kendi zemini görüntüleyicide örneklenir: zemin.js), görsel iki eksende ortalı; künye */
+.vp-g{display:grid;place-items:center;flex:none;margin-top:1mm;width:@VURGU_W@;padding:0;background:none}
+.vp-g .vpi{object-fit:contain;object-position:50% 50%;background:transparent}
 .vp-k{padding-top:3mm}
 .vp-kod{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:4.2mm;line-height:1.1;letter-spacing:0;color:var(--m1)}
 .vp-ad{margin-top:.8mm;font-family:var(--fb);font-weight:500;font-size:2.8mm;line-height:1.25;color:var(--m2)}
@@ -6254,7 +6280,11 @@ JS = r"""
     document.body.style.zoom = String(window.innerWidth / (210 * 96 / 25.4));
   }
   if (params.get('denetim') === '1') {
-    window.addEventListener('load', function(){ setTimeout(audit, 50); });
+    // görsel zemini (site/zemin.js) varsa önce yüklenmiş görsellerin kararları, sonra denetim
+    window.addEventListener('load', function(){
+      if (window.AlacamZemin) window.AlacamZemin.hepsi(document, {yuklenmeyen: false}).then(function(){ setTimeout(audit, 50); });
+      else setTimeout(audit, 50);
+    });
   }
   function mm(px){ return Math.round(px / (96 / 25.4) * 100) / 100; }
   function txt(el){ return (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90); }
@@ -6274,7 +6304,8 @@ JS = r"""
       var st = getComputedStyle(el);
       if (st.visibility === 'hidden') return;
       ['Top', 'Right', 'Bottom', 'Left'].forEach(function(k){
-        if (parseFloat(st['border' + k + 'Width']) > 0 && st['border' + k + 'Style'] !== 'none' && kil.indexOf(st['border' + k + 'Color']) < 0)
+        if (parseFloat(st['border' + k + 'Width']) > 0 && st['border' + k + 'Style'] !== 'none' && kil.indexOf(st['border' + k + 'Color']) < 0 &&
+            st['border' + k + 'Color'] !== 'rgba(0, 0, 0, 0)')
           o.kenar.push({page: no, el: ad(el), kenar: k, renk: st['border' + k + 'Color']});
       });
       var metin = false;
@@ -6298,6 +6329,45 @@ JS = r"""
       var op = getComputedStyle(im).objectPosition;
       if (op !== '50% 50%') o.objpos.push({page: no, el: ad(im), op: op});
     });
+    // görsel kutuları (sahip, 4 Aralık): zemin yalnız örneklenen renk (b), kaplama yalnız örneklemenin seçtiği (c), multiply yok
+    var bos = ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'];
+    p.querySelectorAll('img[data-zm]').forEach(function(im){
+      var k = im.getAttribute('data-zemin') || '', t = k.charAt(0) || '-';
+      o.zm[t] = (o.zm[t] || 0) + 1;
+      var st = getComputedStyle(im), kutu = im.parentElement, ks = getComputedStyle(kutu), sorun = [];
+      var zebrada = t === 'a' && im.closest('tr.z') && im.parentElement.classList.contains('tim');
+      if (st.mixBlendMode !== (zebrada ? 'multiply' : 'normal')) sorun.push('blend ' + st.mixBlendMode);
+      if (st.backgroundColor !== 'rgba(0, 0, 0, 0)') sorun.push('görsel zemini ' + st.backgroundColor);
+      if (t === 'b') { if (ks.backgroundColor !== rgb(k.slice(2))) sorun.push('kutu ' + ks.backgroundColor + ' != ' + k); }
+      else if (bos.indexOf(ks.backgroundColor) < 0) sorun.push('kutu zemini ' + ks.backgroundColor);
+      if ((t === 'c') !== (st.objectFit === 'cover') || (t !== 'c' && st.objectFit !== 'contain')) sorun.push('fit ' + st.objectFit);
+      if (t === 'c') {
+        var a = kutu.getBoundingClientRect(), b = im.getBoundingClientRect();
+        if (Math.abs(a.width - b.width) > 2 || Math.abs(a.height - b.height) > 2) sorun.push('kaplama kutuyu doldurmuyor');
+      }
+      if (sorun.length) o.zemin.push({page: no, el: ad(im), zemin: k, sorun: sorun.join('; ')});
+    });
+    // öne çıkan satır: solda bandın vurgu renginde çizgi; satır zemini yok (zebra olabilir)
+    var ana = rgb(cs.getPropertyValue('--b-ana')), zeb = rgb(cs.getPropertyValue('--zebra'));
+    p.querySelectorAll('.lt tr.vr, .sx--t.vr').forEach(function(el){
+      var hedef = el.tagName === 'TR' ? el.firstElementChild : el;
+      if (getComputedStyle(hedef).boxShadow.indexOf(ana) < 0) o.isaret.push({page: no, text: txt(el).slice(0, 50), golge: getComputedStyle(hedef).boxShadow});
+      var hs = el.tagName === 'TR' ? [].slice.call(el.children) : [el];
+      hs.forEach(function(h){ var bg = getComputedStyle(h).backgroundColor;
+        if (bg !== 'rgba(0, 0, 0, 0)' && bg !== zeb) o.isaret.push({page: no, text: txt(el).slice(0, 50), zemin: bg}); });
+    });
+    // zebra: gövde satırlarında çift satırlar --zebra; tablo ve alt grup başında yeniden başlar; alt grup satırı zeminsiz
+    p.querySelectorAll('.lt tbody').forEach(function(tb){
+      if (tb.closest('.yedek')) return;
+      var i = 0;
+      [].forEach.call(tb.children, function(tr){
+        var bg = getComputedStyle(tr.firstElementChild || tr).backgroundColor;
+        if (tr.classList.contains('sg')) { i = 0; if (bg !== 'rgba(0, 0, 0, 0)') o.zebra.push({page: no, sorun: 'alt grup zemini ' + bg}); return; }
+        i++;
+        var bek = i % 2 === 0;
+        if (tr.classList.contains('z') !== bek || bg !== (bek ? zeb : 'rgba(0, 0, 0, 0)')) o.zebra.push({page: no, sira: i, zemin: bg, text: txt(tr).slice(0, 40)});
+      });
+    });
     p.querySelectorAll('.vp-g').forEach(function(g){
       var im = g.querySelector('img'); if (!im) return;
       var a = g.getBoundingClientRect(), b = im.getBoundingClientRect();
@@ -6308,7 +6378,8 @@ JS = r"""
   function audit(){
     var out = {pages: 0, overflow: [], blockOverflow: [], wideTables: [], heightMismatch: [], imgFailed: [], qrEmpty: [],
                openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [],
-               v3: {sayfa: 0, agirlik: [], renk: [], kenar: [], gorselsiz: [], rowspan: 0, objpos: [], merkez: [], satir: 0, yerTutucu: 0, gorselli: 0}};
+               v3: {sayfa: 0, agirlik: [], renk: [], kenar: [], gorselsiz: [], rowspan: 0, objpos: [], merkez: [], satir: 0, yerTutucu: 0, gorselli: 0,
+                   zemin: [], isaret: [], zebra: [], zm: {}}};
     var pgs = document.querySelectorAll('.pg');
     out.pages = pgs.length;
     pgs.forEach(function(p){

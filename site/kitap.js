@@ -266,6 +266,7 @@ function sayfaKopyasi(no,baski){
     if(/^https?:/i.test(h)){a.target="_blank";var rel=(a.getAttribute("rel")||"").split(/\s+/);if(rel.indexOf("noopener")<0)rel.push("noopener");a.setAttribute("rel",rel.join(" ").trim())}
   });
   qrCiz(el);
+  if(W.AlacamZemin)W.AlacamZemin.uygula(el);   // görsel zemini: önbellekteki karar hemen, yenisi boşta (zemin.js)
   return el;
 }
 function tutucu(no){
@@ -1039,8 +1040,11 @@ function baskiKur(){
     if(im.complete)return Promise.resolve();
     return new Promise(function(ok){im.addEventListener("load",ok,{once:true});im.addEventListener("error",ok,{once:true})});
   });
-  var hazir=Promise.all([d.fonts?d.fonts.ready:Promise.resolve(),qrCiz(kap),Promise.all(bekleyen)]);
-  Promise.race([hazir,bekle(25000)]).then(function(){
+  var hazir=Promise.all([d.fonts?d.fonts.ready:Promise.resolve(),qrCiz(kap),Promise.all(bekleyen)]).then(function(){
+    // görsel zemini: bütün görsellerin kararı baskıdan önce (zemin.js)
+    if(W.AlacamZemin){$("k-baski-durum").textContent="Görseller hazırlanıyor…";return W.AlacamZemin.hepsi(kap)}
+  });
+  Promise.race([hazir,bekle(40000)]).then(function(){
     $("k-baski-durum").textContent=S.N+" sayfa hazır.";
     de.setAttribute("data-baski-hazir","1");
     if(qs.get("otomatik")!=="0")setTimeout(function(){W.print()},150);

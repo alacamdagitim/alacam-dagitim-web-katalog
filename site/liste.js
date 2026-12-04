@@ -116,7 +116,7 @@ function goster(r,ilk){
     var h=parcaHazirla(parca);
     var st=d.getElementById("l-parca-css");
     if(h.css){if(!st){st=d.createElement("style");st.id="l-parca-css";d.head.appendChild(st)}st.textContent=h.css}else if(st)st.textContent="";
-    icerik.innerHTML="";icerik.appendChild(h.dugum);
+    icerik.innerHTML="";icerik.appendChild(h.dugum);if(W.AlacamZemin)W.AlacamZemin.uygula(h.dugum);
     simdiki={p:p,bant:r.bant};
     d.body.className=r.bant?"p-sec":"p-ix";
     d.title=(r.bant?(BANT_AD[r.bant]||"")+" · ":"")+"Alaçam Ürün Kataloğu 2027";

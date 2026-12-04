@@ -533,6 +533,18 @@ def atmosfer_v2_kontrolleri(out):
     kap = re.split(r'(?=<section class="sayfa)', h)[1]
     if "pg--cover-s" not in kap or "cvs-a" not in kap or kap.count("<li ") != len(r1.get("bantlar") or []) or "<img class=\"ph" in kap:
         hatalar.append("kapak: sarı A kapağı değil")
+    # sahip (4 Aralık): ürün görselleri zemin örneklemesi için CORS'lu ve işaretli; zebra sınıfı
+    for m in re.finditer(r'<img class="ph foto (timg|tb3-ki|vpi|sxi|tfi)"([^>]*)>', h):
+        if 'crossorigin="anonymous" data-zm=""' not in m.group(2):
+            hatalar.append("zemin işareti yok: " + m.group(1))
+            break
+    if 'data-zm' in re.sub(r'<img class="ph foto (?:timg|tb3-ki|vpi|sxi|tfi)"[^>]*>', "", h):
+        hatalar.append("data-zm ürün görseli dışında")
+    if ' z"' not in h and 'class="z"' not in h:
+        hatalar.append("zebra satırı yok")
+    rs_ = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="secki")
+    if "data-zm" in rs_["html"] or "crossorigin" in rs_["html"]:
+        hatalar.append("başka temada zemin işareti")
     # 2. dar kuralı: her dar aile koşulları sağlar; bloklarının hepsi dar çizilir; şartnamedeki örnekler
     ctx = ku.Ctx(ku.temiz_yapi(YAPI), ku.temiz_urunler(URUNLER))
     with ku.tema_baglami("atmosfer"):
@@ -660,7 +672,7 @@ def tarayici_denetimi(out):
         return
     tmp = Path(tempfile.mkdtemp(prefix="katalog-denetim-"))
     (tmp / "fontlar").symlink_to(ROOT / "site" / "fontlar")
-    for f in ("logo-yatay.png", "qrcode.min.js"):
+    for f in ("logo-yatay.png", "qrcode.min.js", "zemin.js"):
         (tmp / f).symlink_to(ROOT / "site" / f)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(type("I", (SimpleHTTPRequestHandler,), {"log_message": lambda *a: None}),
                                                                   directory=str(tmp)))
@@ -680,7 +692,7 @@ def tarayici_denetimi(out):
                 tm, kp, rn = tasarim_parca(tema)
                 r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tm, kapak=kp, renk=rn)
                 doc = ('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>' + r["css"] + ku.CSS_BELGE + '</style></head><body>' +
-                       r["html"] + '<script src="/qrcode.min.js"></script><script>' + ku.JS + '</script></body></html>')
+                       r["html"] + '<script src="/qrcode.min.js"></script><script src="/zemin.js"></script><script>' + ku.JS + '</script></body></html>')
                 f = tmp / ("k-%s.html" % tema.replace("|", "-"))
                 f.write_text(doc, encoding="utf-8")
                 prof = tmp / ".profil"
@@ -703,7 +715,7 @@ def tarayici_denetimi(out):
                         if not v3:
                             hatalar.append("v3 denetimi yok")
                         else:
-                            for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "merkez"):
+                            for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "merkez", "zemin", "isaret", "zebra"):
                                 if v3[k]:
                                     hatalar.append("v3 %s %d: %s" % (k, len(v3[k]), json.dumps(v3[k][0], ensure_ascii=False)[:160]))
                             if v3["rowspan"]:
@@ -713,6 +725,120 @@ def tarayici_denetimi(out):
     finally:
         srv.shutdown()
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _png(w, h, piksel):
+    """Saf Python PNG (RGBA): piksel(x, y) -> (r, g, b, a)."""
+    import struct
+    import zlib
+    ham = b"".join(b"\x00" + b"".join(bytes(piksel(x, y)) for x in range(w)) for y in range(h))
+
+    def parca(t, v):
+        return struct.pack(">I", len(v)) + t + v + struct.pack(">I", zlib.crc32(t + v) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + parca(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + parca(b"IDAT", zlib.compress(ham, 9)) +
+            parca(b"IEND", b""))
+
+
+ZEMIN_GRI = (214, 211, 205)
+
+
+def zemin_testi(out):
+    """site/zemin.js: beyaz zeminli (a), tekdüze gri zeminli (b), dokulu (c) üç yerel test görseli; saydam PNG (a); CORS başlığı olmayan
+    başka kökenden görsel (x: crossorigin'siz yeniden yüklenir, olduğu gibi kalır); ikinci geçişte kararlar önbellekten, yüklemeden önce."""
+    import functools
+    import html as H
+    import shutil
+    import subprocess
+    import tempfile
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    chrome = ku.CHROME
+    if not Path(chrome).exists():
+        out.append(("zemin.js", "chrome", 0, 0, "-", ["Chrome yok: " + chrome]))
+        return
+    t0 = time.time()
+    tmp = Path(tempfile.mkdtemp(prefix="katalog-zemin-"))
+    dis = tmp / "dis"
+    dis.mkdir()
+
+    def urun(x, y, zemin):
+        return (120, 30, 40, 255) if 30 <= x < 66 and 26 <= y < 72 else zemin
+    (tmp / "beyaz.png").write_bytes(_png(96, 96, lambda x, y: urun(x, y, (255, 255, 255, 255))))
+    (tmp / "gri.png").write_bytes(_png(96, 96, lambda x, y: urun(x, y, ZEMIN_GRI + (255,))))
+    (tmp / "doku.png").write_bytes(_png(96, 96, lambda x, y: ((x * 37 + y * 11) % 256, (x * 5 + y * 29) % 200, (x * y) % 180, 255)))
+    (tmp / "saydam.png").write_bytes(_png(96, 96, lambda x, y: urun(x, y, (0, 0, 0, 0))))
+    (dis / "dis.png").write_bytes(_png(96, 96, lambda x, y: urun(x, y, ZEMIN_GRI + (255,))))
+    (tmp / "zemin.js").symlink_to(ROOT / "site" / "zemin.js")
+    kutu = '<span class="kare" style="display:grid;place-items:center;width:40mm;height:30mm;margin:2mm"><img id="%s" data-zm="" ' \
+           'crossorigin="anonymous" src="%s" style="width:20mm;height:20mm;object-fit:contain;object-position:50%% 50%%"></span>'
+    sessiz = type("I", (SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(sessiz, directory=str(tmp)))
+    srv2 = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(sessiz, directory=str(dis)))     # CORS başlığı yok
+    for s_ in (srv, srv2):
+        threading.Thread(target=s_.serve_forever, daemon=True).start()
+    imgs = [("a", "beyaz.png"), ("b", "gri.png"), ("c", "doku.png"), ("s", "saydam.png"),
+            ("x", "http://127.0.0.1:%d/dis.png" % srv2.server_address[1])]
+    betik = r"""
+    <script src="/zemin.js"></script><script>
+    function sonuc(){
+      var o = {};
+      document.querySelectorAll('img[data-zm]').forEach(function(im){
+        var k = im.parentElement, a = k.getBoundingClientRect(), b = im.getBoundingClientRect();
+        o[im.id] = {k: im.getAttribute('data-zemin'), bg: getComputedStyle(k).backgroundColor, fit: getComputedStyle(im).objectFit,
+                    dolu: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1, nw: im.naturalWidth};
+      });
+      return o;
+    }
+    window.addEventListener('load', function(){
+      AlacamZemin.hepsi(document).then(function(){
+        var r = {ilk: sonuc(), sayac: JSON.parse(JSON.stringify(AlacamZemin.sayac))};
+        // sayfa çevirme gibi: yeni kopyalar; önbellekteki karar görsel yüklenmeden uygulanır
+        var kap = document.getElementById('kap'), yeni = kap.cloneNode(true);
+        yeni.querySelectorAll('img').forEach(function(im){ im.removeAttribute('data-zemin'); im.removeAttribute('style');
+          im.setAttribute('style', 'width:20mm;height:20mm;object-fit:contain'); im.id = im.id + '2';
+          im.parentElement.removeAttribute('style');
+          im.parentElement.setAttribute('style', 'display:grid;place-items:center;width:40mm;height:30mm'); });
+        var tutucu = document.createElement('div'); tutucu.appendChild(yeni);
+        AlacamZemin.uygula(yeni);
+        r.ikinci = {}; yeni.querySelectorAll('img').forEach(function(im){ r.ikinci[im.id] = im.getAttribute('data-zemin'); });
+        try { r.depo = Object.keys(JSON.parse(sessionStorage.getItem('alacam-zemin-2') || '{}')).length; } catch (e) { r.depo = -1; }
+        setTimeout(function(){ try { r.depo = Object.keys(JSON.parse(sessionStorage.getItem('alacam-zemin-2') || '{}')).length; } catch (e) {}
+          var pre = document.createElement('pre'); pre.id = 'sonuc'; pre.textContent = JSON.stringify(r); document.body.appendChild(pre); }, 1200);
+      });
+    });
+    </script>"""
+    doc = ('<!doctype html><html><head><meta charset="utf-8"></head><body><div id="kap">' +
+           "".join(kutu % (k, u) for k, u in imgs) + '</div>' + betik + '</body></html>')
+    (tmp / "z.html").write_text(doc, encoding="utf-8")
+    hatalar = []
+    try:
+        res = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),
+                              "--virtual-time-budget=10000", "--window-size=800,1200", "--dump-dom",
+                              "http://127.0.0.1:%d/z.html" % srv.server_address[1]], capture_output=True, timeout=120)
+        m = re.search(r'<pre id="sonuc">(.*?)</pre>', res.stdout.decode("utf-8", "replace"), re.S)
+        if not m:
+            hatalar.append("sonuç okunamadı")
+        else:
+            r = json.loads(H.unescape(m.group(1)))
+            ilk = r["ilk"]
+            gri = "rgb(%d, %d, %d)" % ZEMIN_GRI
+            bek = {"a": ("a", ("rgba(0, 0, 0, 0)",), "contain", False), "s": ("a", ("rgba(0, 0, 0, 0)",), "contain", False),
+                   "b": ("b:#%02x%02x%02x" % ZEMIN_GRI, (gri,), "contain", False), "c": ("c", ("rgba(0, 0, 0, 0)",), "cover", True),
+                   "x": ("x", ("rgba(0, 0, 0, 0)",), "contain", False)}
+            for k, (kk, bg, fit, dolu) in bek.items():
+                v = ilk.get(k) or {}
+                if v.get("k") != kk or v.get("bg") not in bg or v.get("fit") != fit or bool(v.get("dolu")) != dolu or not v.get("nw"):
+                    hatalar.append("%s: %s (beklenen %s %s %s dolu=%s)" % (k, json.dumps(v), kk, bg[0], fit, dolu))
+            for k in ("a", "b", "c", "s"):
+                if r["ikinci"].get(k + "2") != ilk.get(k, {}).get("k"):
+                    hatalar.append("önbellek: %s2 = %r" % (k, r["ikinci"].get(k + "2")))
+            if r.get("depo", 0) < 4:
+                hatalar.append("sessionStorage kaydı %r" % r.get("depo"))
+    finally:
+        srv.shutdown()
+        srv2.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+    out.append(("zemin.js · a/b/c/saydam/CORS'suz + önbellek", "chrome", 5, round(time.time() - t0, 2), "-", hatalar))
 
 
 def main():
@@ -740,6 +866,10 @@ def main():
     except Exception as ex:
         out.append(("atmosfer v3", "v3", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     if "--tarayici" in sys.argv:
+        try:
+            zemin_testi(out)
+        except Exception as ex:
+            out.append(("zemin.js", "chrome", 0, 0, 0, ["İSTİSNA: %r" % ex]))
         tarayici_denetimi(out)
     after = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     bad = 0

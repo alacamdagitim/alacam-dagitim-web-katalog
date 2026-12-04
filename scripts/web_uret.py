@@ -119,11 +119,16 @@ def foto_attrs(u, handle=None):
     return ku.Images(True, "cdn", ctx).foto_attrs(u, handle)
 
 
+def ZM():
+    """atmosfer v3: zemini görüntüleyicide örneklenen ürün görseli (site/zemin.js); CORS'lu istek."""
+    return ' crossorigin="anonymous" data-zm=""' if ku.bayrak("v3") else ""
+
+
 def img(u, w2, box, cls, alt="", handle=None):
     """Kare kutulu, tembel yüklenen CDN görseli. src = 1x (w2/2), srcset = 2x (w2). Galeri öznitelikleri taşır."""
     if not isinstance(u, str) or "cdn.shopify.com" not in u:
         return '<span class="ph ' + cls + '" aria-hidden="true"></span>'
-    return ('<img class="foto ' + cls + '" src="' + e(cdn(u, w2 // 2)) + '" srcset="' + e(cdn(u, w2)) + ' 2x" width="' + str(box) +
+    return ('<img class="foto ' + cls + '"' + ZM() + ' src="' + e(cdn(u, w2 // 2)) + '" srcset="' + e(cdn(u, w2)) + ' 2x" width="' + str(box) +
             '" height="' + str(box) + '" alt="' + e(alt) + '" loading="lazy" decoding="async"' + foto_attrs(u, handle) + '>')
 
 
@@ -188,8 +193,10 @@ def table_html(fam, seg, stack, primary):
     th += '<th scope="col" class="go"><span class="vh">Bağlantı</span></th>'
     body = []
     covered = 0
+    zebra, zi = bool(ku.bayrak("v3")), 0      # v3 zebra: çift satırlar; tablo ve alt grup başında yeniden başlar
     for u in seg.units:
         if u["t"] == "sg":
+            zi = 0
             sg = u["sg"]
             pic = img(sg.get("gorsel"), ROW_W, 28, "sgi", handle=fam.img_handle(sg.get("gorsel"))) if seg.extra.get("sgimg") and sg.get("gorsel") else ""
             body.append('<tr class="sg"><th colspan="' + str(ncols) + '" scope="colgroup">' + pic + e(sg.get("baslik") or "") + '</th></tr>')
@@ -226,6 +233,9 @@ def table_html(fam, seg, stack, primary):
                 tds += ('<td class="' + c["cls"] + (" e" if empty else "") + '" data-h="' + e(c["head"]) + '">' +
                         e(ku.DASH if empty else v) + '</td>')
         tds += '<td class="go"><a href="' + href + '"' + NEW + ' aria-label="' + e(fam.qr_label) + '">' + OK + '</a></td>'
+        zi += 1
+        if zebra and zi % 2 == 0:
+            cls.append("z")
         body.append('<tr' + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
     tcls = "lt" + (" lt--s" if stack else "") + (" lt--p" if has_img else "") + (" lt--r" if seg.extra.get("satir") else "")
     return ('<div class="tw"><table class="' + tcls + '"><thead><tr>' + th + '</tr></thead><tbody>' + "".join(body) +
@@ -246,7 +256,7 @@ def two_col_html(fam, seg):
                 pic = img(seg.photo.img_of.get(id(r)), ROW_W, 40, "ti", handle=r.get("handle"))
             sku = cols["sku"]["vals"][i] if "sku" in cols else ""
             lab = cols["nm"]["vals"][i] if "nm" in cols else ku.label_of(r)
-            out.append('<li><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + '>' + pic +
+            out.append(('<li class="z">' if ku.bayrak("v3") and len(out) % 2 == 1 else '<li>') + '<a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + '>' + pic +
                        ('<b>' + e(sku) + '</b>' if sku else "") + '<span>' + e(lab or ku.DASH) + '</span><i>' + OK + '</i></a></li>')
     return ('<p class="l2h">' + e(head) + '</p><ul class="l2' + (" l2--p" if seg.photo is not None else "") + '">' +
             "".join(out) + '</ul>')
@@ -284,7 +294,7 @@ def matrix_html(fam, seg):
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
                 tds += ('<td class="mc"><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
                         e(v + ", " + " ".join(k) + (" · " + r["sku"] if r.get("sku") else "")) + '">' + inner + '</a></td>')
-        body.append('<tr>' + tds + '</tr>')
+        body.append(('<tr class="z">' if ku.bayrak("v3") and len(body) % 2 == 1 else '<tr>') + tds + '</tr>')
     return ('<div class="tw"><table class="lt mx' + (" mx--p" if photos else "") + '">' + thead + '<tbody>' + "".join(body) +
             '</tbody></table></div>')
 
@@ -326,7 +336,7 @@ def hero_html(fam):
     feats = '<ul class="fl">' + "".join('<li>' + e(x) + '</li>' for x in fam.bullets) + '</ul>' if fam.bullets else ""
     hero = ""
     if fam.hero_img and "cdn.shopify.com" in fam.hero_img:
-        hero = ('<img class="foto hi" src="' + e(cdn(fam.hero_img, 450)) + '" srcset="' + e(cdn(fam.hero_img, 450)) + ' 450w, ' +
+        hero = ('<img class="foto hi"' + ZM() + ' src="' + e(cdn(fam.hero_img, 450)) + '" srcset="' + e(cdn(fam.hero_img, 450)) + ' 450w, ' +
                 e(cdn(fam.hero_img, HERO_W)) + ' 900w" sizes="(min-width:1000px) 420px, calc(100vw - 32px)" width="900" height="675" alt="' +
                 e(fam.title) + '" loading="lazy" decoding="async"' + foto_attrs(fam.hero_img, fam.img_handle(fam.hero_img)) + '>')
     else:
@@ -1098,6 +1108,14 @@ body{color:#16181D}
 .lt td.sk,.lt th.nm{color:#16181D}
 .lt th.nm2 small{color:#5F646E}
 .br{color:#5F646E}
+/* görsel kutuları zeminsiz (zemin.js örnekler); zebra: çift satırlar sıcak açık zemin, gövde kılları saydam; alt grup satırı zeminsiz */
+.lt td.im,.lt td.im .ti{background:transparent;mix-blend-mode:normal}
+.lt tbody tr.z{background:#F8F6F1}
+.lt tbody tr:not(.sg)>td,.lt tbody tr:not(.sg)>th{border-bottom-color:transparent}
+.l2 li{border-bottom-color:transparent}
+.l2 li.z{background:#F8F6F1}
+.lt tbody tr.z img[data-zemin="a"],.l2 li.z img[data-zemin="a"]{mix-blend-mode:multiply}
+@media (max-width:639.98px){.lt--s tr:not(.sg){border-bottom-color:transparent}}
 """,
     "klasik": r"""
 /* klasik: renkli tablo başlık çubukları, zebra satırlar, büyük harfli başlıklar */
