@@ -147,6 +147,7 @@ function doldur(kap,s,yaz){
     var sb=Array.isArray(j.sayfa_boyu)?j.sayfa_boyu:[210,297];
     if(yaz)yaz(j);
     [].forEach.call(kap.querySelectorAll(".mp"),function(f){
+      var ay=f.closest(".ayri");if(ay&&ay!==kap)return;   /* kendi seçimiyle ayrıca doldurulan döşeme (ör. raf kapağı) */
       var n=no[f.getAttribute("data-ad")];var pg=n&&tpl.content.querySelector('section.sayfa[data-no="'+n+'"]');
       var k=f.querySelector(".mp-k");
       k.setAttribute("data-w",sb[0]);k.style.aspectRatio=sb[0]+"/"+sb[1];
@@ -191,7 +192,7 @@ function kur(j){
   var a1=satirBlok("atmosfer","bl--ana",["kapak","acilis","baz","davinci","cift","barsos","teknik"],"iz--4",'<em class="on">Önerilen</em> v2');
   if(a1){
     pano.appendChild(a1);
-    var ta=T.atmosfer,sr={tema:"atmosfer",kapak:"raf",renk:ta.renk},kr=d.createElement("div");kr.style.display="contents";
+    var ta=T.atmosfer,sr={tema:"atmosfer",kapak:"raf",renk:ta.renk},kr=d.createElement("div");kr.className="ayri";kr.style.display="contents";
     kr.innerHTML=fig(sr,"kapak").replace('<span>'+AD.kapak+'</span>','<span>'+AD.raf+' <code>kapak=raf</code></span>');
     var g1=a1.querySelector(".iz");g1.insertBefore(kr,g1.children[1]||null);doldur(kr,sr);
     /* kapak fotoğrafı adayları */
