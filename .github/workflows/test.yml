@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04         # ubuntu-latest (26.04) için Python 3.9 derlemesi yok
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
