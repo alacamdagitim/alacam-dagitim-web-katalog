@@ -728,7 +728,7 @@ def tarayici_denetimi(out):
                     if d["pages"] != r["sayfa_sayisi"]:
                         hatalar.append("sayfa %d != %d" % (d["pages"], r["sayfa_sayisi"]))
                     # footerOverlap (T6): içindekiler / nasıl okunur / marka dizini sayfasında alt bilgiyle kesişen öğe
-                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "darEllipsis", "footerOverlap"):
+                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "darEllipsis", "footerOverlap", "birlesikKesik"):
                         if d.get(k):
                             hatalar.append("%s %d: %s" % (k, len(d[k]), json.dumps(d[k][0], ensure_ascii=False)[:160]))
                     if tm == "atmosfer":
@@ -1006,10 +1006,15 @@ def birlesik_etiket(fam):
     return ku.BODY_W - photo_w - ku.COL_GO - sum((c["w"] or 0) if c["key"] in ("sku", "nm") else ku.iki_satir_genisligi(c) for c in cs)
 
 
+# T3: birleşik tabloda etiket sütunu 40 mm'nin altında kaldığı için iki tabloda kalmasına izin verilen aileler: {aile id: ölçülen mm}.
+# 4 Aralık 2026 verisiyle boş (8 ailenin hepsi tek tabloda; en dar Rubikap kokteyl bardakları 40,7 mm).
+IKI_TABLO_IZIN = {}
+
+
 def satir_kumesi_testi(out):
     """T3 + sahibin şartı: varsayılan temada kitaba basılan (ürün handle, satır id) çoklu kümesi girdideki satırlara eşit (her satır bir
-    kez; "Ölçü ve ambalaj" ikinci tablosu sayılmaz) ve bir satırı iki tabloda basan aile yalnız birleşik tablonun sığmadığı aile
-    (etiket sütunu < BIRLESIK_ETIKET_MIN): ölçü ve ambalaj sütunları sığdığında ana tablodadır."""
+    kez; "Ölçü ve ambalaj" ikinci tablosu sayılmaz) ve hiçbir aile bir satırı iki tabloda basmaz (yalnız IKI_TABLO_IZIN'deki, birleşik
+    tabloda etiketi 40 mm'nin altında kalan aileler hariç)."""
     from collections import Counter, defaultdict
     t0 = time.time()
     hatalar = []
@@ -1042,8 +1047,10 @@ def satir_kumesi_testi(out):
         iki = sorted({k[0] for k, v in tablolar.items() if len(v) > 1})
         for a in iki:
             w = birlesik_etiket(aileler_[a])
-            if w is None or w >= 44.0:      # sahibin kuralı: etiket sütunu en az 44 mm ise tek tablo
-                hatalar.append("%s satırları iki tabloda ama birleşik tablo sığıyor (etiket %s mm)" % (a, w if w is None else round(w, 1)))
+            if a not in IKI_TABLO_IZIN:
+                hatalar.append("%s satırları iki tabloda basıyor (birleşik tabloda etiket %s mm)" % (a, w if w is None else round(w, 1)))
+            elif w is None or w >= 40.0:
+                hatalar.append("%s izin listesinde ama birleşik tablo sığıyor (etiket %s mm): listeden çıkarın" % (a, w if w is None else round(w, 1)))
         tek = sum(1 for k, v in tablolar.items() if len(v) == 1 and next(iter(v.values())) > 1 and next(iter(v)) not in ("head",))
         if tek:
             hatalar.append("aynı tabloda iki kez basılan satır: %d" % tek)

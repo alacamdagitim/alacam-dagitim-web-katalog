@@ -1650,7 +1650,22 @@ def photo_runs(items, img_of):
     return spans
 
 
-BIRLESIK_ETIKET_MIN = 44.0   # T3: tek tabloda (ölçü ve ambalaj sütunları ana tabloda) etiket sütunu en az
+BIRLESIK_ETIKET_MIN = 40.0   # T3: tek tabloda (ölçü ve ambalaj sütunları ana tabloda) etiket sütunu en az
+
+
+ROW_SAR_H = 6.4              # T3: etiketi iki satıra saran satır en az (2 × 2,4 mm × 1,15 + pay)
+
+
+def sarma_uygula(fam, seg):
+    """T3: birleşik tabloda etiketi iki satıra saran satırların yüksekliği (sayfalama bununla yapılır)."""
+    nm = next((c for c in seg.cols or [] if c["key"] == "nm"), None)
+    sar = (nm or {}).get("sar") or ()
+    for u in seg.units:
+        if u["t"] == "u" and fam.row_index.get(id(u["row"])) in sar:
+            u["h_ilk"] = u.get("h_ilk", u["h"])
+            u["h"] = max(u["h_ilk"], ROW_SAR_H)
+            u["sar"] = True
+    return seg
 
 
 def baslik_h(cols):
@@ -1691,8 +1706,15 @@ def fit_split(cols, photo_w, label_min=COL_LABEL_MIN, width=None, photo_w2=0.0):
         # T3: ikinci tablo ("Ölçü ve ambalaj") aynı satırları ikinci kez listeler. Önce tek tablo denenir: sütun başlıkları iki
         # satıra sarar (TH2_H), sütun genişliği en uzun değere ve başlığın iki satırlık yarısına göre; etiket sütunu en az BIRLESIK_ETIKET_MIN
         birlesik = [c if c["key"] in ("sku", "nm") else dict(c, w=iki_satir_genisligi(c), th2=True) for c in cols]
-        if width_(birlesik, photo_w, max(label_min, BIRLESIK_ETIKET_MIN)) <= W:
-            return birlesik, None, dropped
+        if width_(birlesik, photo_w, BIRLESIK_ETIKET_MIN) <= W:
+            # etiket kesilmez: tek satıra sığmayacağı tahmin edilen etiket ikinci satıra sarar (satırı ROW_SAR_H); satırların
+            # dörtte birinden çoğu sarmak zorundaysa tek tablo yerine eskisi gibi iki tablo
+            etiket_w = W - width_(birlesik, photo_w, 0.0)
+            k = next(i for i, c in enumerate(birlesik) if c["key"] == "nm")
+            sar = {i for i, v in enumerate(birlesik[k]["vals"]) if len(v or "") * CH_VAL + CELL_PAD > etiket_w}
+            if len(sar) * 4 <= len(birlesik[k]["vals"]):
+                birlesik[k] = dict(birlesik[k], sar=sar)
+                return birlesik, None, dropped
     base = [c for c in cols if c["key"] in ("sku", "nm")]
     rest = [c for c in cols if c["key"] not in ("sku", "nm")]
     main = list(base)
@@ -2070,7 +2092,7 @@ class Family:
             if only_label and nrows >= TWO_COL_MIN and all(it[0] == "row" for it in its):
                 self.segs.append(two_col_seg(its, main, photo))
             else:
-                self.segs.append(Seg("table", list_units(its, photo), cols=main, photo=photo, th_h=baslik_h(main)))
+                self.segs.append(sarma_uygula(self, Seg("table", list_units(its, photo), cols=main, photo=photo, th_h=baslik_h(main))))
                 if second is not None:
                     p2 = photo if her else None       # v3 (E): ikinci tablo da aynı satır görsellerini taşır
                     self.segs.append(Seg("table", list_units(its, p2), cols=second, title="Ölçü ve ambalaj", photo=p2))
@@ -2266,7 +2288,7 @@ class Family:
         main, second, self.dropped = self._fit(cols, tp.col_w if tp else 0.0, label_min=30.0)
         self.cols = main
         self.sg_img = {id(sg): sg.get("gorsel") for sg in self.subs}
-        self.segs = [Seg("table", list_units(self.items, tp), cols=main, title="Teknik özellikler", extra={"sgimg": not her}, photo=tp, th_h=baslik_h(main))]
+        self.segs = [sarma_uygula(self, Seg("table", list_units(self.items, tp), cols=main, title="Teknik özellikler", extra={"sgimg": not her}, photo=tp, th_h=baslik_h(main)))]
         if second is not None:
             self.segs.append(Seg("table", list_units(self.items, tp), cols=second, title="Ölçü ve ambalaj", photo=tp))
         bd, bk, bp, cb = [], [], [], []
@@ -3579,7 +3601,7 @@ def table_html(fam, seg, units, R):
             else:
                 tds += '<td class="' + cls + '">' + e(v if v not in (None, "") else DASH) + '</td>'
         tds += '<td class="go"><a href="' + e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></td>'
-        rc = "rs" if getattr(photo, "satir", False) else ("r8" if u["h"] > ROW_H + 0.01 else "")
+        rc = "rs" if getattr(photo, "satir", False) else ("r8" if u.get("h_ilk", u["h"]) > ROW_H + 0.01 else "")
         if id(r) in (getattr(R, "vurgu_satir", None) or ()):
             # atmosfer v2 (C.1): öne çıkan ürünün satırı; görsel sütununun solunda satır boyunca sarı çizgi
             rc = (rc + " vr").strip()
@@ -3588,7 +3610,10 @@ def table_html(fam, seg, units, R):
         zi += 1
         if zebra and zi % 2 == 0:
             rc = (rc + " z").strip()
-        body.append('<tr' + (' class="' + rc + '"' if rc else "") + '>' + tds + '</tr>')
+        if u.get("sar"):
+            rc = (rc + " r2").strip()     # T3: etiket iki satıra sarar
+        st = (' style="height:' + fmt_mm(u["h"]) + '"') if u.get("sar") and u["h"] > u.get("h_ilk", u["h"]) + 0.01 else ""
+        body.append('<tr' + (' class="' + rc + '"' if rc else "") + st + '>' + tds + '</tr>')
     return ('<table class="lt"><colgroup>' + colgroup(cols, photo.col_w if has_img else 0) + '</colgroup>' + thead(cols, has_img) +
             '<tbody>' + "".join(body) + '</tbody></table>')
 
@@ -5448,6 +5473,7 @@ def css():
 /* T3: birleşik tablo (ölçü ve ambalaj sütunları ana tabloda): başlık iki satıra sarar */
 .lt thead tr.th2,.lt thead tr.th2 th{height:@TH2_H@}
 .lt thead tr.th2 th{white-space:normal;line-height:1.3;text-overflow:clip}
+.lt tr.r2 td.nm a{white-space:normal!important;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15;overflow:hidden}
 .lt tbody tr{height:@ROW_H@}
 .lt td{height:@ROW_H@;padding:0 1.2mm;border-bottom:.2mm solid #e2e2de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .lt .c1{padding-left:0}
@@ -6607,7 +6633,7 @@ JS = r"""
   }
   function audit(){
     var out = {pages: 0, overflow: [], blockOverflow: [], wideTables: [], heightMismatch: [], imgFailed: [], qrEmpty: [],
-               openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [], footerOverlap: [],
+               openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [], footerOverlap: [], birlesikKesik: [],
                v3: {sayfa: 0, agirlik: [], renk: [], kenar: [], gorselsiz: [], rowspan: 0, objpos: [], merkez: [], satir: 0, yerTutucu: 0, gorselli: 0,
                    zemin: [], isaret: [], zebra: [], zm: {}}};
     var pgs = document.querySelectorAll('.pg');
@@ -6655,6 +6681,12 @@ JS = r"""
             if (r.bottom > zr.bottom + 1 || r.right > zr.right + 1 || r.top < zr.top - 1) out.overflow.push({page: +no, el: 'vz ' + (el.className && el.className.baseVal === undefined ? el.className : el.tagName), below: mm(r.bottom - zr.bottom), right: mm(r.right - zr.right), text: txt(el)});
           });
           z.querySelectorAll('.vp-k').forEach(function(k){ if (k.scrollHeight > k.clientHeight + 1) out.overflow.push({page: +no, el: 'vp-k', below: mm(k.scrollHeight - k.clientHeight), right: 0, text: txt(k)}); });
+        });
+        // T3: birleşik tabloda (iki satırlık başlık) etiket kesilmez
+        body.querySelectorAll('.lt thead tr.th2').forEach(function(th){
+          th.closest('table').querySelectorAll('tbody td.nm a').forEach(function(el){
+            if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.birlesikKesik.push({page: +no, text: txt(el)});
+          });
         });
         body.querySelectorAll('.blk.dar').forEach(function(b){
           b.querySelectorAll('.lt td.nm a, .lt td.nm2 b, .sxn, .fh h3').forEach(function(el){
