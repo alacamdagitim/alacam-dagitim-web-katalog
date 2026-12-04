@@ -484,8 +484,13 @@ def tur_section(sec, fams_by_leaf):
         gid = ku.marka_kimligi(sec, g)
         fams = [f for l in g.get("yapraklar") or [] for f in fams_by_leaf.get(id(l), [])]
         n = len({r.get("handle") for f in fams for r in f.rows})
-        body.append('<section class="lf" aria-labelledby="' + gid + '"><h3 id="' + gid + '" class="lh' + ("" if cok else " vh") + '">' +
-                    '<i class="lfb" aria-hidden="true"></i>' + e(g["ad"]) + '<span>' + e(sec["ad"]) + ' · ' + num_tr(n) + ' ürün</span></h3>' +
+        if ku.bayrak("v3"):
+            # sahip (4 Aralık, "kenar çubuğu"): solda bandın vurgu renginde çubuk, ad, altında "Tür · N ürün"
+            bas = '<span class="lhk-a">' + e(g["ad"]) + '</span><span class="lhk-m">' + e(sec["ad"]) + ' · ' + num_tr(n) + ' ürün</span>'
+        else:
+            bas = '<i class="lfb" aria-hidden="true"></i>' + e(g["ad"]) + '<span>' + e(sec["ad"]) + ' · ' + num_tr(n) + ' ürün</span>'
+        body.append('<section class="lf" aria-labelledby="' + gid + '"><h3 id="' + gid + '" class="lh' + (" lh--k" if ku.bayrak("v3") else "") +
+                    ("" if cok else " vh") + '">' + bas + '</h3>' +
                     "".join(family_html(f) for f in fams) + '</section>')
     return '<section class="tsec" aria-labelledby="' + tid + '-h">' + head.replace('<h2>', '<h2 id="' + tid + '-h">', 1) + "".join(body) + '</section>'
 
@@ -522,7 +527,7 @@ def bant_main(n, secs, groups, fams_by_leaf):
                    e(("%d tür" % len(ss)) if k != 8 else "Türü girilmemiş") + '</a></li>' for k, ss in groups)
     side = ('<nav class="nv" aria-label="Bu bantta"><details id="nv"><summary>Bu bantta · ' + str(len(secs)) + ' tür</summary><ol class="nv-l">' +
             "".join(nav) + '</ol></details><div class="nv-a"><p>Harf bantları</p><ol>' + allb + '</ol></div></nav>')
-    return ('<div class="bolum" data-bant="' + str(n) + '" style="' + bant_stil(n) + '">' + op + '<div class="w lay">' + side +
+    return ('<div class="bolum" data-bant="' + str(n) + '" style="' + bant_stil(n) + ku.bant_stil(n) + '">' + op + '<div class="w lay">' + side +
             '<div class="ct">' + body + pn + '</div></div></div>')
 
 
@@ -1110,11 +1115,19 @@ body{color:#16181D}
 .br{color:#5F646E}
 /* görsel kutuları zeminsiz (zemin.js örnekler); zebra: çift satırlar sıcak açık zemin, gövde kılları saydam; alt grup satırı zeminsiz */
 .lt td.im,.lt td.im .ti{background:transparent;mix-blend-mode:normal}
-.lt tbody tr.z{background:#F8F6F1}
+.lt tbody tr.z{background:#FAFAFA}
 .lt tbody tr:not(.sg)>td,.lt tbody tr:not(.sg)>th{border-bottom-color:transparent}
 .l2 li{border-bottom-color:transparent}
-.l2 li.z{background:#F8F6F1}
+.l2 li.z{background:#FAFAFA}
+@media print{.lt tbody tr.z,.l2 li.z{background:#F7F7F7}}
 .lt tbody tr.z img[data-zemin="a"],.l2 li.z img[data-zemin="a"]{mix-blend-mode:multiply}
+/* marka başlığı (sahip, 4 Aralık, "kenar çubuğu") */
+.lh.lh--k{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:12px;padding-left:17px}
+.lh--k::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--b-ana,#FEC61F)}
+.lh--k .lhk-a{margin:0;max-width:100%;overflow-wrap:anywhere;font:600 22px/1.05 var(--fh);letter-spacing:-.01em;text-transform:none;color:#16181D}
+.lh--k .lhk-m{margin:0;font:500 12px/1.25 var(--fb);letter-spacing:0;text-transform:none;color:#5F646E}
+.lf{margin-top:26px}
+.tu+.lf{margin-top:18px}
 @media (max-width:639.98px){.lt--s tr:not(.sg){border-bottom-color:transparent}}
 """,
     "klasik": r"""

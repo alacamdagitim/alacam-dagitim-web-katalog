@@ -542,6 +542,8 @@ def atmosfer_v2_kontrolleri(out):
         hatalar.append("data-zm ürün görseli dışında")
     if ' z"' not in h and 'class="z"' not in h:
         hatalar.append("zebra satırı yok")
+    if 'class="lfh lfh--k"' not in h or 'class="lfb"' in h:
+        hatalar.append("marka başlığı kenar çubuğu değil")
     rs_ = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="secki")
     if "data-zm" in rs_["html"] or "crossorigin" in rs_["html"]:
         hatalar.append("başka temada zemin işareti")

@@ -460,7 +460,7 @@ TEMALAR = {
         "palet": "uclu",
         "olcu": {"TUR_H": 70.0, "TUR_H_B": 26.0, "TUR_H_C": 13.0, "TUR_GAP": 9.0, "TUR_AFTER": 5.0, "TUR_FREE_ZONE": 60.0,
                  "ROW_H": 7.0, "ROW_PH_H": 7.0, "PHOTO_BOX_1": 6.0, "PHOTO_BOX_2": 6.0, "PHOTO_BOX_3": 6.0,
-                 "SROW_H": 9.0, "SROW_IMG": 8.0, "FAM_GAP": 8.0, "LEAF_GAP": 7.0, "LEAF_H": 9.0, "SINGLE_H": 14.0, "SXI": 11.0,
+                 "SROW_H": 9.0, "SROW_IMG": 8.0, "FAM_GAP": 8.0, "LEAF_GAP": 7.0, "LEAF_H": 10.0, "AFTER_LEAF_GAP": 3.5, "SINGLE_H": 14.0, "SXI": 11.0,
                  "SATIR_ESIK": 1, "HEAD_FULL_H": 17.0, "HEAD_COMPACT_H": 10.0, "HEAD_CONT_H": 7.0,
                  "VURGU_YALIN_MIN": 45.0, "VURGU_ORTA_MIN": 70.0, "VURGU_TAM_MIN": 104.0, "VURGU_CIFT_MIN": 180.0,
                  "VURGU_KUNYE_TAM": 34.0, "VURGU_KUNYE_ORTA": 20.0},
@@ -3146,8 +3146,9 @@ def qr(url, label="Mağazada gör", cls="", mark=None, etiketsiz=False):
 
 # Zemini görüntüleyicide örneklenen ürün görselleri (atmosfer v3): satır, tür bandı karesi, vurgu paneli, tek ürün satırı, föy
 ZEMIN_SINIF = ("timg", "tb3-ki", "vpi", "sxi", "tfi")
-# Zebra satır zemini (atmosfer v3): beyazda 1,07:1; kum-2 (#EFECE3) ve kıl (#E6E3DA) bundan koyu kalır
-ZEBRA = "#F8F6F1"
+# Zebra satır zemini (atmosfer v3; sahip: nötr gri, çok açık): ekranda #FAFAFA, baskıda #F7F7F7 (#FAFAFA kâğıtta kaybolur)
+ZEBRA = "#FAFAFA"
+ZEBRA_BASKI = "#F7F7F7"
 
 
 def kare_gorsel(url, box, R, handle=None, cls="timg"):
@@ -3180,6 +3181,12 @@ def leaf_heading(b, R):
         strip = '<div class="lfs">' + "".join(R.img.tag(u, ROW_IMG_W, "lfi", mm=(LEAF_STRIP_IMG, LEAF_STRIP_IMG), handle=hd)
                                               for u, hd in fam.leaf_strip) + '</div>'
     n = len({r.get("handle") for l in fam.grp.get("yapraklar") or [] for f in l.get("aileler") or [] for r in rows_of(f)})
+    if bayrak("v3"):
+        # sahip (4 Aralık, seçenek 1 "kenar çubuğu"): solda iki satır boyu 1,4 mm çubuk (bandın vurgu rengi); ad Poppins 600 5,6 mm,
+        # altında "Tür · N ürün"; zemin, çizgi, monogram yok. Ölçüler: LEAF_H 10, LEAF_GAP 7, AFTER_LEAF_GAP 3,5 (TEMALAR > atmosfer > olcu)
+        return blk("lf lf--k", b["gap"], b["h"],
+                   '<h2 class="lfh lfh--k"><span class="lfk-a">' + e(fam.grp["ad"]) + '</span><span class="lfk-m">' + e(fam.sec["ad"]) +
+                   ' · ' + num_tr(n) + ' ürün</span></h2>', ' id="' + marka_kimligi(fam.sec, fam.grp) + '"')
     return blk("lf" + (" lf--s" if strip else ""), b["gap"], b["h"],
                '<h2 class="lfh"><i class="lfb" aria-hidden="true"></i>' + e(fam.grp["ad"]) + '<span>' +
                ('' if bayrak("v3") else e(fam.sec["ad"]) + ' · ') + num_tr(n) + ' ürün</span></h2>' + strip,
@@ -5517,7 +5524,7 @@ def css():
            "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H),
            "@TUR_FOTO_H@": fmt_mm(TUR_FOTO_H), "@TUR_H_B@": fmt_mm(TUR_H_B), "@TUR_H_C@": fmt_mm(TUR_H_C), "@TUR_KARE@": fmt_mm(TUR_KARE),
-           "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA}
+           "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA, "@ZEBRA_BASKI@": ZEBRA_BASKI}
     c += TEMA_CSS.get(TEMA_SU["ad"], "")
     c += ACILIS_CSS.get(bayrak("acilis"), "") + TUR_CSS.get(bayrak("tur"), "") + KAPAK_CSS.get(TEMA_SU.get("kapak"), "")
     if bayrak("kafa") == "rubikap":
@@ -6117,6 +6124,13 @@ ATMOSFER_V3_CSS = r"""
 .pg .lfh{align-items:baseline;gap:2.2mm;padding-top:2.4mm;font-family:var(--fh);font-weight:500;font-size:4.2mm;line-height:1.2;letter-spacing:-.01em;color:var(--m1)}
 .lfb{width:2.2mm;height:2.2mm;background:var(--b-ana);align-self:center;margin:0 .4mm 0 0;transform:translateY(.25mm)}
 .lfh span{font-family:var(--fb);font-weight:400;font-size:2.4mm;letter-spacing:0;color:var(--m3)}
+/* marka başlığı (sahip, 4 Aralık, "kenar çubuğu"): solda 1,4 mm çubuk (--b-ana) iki satır boyu, 3,2 mm boşluk, ad ve künye; zemin yok */
+.pg .lfh.lfh--k{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:.8mm;height:auto;max-width:100%;padding:0 0 0 4.6mm;
+  overflow:hidden;white-space:nowrap}
+.lfh--k::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1.4mm;background:var(--b-ana)}
+.pg .lfh--k .lfk-a{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-family:var(--fh);font-weight:600;font-size:5.6mm;
+  line-height:1.05;letter-spacing:-.01em;color:var(--m1)}
+.pg .lfh--k .lfk-m{display:block;font-family:var(--fb);font-weight:500;font-size:2.6mm;line-height:1.25;letter-spacing:0;color:var(--m3)}
 /* aile başı: çizgi yok, marka yok; QR 10 mm etiketsiz */
 .pg--ic .fam,.pg--ic .fam--s,.pg--ic .fam--t,.pg--ic .tf,.how-l{border-top:0;padding-top:0}
 .br{display:none}
@@ -6163,6 +6177,7 @@ ATMOSFER_V3_CSS = r"""
    Zebra satırları ayırdığı için gövde kılları saydam (geometri aynı kalsın diye kenarlık kalkmaz, rengi silinir) */
 .lt tbody tr:not(.sg)>td{border-bottom-color:transparent}
 .lt tbody tr.z>td{background:var(--zebra)}
+@media print{.pg{--zebra:@ZEBRA_BASKI@}}
 .lt td.go a{color:var(--m4)}
 .lt td.go .ik{width:2.4mm;height:2.4mm;stroke-width:1.2}
 @media screen{.lt tr:hover td.nm{text-decoration:underline}}
@@ -6355,6 +6370,13 @@ JS = r"""
       var hs = el.tagName === 'TR' ? [].slice.call(el.children) : [el];
       hs.forEach(function(h){ var bg = getComputedStyle(h).backgroundColor;
         if (bg !== 'rgba(0, 0, 0, 0)' && bg !== zeb) o.isaret.push({page: no, text: txt(el).slice(0, 50), zemin: bg}); });
+    });
+    // marka başlığı ("kenar çubuğu"): çubuk bandın vurgu renginde, 1,4 mm, iki satır boyu; zemin yok
+    p.querySelectorAll('.lfh--k').forEach(function(h){
+      var bs = getComputedStyle(h, '::before'), hs = getComputedStyle(h), r = h.getBoundingClientRect();
+      if (bs.backgroundColor !== ana || Math.abs(mm(parseFloat(bs.width)) - 1.4) > 0.05 || Math.abs(mm(parseFloat(bs.height)) - mm(r.height)) > 0.1 ||
+          hs.backgroundColor !== 'rgba(0, 0, 0, 0)' || h.closest('.blk').scrollHeight > h.closest('.blk').clientHeight + 1)
+        o.isaret.push({page: no, marka: txt(h).slice(0, 40), cubuk: bs.backgroundColor + ' ' + bs.width + ' ' + bs.height});
     });
     // zebra: gövde satırlarında çift satırlar --zebra; tablo ve alt grup başında yeniden başlar; alt grup satırı zeminsiz
     p.querySelectorAll('.lt tbody').forEach(function(tb){
