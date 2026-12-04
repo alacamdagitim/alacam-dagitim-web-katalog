@@ -25,6 +25,7 @@ Python 3.9, yalnızca standart kütüphane.
 import argparse
 import concurrent.futures
 import contextlib
+import datetime
 import hashlib
 import html
 import json
@@ -592,6 +593,24 @@ def _tasarim_ayar():
         return _TASARIM["veri"]
     except Exception:
         return {}
+
+
+def istanbul_simdi():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.datetime.now(ZoneInfo("Europe/Istanbul"))
+    except Exception:
+        return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3)))     # İstanbul: UTC+3, yaz saati yok
+
+
+def katalog_yili(simdi=None):
+    """Kapakta ve başlıklarda yazan katalog yılı (T9): tasarim.json > "katalog_yili"; yoksa İstanbul saatiyle Ekim–Aralık'ta gelecek
+    yıl, diğer aylarda bu yıl."""
+    v = _tasarim_ayar().get("katalog_yili")
+    if isinstance(v, (str, int)) and re.fullmatch(r"\s*\d{4}\s*", str(v)):
+        return str(v).strip()
+    t = simdi or istanbul_simdi()
+    return str(t.year + 1 if t.month >= 10 else t.year)
 
 
 def _ad(s):
@@ -4634,10 +4653,10 @@ def cover_page(p, band_info, secs, R):
             '<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "–") + '</b><span>' +
             e(("%d ürün türü" % len(bi["secs"])) if bi["no"] != 8 else "Türü girilmemiş") + '</span></li>' for bi in band_info) + '</ol>')
         return page_wrap(p["no"], "pg--cover pg--cover-c pg--cover-" + tur,
-                         logo("lg--cvc") + '<h2 class="cvc-h"><b>Ürün Kataloğu</b><span>2027</span></h2><i class="cvc-c" aria-hidden="true"></i>'
+                         logo("lg--cvc") + '<h2 class="cvc-h"><b>Ürün Kataloğu</b><span>' + katalog_yili() + '</span></h2><i class="cvc-c" aria-hidden="true"></i>'
                          '<p class="cvc-s">Tüm ihtiyaçlarınız, tek adres.<b>' + sayi + '</b></p>' + gor +
                          '<div class="cvc-b"><h3>Ürün türleri, harf bantlarında</h3>' + bl + '</div>' + iletisim_blok("ilt--cva") +
-                         '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu 2027</span><span class="fb-t">' + e(ilt()["web"]) +
+                         '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu ' + katalog_yili() + '</span><span class="fb-t">' + e(ilt()["web"]) +
                          '</span></div>', "_kapak")
     if tur == "atmosfer":
         # üst yarıda kenardan kenara atmosfer fotoğrafı; altta logo, iki ağırlıklı başlık, sayılar, harf bantları, iletişim, sarı şerit
@@ -4652,10 +4671,10 @@ def cover_page(p, band_info, secs, R):
         return page_wrap(p["no"], "pg--cover pg--cover-a",
                          ('<figure class="cva-f dek">' + R.img.tag(f[0], HERO_IMG_W, "cva-i", mm=(210, 140), handle=f[1]) + '</figure>'
                           if f else '<div class="cva-f cva-f--y dek">' + a_mark("cva-am") + '</div>') +
-                         logo("lg--cva") + '<h2 class="cva-h"><b>Ürün Kataloğu</b><span>2027</span></h2><i class="cva-c" aria-hidden="true"></i>'
+                         logo("lg--cva") + '<h2 class="cva-h"><b>Ürün Kataloğu</b><span>' + katalog_yili() + '</span></h2><i class="cva-c" aria-hidden="true"></i>'
                          '<p class="cva-s">Tüm ihtiyaçlarınız, tek adres.<b>' + sayi + '</b></p>'
                          '<div class="cva-b"><h3>Ürün türleri, harf bantlarında</h3>' + bl + '</div>' + iletisim_blok("ilt--cva") +
-                         '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu 2027</span><span class="fb-t">' + e(ilt()["web"]) +
+                         '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu ' + katalog_yili() + '</span><span class="fb-t">' + e(ilt()["web"]) +
                          '</span></div>', "_kapak")
     if tur in ("sade", "serit"):
         # sarı zemin, logo, başlık, sayılar, logodaki eğik A, harf bantları (tür sayılarıyla), iletişim;
@@ -4669,7 +4688,7 @@ def cover_page(p, band_info, secs, R):
                                                   for i in range(len(pics))) + '</div>'
         return page_wrap(p["no"], "pg--cover pg--cover-s pg--cover-" + tur,
                          logo("lg--cover") + iletisim_blok("ilt--cv ilt--sag") +
-                         '<h2 class="cvs-h">Ürün<br>Kataloğu<br><span>2027</span></h2>'
+                         '<h2 class="cvs-h">Ürün<br>Kataloğu<br><span>' + katalog_yili() + '</span></h2>'
                          '<p class="cvs-s">Tüm ihtiyaçlarınız, tek adres.</p><p class="cvs-n">' + sayi + '</p>' + ser +
                          '<div class="cvs-b"><h3>Ürün türleri, harf bantlarında</h3>' + bl + '</div>' + a_mark("cvs-a"), "_kapak")
     if tur in ("klasik", "kartlar"):
@@ -4683,13 +4702,13 @@ def cover_page(p, band_info, secs, R):
                 pic = foto(i, "cvk-i", (36, 36)) if i < len(pics) else '<span class="ph ph--yok cvk-i"></span>'
             kart += ('<li style="' + renk_stil(bi["bant"]["renk"]) + '"><b>' + e(bi["bant"]["etiket"] if bi["no"] != 8 else "Türsüz") + '</b>' +
                      pic + '<span>' + e(("%d ürün türü" % len(bi["secs"])) if bi["no"] != 8 else "Türü girilmemiş") + '</span></li>')
-        inner = ('<div class="cvk-u">' + logo("lg--cover lg--ters") + '<h2 class="cvk-h">Ürün kataloğu <span>2027</span></h2>'
+        inner = ('<div class="cvk-u">' + logo("lg--cover lg--ters") + '<h2 class="cvk-h">Ürün kataloğu <span>' + katalog_yili() + '</span></h2>'
                  '<p class="cvk-s">Tüm ihtiyaçlarınız, tek adres.<b>' + sayi + '</b></p></div>'
                  '<ol class="cvk-k">' + kart + '</ol>' + iletisim_blok("ilt--cv"))
         return page_wrap(p["no"], "pg--cover pg--cover-k", inner, "_kapak")
     if tur == "vitrin":
         tiles = "".join('<span class="cvv-t">' + foto(i, "cvv-i", (34, 34), trim=False) + '</span>' for i in range(min(9, len(pics))))
-        inner = ('<div class="cvv-u">' + logo("lg--cover") + '<h2 class="cvv-h">Ürün <em>Kataloğu</em> 2027</h2>'
+        inner = ('<div class="cvv-u">' + logo("lg--cover") + '<h2 class="cvv-h">Ürün <em>Kataloğu</em> ' + katalog_yili() + '</h2>'
                  '<p class="cvv-n">' + sayi + '</p></div>'
                  '<div class="cvv-g">' + tiles + '</div><div class="cvv-b"><h3>Harf bantları</h3>' + bant_listesi("cv-l cv-l--v") + '</div>'
                  '<div class="cvv-c"><p>Tüm ihtiyaçlarınız, tek adres.</p>' + iletisim_blok("ilt--cv", saat=True) + '</div>')
@@ -4700,13 +4719,13 @@ def cover_page(p, band_info, secs, R):
             kol += ('<span class="cvg-t" style="left:%s;top:%s;width:%s;height:%s;transform:rotate(%ddeg)">' % (
                 fmt_mm(x), fmt_mm(y), fmt_mm(w), fmt_mm(w), rot) + foto(i, "cvg-i", (w - 4, w - 4), trim=False) + '</span>')
         inner = ('<div class="cvg-k dek">' + kol + '</div>' + logo("lg--cover") +
-                 '<h2 class="cvg-h">Ürün Kataloğu <span>2027</span></h2><p class="cvg-s">Tüm ihtiyaçlarınız, tek adres. <b>' + sayi + '</b></p>' +
+                 '<h2 class="cvg-h">Ürün Kataloğu <span>' + katalog_yili() + '</span></h2><p class="cvg-s">Tüm ihtiyaçlarınız, tek adres. <b>' + sayi + '</b></p>' +
                  bant_listesi("cv-l cv-l--y") + '<div class="cvg-c">' + iletisim_blok("ilt--cv") + '</div>')
         return page_wrap(p["no"], "pg--cover pg--cover-g", inner, "_kapak")
     # canli: sarı zemin, dev A; solda kesik ürün görselleri, sağ üstte iletişim
     fot = "".join('<span class="cvc-t">' + foto(i, "cvc-i", (22, 22), trim=False) + '</span>' for i in range(min(6, len(pics))))
     return page_wrap(p["no"], "pg--cover", logo("lg--cover") + iletisim_blok("ilt--cv ilt--sag") +
-                     '<h2 class="cv-h">Ürün<br>Kataloğu<br><span>2027</span></h2>'
+                     '<h2 class="cv-h">Ürün<br>Kataloğu<br><span>' + katalog_yili() + '</span></h2>'
                      '<p class="cv-s">Tüm ihtiyaçlarınız, tek adres.</p>'
                      '<p class="cv-n">' + sayi + '</p>' + ('<div class="cvc-g dek">' + fot + '</div>' if fot else "") +
                      bant_listesi() + a_mark("cv-a"), "_kapak")
@@ -4919,7 +4938,7 @@ def toc_page(p, starts, order_no, index_no, ctx, R, fams):
     kolon = _kolon_html(p["cols"], satir)
     if p.get("li_h"):
         kolon = kolon.replace('<div class="tc">', '<div class="tc tc--v" style="--li-h:' + fmt_mm(p["li_h"]) + '">', 1)
-    return page_wrap(p["no"], "pg--in pg--toc", running_head("İçindekiler", "Ürün Kataloğu 2027", p["no"]) +
+    return page_wrap(p["no"], "pg--in pg--toc", running_head("İçindekiler", "Ürün Kataloğu " + katalog_yili(), p["no"]) +
                      '<div class="body body--toc">' + ('<h2 class="toc-h">İçindekiler</h2><p class="toc-not">Her türün yanında '
                                                        '<small>ürün sayısı</small> ve başladığı sayfa. Bir türe dokunun: o sayfa açılır.</p>'
                                                        if p.get("ilk") else "") +
@@ -4929,7 +4948,7 @@ def toc_page(p, starts, order_no, index_no, ctx, R, fams):
 def how_page(p, order_no, index_no, ctx, R, fams):
     son = ('<p class="toc-z"><a href="#s' + str(index_no) + '">Marka dizini <i>' + str(index_no) + '</i></a>'
            '<a href="#s' + str(order_no) + '">Nasıl sipariş verilir · iletişim <i>' + str(order_no) + '</i></a></p>')
-    return page_wrap(p["no"], "pg--in pg--toc pg--how", running_head("Bu katalog nasıl okunur", "Ürün Kataloğu 2027", p["no"]) +
+    return page_wrap(p["no"], "pg--in pg--toc pg--how", running_head("Bu katalog nasıl okunur", "Ürün Kataloğu " + katalog_yili(), p["no"]) +
                      '<div class="body body--toc">' + son + how_to_read(ctx, R, fams) + '</div>' + footer(p["no"]), "_nasil")
 
 
@@ -5255,11 +5274,11 @@ def cerceve_fotografi(ctx):
 def siparis_alti(ctx, R):
     if bayrak("acilis") != "atmosfer":
         return ('<div class="or-band dek">' + logo("lg--back") + '<p>Tüm ihtiyaçlarınız, tek adres.</p>'
-                '<span class="or-sm">Ürün Kataloğu 2027 · Fiyat ve stok mağazada güncellenir.</span>' + a_mark("or-a") + '</div>')
+                '<span class="or-sm">Ürün Kataloğu ' + katalog_yili() + ' · Fiyat ve stok mağazada güncellenir.</span>' + a_mark("or-a") + '</div>')
     f = kapak_fotografi(ctx, "siparis_gorseli", 2)
     return (('<figure class="orf dek">' + R.img.tag(f[0], HERO_IMG_W, "orf-i", mm=(210, 74), handle=f[1]) +
              '<span class="orf-l">' + logo("lg--orf") + '<b>Tüm ihtiyaçlarınız, tek adres.</b></span></figure>' if f else "") +
-            '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu 2027 · Fiyat ve stok mağazada güncellenir</span>' +
+            '<div class="fb-r dek"><span class="fb-t">Ürün Kataloğu ' + katalog_yili() + ' · Fiyat ve stok mağazada güncellenir</span>' +
             '<span class="fb-t">' + e(ilt()["web"]) + '</span></div>')
 
 
@@ -6366,6 +6385,10 @@ ATMOSFER_V3_CSS = r"""
 .vp-kod{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:4.2mm;line-height:1.1;letter-spacing:0;color:var(--m1)}
 .vp-ad{margin-top:.8mm;font-family:var(--fb);font-weight:500;font-size:2.8mm;line-height:1.25;color:var(--m2)}
 .vp-ad--b{margin-top:0;font-stretch:85%;font-weight:600;font-size:3.6mm;line-height:1.15;color:var(--m1)}
+/* T9: ürün adı orta panelde iki, tam panelde üç satıra dek sarar (künye yüksekliği VURGU_KUNYE_* bunu taşır); ötesi üç noktayla */
+.vp-k--orta .vp-ad,.vp-k--tam .vp-ad{display:-webkit-box;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;text-overflow:clip;
+  -webkit-line-clamp:2;flex:none}
+.vp-k--tam .vp-ad{-webkit-line-clamp:3}
 .vp-o{margin-top:.7mm;font-stretch:100%;font-size:2.3mm;font-weight:400;line-height:1.3;color:var(--m3)}
 .vp-b{color:var(--m3)}
 .vp-b i{color:var(--m3);margin-right:.8mm}
@@ -6708,7 +6731,7 @@ def render_pages(pages, band_info, starts, ctx, R, fams, only_bant=None):
             sec = p.get("sec") or {}
             bol = sec.get("no") or {"cover": "_kapak", "toc": "_icindekiler", "how": "_nasil", "opener": "_bant",
                                     "index": "_markalar", "order": "_siparis"}.get(k, "")
-            title = sec.get("ad") or (b["etiket"] if b else "Alaçam Dağıtım · Ürün Kataloğu 2027")
+            title = sec.get("ad") or (b["etiket"] if b else "Alaçam Dağıtım · Ürün Kataloğu " + katalog_yili())
             out.append(page_wrap(p["no"], "pg--in", running_head(title, "", p["no"]) + '<div class="body"></div>' + footer(p["no"]),
                                  bol, b["renk"] if b else INK, b["no"] if b else None))
     return out
@@ -6719,7 +6742,7 @@ def render_doc(pages, band_info, starts, ctx, R, fams, only_bant=None):
     out = render_pages(pages, band_info, starts, ctx, R, fams, only_bant)
     head = ('<!doctype html><html lang="tr"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>Alaçam Ürün Kataloğu 2027</title>'
+            '<title>Alaçam Ürün Kataloğu ' + katalog_yili() + '</title>'
             '<link rel="stylesheet" href="fontlar/fontlar.css"><style>' + css() + CSS_BELGE + '</style></head><body>')
     tail = '<script src="js/qrcode.min.js"></script><script>' + JS + '</script></body></html>'
     return head + "".join(out) + tail

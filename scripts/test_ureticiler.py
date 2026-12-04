@@ -997,8 +997,35 @@ def yedek_sayaci_testi(out):
     out.append(("yedek çizim sayacı (S2)", "kitap", r["sayfa_sayisi"], round(time.time() - t0, 2), "%s" % yc.get("toplam"), hatalar))
 
 
+def katalog_yili_testi(out):
+    """T9: katalog yılı tasarim.json > katalog_yili'dan; yoksa İstanbul saatiyle Ekim–Aralık'ta gelecek yıl. Kitapta ve liste
+    görünümünde yıl elle yazılmaz (başka bir yıl verilince 2027 hiçbir yerde kalmaz)."""
+    import datetime as dt
+    t0 = time.time()
+    hatalar = []
+    asil = ku._tasarim_ayar
+    try:
+        ku._tasarim_ayar = lambda: {}
+        for gun, bek in (((2026, 9, 30), "2026"), ((2026, 10, 1), "2027"), ((2026, 12, 31), "2027"), ((2027, 1, 1), "2027")):
+            if ku.katalog_yili(dt.datetime(*gun)) != bek:
+                hatalar.append("varsayılan yıl %s -> %s" % (gun, ku.katalog_yili(dt.datetime(*gun))))
+        ku._tasarim_ayar = lambda: dict(asil(), katalog_yili="2031")
+        if ku.katalog_yili() != "2031":
+            hatalar.append("tasarim.json yılı okunmadı")
+        r = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn")
+        s = wu.site_uret(YAPI, URUNLER)
+        kapak = re.split(r'(?=<section class="sayfa)', r["html"])[1]
+        if "2031" not in kapak or "Kataloğu 2027" in r["html"]:
+            hatalar.append("kitapta yıl: kapakta 2031 %s, 'Kataloğu 2027' %d" % ("2031" in kapak, r["html"].count("Kataloğu 2027")))
+        if 'data-katalog-yili="2031"' not in s["ana"] or "Ürün Kataloğu 2031" not in s["ana"]:
+            hatalar.append("liste görünümünde yıl yok")
+    finally:
+        ku._tasarim_ayar = asil
+    out.append(("katalog yılı (T9)", "ek", 0, round(time.time() - t0, 2), "-", hatalar))
+
+
 def main():
-    before ={p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
+    before = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     out = []
     for ad, yf, ur in VAKALAR:
         y = yf()
@@ -1021,6 +1048,10 @@ def main():
         kapsama_kontrolu(out)
     except Exception as ex:
         out.append(("kapsama", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        katalog_yili_testi(out)
+    except Exception as ex:
+        out.append(("katalog yılı", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         yedek_sayaci_testi(out)
     except Exception as ex:

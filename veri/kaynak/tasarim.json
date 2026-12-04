@@ -1,6 +1,7 @@
 {
-  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel. Kapaklar: cerceve, raf, atmosfer, sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: uclu, marka, sakin, gecis, canli (ve klasik). 'atmosfer' içinde: sipariş sayfasının ve (kapak=cerceve / atmosfer seçilirse) kapağın ortam fotoğrafı (ürün handle'ı), kapakta kullanılmayacak fotoğraflar (kapak_haric) ve atmosfer olarak kullanılmayacak ürünler. Karşılaştırma: /tasarimlar.html",
+  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel. Kapaklar: cerceve, raf, atmosfer, sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: uclu, marka, sakin, gecis, canli (ve klasik). 'atmosfer' içinde: sipariş sayfasının ve (kapak=cerceve / atmosfer seçilirse) kapağın ortam fotoğrafı (ürün handle'ı), kapakta kullanılmayacak fotoğraflar (kapak_haric) ve atmosfer olarak kullanılmayacak ürünler. Karşılaştırma: /tasarimlar.html. 'katalog_yili': kapakta ve başlıklarda yazan yıl (silinirse İstanbul saatiyle Ekim–Aralık'ta gelecek yıl, diğer aylarda bu yıl).",
   "varsayilan": "atmosfer",
+  "katalog_yili": "2027",
   "atmosfer": {
     "kapak": "sade",
     "renk": "uclu",

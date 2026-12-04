@@ -44,7 +44,9 @@ LOGO_SRC = ku.LOGO
 LOGO_W, LOGO_H = 1200, 270
 
 e = ku.e
-TITLE = "Ürün Kataloğu 2027"
+def baslik():
+    """"Ürün Kataloğu <yıl>" (yıl: katalog_uret.katalog_yili; tasarim.json > katalog_yili)."""
+    return "Ürün Kataloğu " + ku.katalog_yili()
 SLOGAN = "Tüm ihtiyaçlarınız, tek adres."
 TEL = "tel:+905301480040"
 NEW = ' target="_blank" rel="noopener"'
@@ -409,7 +411,7 @@ def stat_line(secs):
 def page(title, desc, body_cls, main, pdf_mb, home=False):
     hd_l = ('<a class="hd-l" href="index.html"><img src="logo.png" width="' + str(LOGO_W) + '" height="' + str(LOGO_H) +
             '" alt="Alaçam Dağıtım, katalog ana sayfası"></a>')
-    header = ('<header class="hd"><div class="w hd-w"><div class="hd-r">' + hd_l + '<span class="hd-t">' + TITLE + '</span></div>'
+    header = ('<header class="hd"><div class="w hd-w"><div class="hd-r">' + hd_l + '<span class="hd-t">' + baslik() + '</span></div>'
               '<div class="hd-s"><div class="sr" role="search"><label class="vh" for="q">Katalogda ara</label>'
               '<input id="q" class="sr-i" type="search" placeholder="Ürün, marka ya da stok kodu ara" autocomplete="off" '
               'spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="sr-p" aria-autocomplete="list">'
@@ -418,7 +420,7 @@ def page(title, desc, body_cls, main, pdf_mb, home=False):
               '</div></header>')
     footer = ('<footer class="ft"><div class="w ft-w"><img src="logo.png" width="' + str(LOGO_W) + '" height="' + str(LOGO_H) +
               '" alt="Alaçam Dağıtım"><p class="ft-s">' + SLOGAN + '</p>' + iletisim_html(False) +
-              '<p class="ft-k">' + TITLE + ' · Fiyat ve stok mağazada güncellenir.</p></div></footer>')
+              '<p class="ft-k">' + baslik() + ' · Fiyat ve stok mağazada güncellenir.</p></div></footer>')
     bar = ('<a class="pb" href="' + PDF_NAME + '" download><span>Kataloğu PDF olarak indir</span><small>' + pdf_mb +
            '</small><b aria-hidden="true">' + INDIR + '</b></a>')
     return ('<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -461,7 +463,7 @@ def index_main(groups, brands):
              '<div class="or-il">' + iletisim_html() + '</div></section>')
     br = ('<section class="bm" aria-labelledby="h-bm"><h2 id="h-bm">Katalogdaki markalar</h2><ul>' +
           "".join('<li>' + e(n) + '</li>' for n in brands) + '</ul></section>')
-    return ('<div class="w ix"><h1 class="vh">Alaçam Dağıtım ' + TITLE + '</h1><div class="ix-g"><section aria-labelledby="h-bl">'
+    return ('<div class="w ix" data-katalog-yili="' + ku.katalog_yili() + '"><h1 class="vh">Alaçam Dağıtım ' + baslik() + '</h1><div class="ix-g"><section aria-labelledby="h-bl">'
             '<h2 id="h-bl" class="ix-h">Ürün türleri A–Z</h2><ol class="bl">' + items + '</ol></section>' + order + '</div>' + br + '</div>')
 
 
@@ -527,7 +529,7 @@ def bant_main(n, secs, groups, fams_by_leaf):
                    e(("%d tür" % len(ss)) if k != 8 else "Türü girilmemiş") + '</a></li>' for k, ss in groups)
     side = ('<nav class="nv" aria-label="Bu bantta"><details id="nv"><summary>Bu bantta · ' + str(len(secs)) + ' tür</summary><ol class="nv-l">' +
             "".join(nav) + '</ol></details><div class="nv-a"><p>Harf bantları</p><ol>' + allb + '</ol></div></nav>')
-    return ('<div class="bolum" data-bant="' + str(n) + '" style="' + bant_stil(n) + ku.bant_stil(n) + '">' + op + '<div class="w lay">' + side +
+    return ('<div class="bolum" data-bant="' + str(n) + '" data-katalog-yili="' + ku.katalog_yili() + '" style="' + bant_stil(n) + ku.bant_stil(n) + '">' + op + '<div class="w lay">' + side +
             '<div class="ct">' + body + pn + '</div></div></div>')
 
 
@@ -589,7 +591,7 @@ def _parcalar(yapi, urunler, kip, tema=None, renk=None):
                 try:
                     bantlar[n] = bant_main(n, bsecs, groups, fams_by_leaf)
                 except Exception:
-                    bantlar[n] = ('<div class="bolum" data-bant="' + str(n) + '"><div class="w"><h1>' + e(bant_adi(n)) +
+                    bantlar[n] = ('<div class="bolum" data-bant="' + str(n) + '" data-katalog-yili="' + ku.katalog_yili() + '"><div class="w"><h1>' + e(bant_adi(n)) +
                                   '</h1></div></div>')
             idx = search_index(secs, fam_list)
             return secs, fam_list, ana, bantlar, idx
@@ -649,12 +651,12 @@ def build():
     (WEB / "README.md").write_text(README.strip().replace("@PDFMB@", pdf_mb) + "\n", encoding="utf-8")
 
     files = {}
-    files["index.html"] = page("Alaçam Dağıtım · " + TITLE,
+    files["index.html"] = page("Alaçam Dağıtım · " + baslik(),
                                "Alaçam Dağıtım toptan horeca ürün kataloğu: Shopify ürün türlerine ve markalarına göre A–Z.",
                                "p-ix", ana, pdf_mb, home=True)
     groups = ku.bant_gruplari(secs)
     for n, bsecs in groups:
-        files[bant_file(n)] = page(bant_adi(n) + " · Alaçam " + TITLE, bant_adi(n) + ": " + stat_line(bsecs) + ".",
+        files[bant_file(n)] = page(bant_adi(n) + " · Alaçam " + baslik(), bant_adi(n) + ": " + stat_line(bsecs) + ".",
                                    "p-sec", bantlar[n], pdf_mb)
     for name, doc in files.items():
         (WEB / name).write_text(doc, encoding="utf-8")

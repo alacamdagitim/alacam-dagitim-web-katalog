@@ -120,12 +120,21 @@ function goster(r,ilk){
     icerik.innerHTML="";icerik.appendChild(h.dugum);if(W.AlacamZemin)W.AlacamZemin.uygula(h.dugum);
     simdiki={p:p,bant:r.bant};
     d.body.className=r.bant?"p-sec":"p-ix";
-    d.title=(r.bant?(BANT_AD[r.bant]||"")+" · ":"")+"Alaçam Ürün Kataloğu 2027";
+    yilUygula();
+    d.title=(r.bant?(BANT_AD[r.bant]||"")+" · ":"")+"Alaçam Ürün Kataloğu"+(YIL?" "+YIL:"");
     $kitap();
     navKur();
     if(r.kimlik)kimligeGit(r.kimlik,false);
     else{W.scrollTo(0,0);if(!ilk)try{d.getElementById("main").focus({preventScroll:true})}catch(e){}}
   }).catch(function(e){hata(e,function(){goster(r,ilk)})});
+}
+/* katalog yılı: parçanın data-katalog-yili özniteliğinden (sunucu: tasarim.json > katalog_yili); sayfadaki "Ürün Kataloğu YYYY" yazıları */
+var YIL=(/\b\d{4}\b/.exec(d.title)||[""])[0];
+function yilUygula(){
+  var x=icerik.querySelector("[data-katalog-yili]"),y=x&&x.getAttribute("data-katalog-yili");
+  if(y&&/^\d{4}$/.test(y))YIL=y;
+  if(!YIL)return;
+  [].forEach.call(d.querySelectorAll(".ft-k, .hd-t"),function(p){var t=p.firstChild;if(t&&t.nodeType===3)t.nodeValue=t.nodeValue.replace(/Ürün Kataloğu \d{4}/,"Ürün Kataloğu "+YIL)});
 }
 function kimligeGit(k,yumusak){
   if(!k){W.scrollTo({top:0,behavior:yumusak?"smooth":"auto"});return}
