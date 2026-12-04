@@ -74,8 +74,7 @@ def veri_govdesi(veri):
         d["esitleme"] = veri["esitleme"]
     if veri.get("yapi_ozeti"):
         d["yapi_ozeti"] = veri["yapi_ozeti"]
-    d.update(menu_metni=veri.get("menu_metni"), urun=len(urunler), satir=sum(len(p.get("rows") or []) for p in urunler),
-             urunler=urunler)
+    d.update(urun=len(urunler), satir=sum(len(p.get("rows") or []) for p in urunler), urunler=urunler)
     b = _json(d)
     # 4 MB sınırı: önce açıklamalar kısalır, sonra madde işaretleri azalır (ürün ve satır asla atılmaz)
     for adim, (dl, bl) in enumerate(((600, 12), (300, 6), (120, 3), (0, 0)), 1):
@@ -174,13 +173,13 @@ def _katalog_uret(h, p, q, veri):
         return 200, derle.arama(veri), JSON_T
     if p == "css":
         return 200, derle.liste_css(veri), CSS_T
-    m = re.fullmatch(r"bolum-(\d{1,2})", p)
+    m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
-        b = derle.bolum(veri, m.group(1))
+        b = derle.bant(veri, m.group(1))
         if b is None:
-            return 404, _json({"hata": "bolum_yok", "p": p}), JSON_T
+            return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
-    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ana", "bolum-NN", "arama", "css"]}), JSON_T
+    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ana", "bant-N", "arama", "css"]}), JSON_T
 
 
 def katalog_get(h):
@@ -302,15 +301,14 @@ def durum_get(h):
         d.update(kaynak=veri.get("kaynak"), veri_yolu="yedek" if gecici and veri.get("kaynak") != "shopify" else "hazir",
                  son_esitleme=veri.get("zaman"), surum=veri.get("surum"), veri_hata_kodu=veri.get("hata_kodu"),
                  shopify_okumasi=veri.get("tani"), esitleme=derle.esitleme_ozeti_tam(veri),
-                 sayilar={"urun": len(veri["urunler"]), "satir": sum(len(p.get("rows") or []) for p in veri["urunler"])},
-                 menu_kaynagi="shopify" if veri.get("menu_metni") else "dosya")
+                 sayilar={"urun": len(veri["urunler"]), "satir": sum(len(p.get("rows") or []) for p in veri["urunler"])})
         d["_yapi_ozeti"] = veri.get("yapi_ozeti")
         bitti, y = _arka(lambda: derle.yapi(veri), 2.6 - (time.monotonic() - t0))
         if bitti and y:
             d["_yapi_ozeti"] = derle.yapi_ozeti(veri)
             ym = y.get("meta", {})
-            d["sayilar"].update(bolum=ym.get("bolum"), yaprak=ym.get("yaprak"), aile=ym.get("aile"),
-                                sayfa_tahmini=ym.get("sayfa_tahmini"))
+            d["sayilar"].update(tur=ym.get("tur"), bolum=ym.get("bolum"), marka=ym.get("marka"), bant=ym.get("bant"),
+                                aile=ym.get("aile"), sayfa_tahmini=ym.get("sayfa_tahmini"))
             d.update(kontrol=ym.get("kontrol"), uyari_sayisi=len(ym.get("uyarilar") or []),
                      uyarilar=(ym.get("uyarilar") or [])[:20])
         else:
@@ -326,8 +324,7 @@ def durum_get(h):
             ad, scopes = yetki_kutu["s"]
             sh.update(erisilebilir=True, magaza=ad, yetkiler=scopes,
                       eksik_yetki=[s for s in ("read_products", "read_publications") if s not in scopes
-                                   and s.replace("read_", "write_") not in scopes],
-                      menu_yetkisi=any(s.endswith("online_store_navigation") for s in scopes))
+                                   and s.replace("read_", "write_") not in scopes])
         else:
             sh["hata_kodu"] = yetki_kutu.get("kod") or "yanit_gecikti"
     # Ürün kümesi kanıtı: Shopify'daki ACTIVE ürün sayısı = katalogdaki ürün = yapıya yerleşen ürün

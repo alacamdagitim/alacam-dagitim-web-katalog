@@ -6,8 +6,11 @@
 
 Girdi : veri/katalog_yapi.json, veri/katalog.json (katalog_uret.Ctx aracılığıyla),
         cikti/fontlar/, marka/logo-yatay.png, cikti/alacam-katalog-2027.pdf
-Çıktı : web/  (index.html, 7 bölüm sayfası, katalog.css, katalog.js, arama.json,
+Çıktı : web/  (index.html, harf bandı başına bir sayfa (bant-1.html …), katalog.css, katalog.js, arama.json,
         fontlar/, logo.png, alacam-katalog-2027.pdf, README.md)
+
+Düzen kitapla aynı: bölüm = Shopify ürün türü, grup = marka; türler baş harflerine göre sabit renkli harf
+bantlarında (scripts/bant.py). Her bant tek sayfadır; türler (#t-<tür>) ve markalar (#t-<tür>--<marka>) çapadır.
 
 İçerik kuralları PDF üreticisinden (scripts/katalog_uret.py) gelir: aile düzeni
 (vitrin / liste / matris / teknik föy / tek satır), sütunlar (boş sütun kuralı,
@@ -31,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))     # -I kipinde betik klasörü sys.path'te değil
 import katalog_uret as ku                     # noqa: E402
+import bant as BT                             # noqa: E402
 
 WEB = ROOT / "web"
 PDF_SRC = ku.PDF_OUT
@@ -58,15 +62,26 @@ _KILIT = threading.Lock()
 _BAG = {"kip": "dosya", "ctx": None, "renk": {}}
 
 
-def sec_href(sec):
-    """Bölüm bağlantısı. dosya: 03-bardak-kapaklar.html; canlı: ?bolum=03 (görüntüleyici aynı sayfada bölümü yükler)."""
+def bant_href(n):
+    """Bant sayfası. dosya: bant-3.html; canlı: #/b3 (liste görünümü aynı sayfada yükler)."""
     if _BAG["kip"] == "canli":
-        return "?bolum=" + sec["no"]
-    return section_file(sec)
+        return "#/b" + str(n)
+    return bant_file(n)
+
+
+def tur_href(sec):
+    n = ku.sec_bant(sec)["no"]
+    if _BAG["kip"] == "canli":
+        return "#/b%d/%s" % (n, ku.tur_kimligi(sec))
+    return bant_file(n) + "#" + ku.tur_kimligi(sec)
 
 
 def renk_stil(sec):
     return ku.renk_stil(_BAG["renk"].get(sec.get("no")) or ku.INK)
+
+
+def bant_stil(n):
+    return ku.renk_stil(BT.BANT[n]["renk"])
 
 
 def web_link(url):
@@ -96,16 +111,8 @@ def img(u, w2, box, cls, alt="", handle=None):
             '" height="' + str(box) + '" alt="' + e(alt) + '" loading="lazy" decoding="async"' + foto_attrs(u, handle) + '>')
 
 
-def section_file(sec):
-    return sec["no"] + "-" + ku.slug(sec["ad"]) + ".html"
-
-
-def group_id(sec, grp):
-    return "g-" + ku.slug(sec["no"] + "-" + grp["ad"])
-
-
-def leaf_id(sec, grp, leaf):
-    return "y-" + ku.slug(sec["no"] + "-" + grp["ad"] + "-" + leaf["ad"])     # PDF ile aynı kimlik
+def bant_file(n):
+    return "bant-%d.html" % n
 
 
 def num_tr(n):
@@ -114,14 +121,6 @@ def num_tr(n):
 
 def mb(path):
     return ("%.1f" % (path.stat().st_size / 1e6)).replace(".", ",") + " MB"
-
-
-TR_ALPHA = "abcçdefgğhıijklmnoöprsştuüvwxyz"
-
-
-def tr_key(s):
-    """Türkçe alfabe sırası (PDF'in sipariş sayfasındaki marka listesiyle aynı sıralama)."""
-    return [TR_ALPHA.index(ch) if ch in TR_ALPHA else 100 + ord(ch) for ch in ku.tr_lower(s)]
 
 
 # ==========================================================================
@@ -359,20 +358,21 @@ def _family_html(fam):
 # ==========================================================================
 # Sayfalar
 # ==========================================================================
-def section_stats(sec):
+def section_stats(secs):
     handles, rows, fams = set(), 0, 0
-    for g in sec.get("gruplar") or []:
-        for l in g.get("yapraklar") or []:
-            for f in l.get("aileler") or []:
-                rs = ku.rows_of(f)
-                fams += 1
-                rows += len(rs)
-                handles |= {r.get("handle") for r in rs}
+    for sec in secs:
+        for g in sec.get("gruplar") or []:
+            for l in g.get("yapraklar") or []:
+                for f in l.get("aileler") or []:
+                    rs = ku.rows_of(f)
+                    fams += 1
+                    rows += len(rs)
+                    handles |= {r.get("handle") for r in rs}
     return len(handles), rows, fams
 
 
-def stat_line(sec):
-    p, r, _f = section_stats(sec)
+def stat_line(secs):
+    p, r, _f = section_stats(secs if isinstance(secs, list) else [secs])
     return num_tr(p) + " ürün · " + num_tr(r) + " kalem"
 
 
@@ -402,15 +402,22 @@ def page(title, desc, body_cls, main, pdf_mb, home=False):
             '</body></html>')
 
 
-def index_main(secs, brands):
+def bant_adi(n):
+    return BT.BANT[n]["etiket"]
+
+
+def index_main(groups, brands):
+    """Ana sayfa: harf bantları ve her bandın türleri (tür sayfasına bağlantı), sipariş bilgisi, markalar."""
     items = ""
-    for sec in secs:
-        groups = " · ".join(g["ad"] for g in sec.get("gruplar") or [])
-        items += ('<li style="' + renk_stil(sec) + '"><a href="' + e(sec_href(sec)) + '" data-bolum="' + e(sec["no"]) + '"><b class="bl-n">' + e(sec["no"]) + '</b><span class="bl-t"><span class="bl-a">' +
-                  e(sec["ad"]) + '</span><span class="bl-g">' + e(groups) + '</span></span><span class="bl-c">' + stat_line(sec) +
-                  '</span><i aria-hidden="true">›</i></a></li>')
+    for n, secs in groups:
+        turler = "".join('<li><a href="' + e(tur_href(s_)) + '" data-tur="' + e(s_["no"]) + '" data-bant="' + str(n) + '"><span>' +
+                         e(s_["ad"]) + '</span><i>' + num_tr(section_stats([s_])[0]) + '</i></a></li>' for s_ in secs)
+        n_tur = sum(1 for s_ in secs if s_.get("tur", s_.get("ad")))
+        items += ('<li class="bx" style="' + bant_stil(n) + '"><a class="bx-h" href="' + e(bant_href(n)) + '" data-bant="' + str(n) + '"><b class="bl-n">' +
+                  e(bant_adi(n)) + '</b><span class="bl-c">' + (("%d tür · " % n_tur) if n != 8 else "") + stat_line(secs) +
+                  '</span><i aria-hidden="true">›</i></a><ul class="bx-t">' + turler + '</ul></li>')
     steps = [
-        ("1", "Ürünü bulun", "Arayın ya da bölümlere göz atın. Ürüne ya da ↗ işaretine tıklayınca mağaza sayfası açılır."),
+        ("1", "Ürünü bulun", "Arayın ya da türlere göz atın. Ürüne ya da ↗ işaretine tıklayınca mağaza sayfası açılır."),
         ("2", "Sepete ekleyin", "Mağazada güncel fiyatı ve stoğu görün, sepete ekleyin. İsterseniz listeyi WhatsApp'tan yazın."),
         ("3", "Teslimat", "Siparişiniz hazırlanır ve gönderilir. Koli ve palet siparişlerinde teslim günü ayrıca bildirilir."),
     ]
@@ -424,57 +431,76 @@ def index_main(secs, brands):
     br = ('<section class="bm" aria-labelledby="h-bm"><h2 id="h-bm">Katalogdaki markalar</h2><ul>' +
           "".join('<li>' + e(n) + '</li>' for n in brands) + '</ul></section>')
     return ('<div class="w ix"><h1 class="vh">Alaçam Dağıtım ' + TITLE + '</h1><div class="ix-g"><section aria-labelledby="h-bl">'
-            '<h2 id="h-bl" class="vh">Bölümler</h2><ol class="bl">' + items + '</ol></section>' + order + '</div>' + br + '</div>')
+            '<h2 id="h-bl" class="ix-h">Ürün türleri A–Z</h2><ol class="bl">' + items + '</ol></section>' + order + '</div>' + br + '</div>')
 
 
-def section_main(sec, idx, secs, fams_by_leaf):
-    no = sec["no"]
-    op = ('<div class="op" style="' + renk_stil(sec) + '"><div class="w op-w"><span class="op-n" aria-hidden="true">' + e(no) + '</span><div class="op-t">'
-          '<p class="op-k">Bölüm ' + e(no) + '</p><h1>' + e(sec["ad"]) + '</h1><p class="op-s">' + stat_line(sec) + '</p></div></div></div>')
-    nav = []
+def tur_section(sec, fams_by_leaf):
+    """Bir tür: tür başlığı (ad, ürün/kalem sayısı, markalar), markalar (birden çok markada görünür başlıkla) ve aileler."""
+    gruplar = [g for g in sec.get("gruplar") or []]
+    cok = len(gruplar) > 1
+    tid = ku.tur_kimligi(sec)
+    n_urun, n_satir, markalar = ku.sec_sayilari(sec)
+    head = ('<header class="tu" id="' + tid + '"><h2>' + e(sec["ad"]) + '</h2><p class="tu-s">' + num_tr(n_urun) + ' ürün · ' +
+            num_tr(n_satir) + ' kalem</p><p class="tu-m">' + ('Marka: ' if not cok else "") + e(" · ".join(markalar)) + '</p></header>')
     body = []
-    for g in sec.get("gruplar") or []:
-        gid = group_id(sec, g)
-        leaves_nav = []
-        gb = []
-        for l in g.get("yapraklar") or []:
-            lid = leaf_id(sec, g, l)
-            fams = fams_by_leaf.get(id(l), [])
-            nrows = sum(len(f.rows) for f in fams)
-            leaves_nav.append('<li><a href="#' + lid + '"><span>' + e(l["ad"]) + '</span><i>' + num_tr(nrows) + '</i></a></li>')
-            visible = ku.leaf_needs_heading(l)
-            gb.append('<section class="lf" aria-labelledby="' + lid + '"><h2 id="' + lid + '" class="lh' + ("" if visible else " vh") + '">' +
-                      '<i class="lfb" aria-hidden="true"></i>' + e(l["ad"]) + '<span>' + e(g["ad"]) + '</span></h2>' +
-                      "".join(family_html(f) for f in fams) + '</section>')
-        nav.append('<li><a class="nv-g" href="#' + gid + '">' + e(g["ad"]) + '</a><ol>' + "".join(leaves_nav) + '</ol></li>')
-        body.append('<div class="gr" id="' + gid + '">' + "".join(gb) + '</div>')
-    pn = '<nav class="pn" aria-label="Bölümler arası">'
-    if idx > 0:
-        p = secs[idx - 1]
-        pn += '<a class="pn-p" href="' + e(sec_href(p)) + '" data-bolum="' + e(p["no"]) + '"><span>Önceki bölüm</span>' + e(p["no"] + " " + p["ad"]) + '</a>'
-    if idx + 1 < len(secs):
-        n = secs[idx + 1]
-        pn += '<a class="pn-n" href="' + e(sec_href(n)) + '" data-bolum="' + e(n["no"]) + '"><span>Sonraki bölüm</span>' + e(n["no"] + " " + n["ad"]) + '</a>'
+    for g in gruplar:
+        gid = ku.marka_kimligi(sec, g)
+        fams = [f for l in g.get("yapraklar") or [] for f in fams_by_leaf.get(id(l), [])]
+        n = len({r.get("handle") for f in fams for r in f.rows})
+        body.append('<section class="lf" aria-labelledby="' + gid + '"><h3 id="' + gid + '" class="lh' + ("" if cok else " vh") + '">' +
+                    '<i class="lfb" aria-hidden="true"></i>' + e(g["ad"]) + '<span>' + e(sec["ad"]) + ' · ' + num_tr(n) + ' ürün</span></h3>' +
+                    "".join(family_html(f) for f in fams) + '</section>')
+    return '<section class="tsec" aria-labelledby="' + tid + '-h">' + head.replace('<h2>', '<h2 id="' + tid + '-h">', 1) + "".join(body) + '</section>'
+
+
+def bant_main(n, secs, groups, fams_by_leaf):
+    """Bant sayfası: açılış (bant rengi, harfler), gezinme sütunu (bu bandın türleri ve markaları, bütün bantlar) ve türler."""
+    lab = bant_adi(n)
+    n_tur = sum(1 for s_ in secs if s_.get("tur", s_.get("ad")))
+    op = ('<div class="op" style="' + bant_stil(n) + '"><div class="w op-w"><span class="op-n" aria-hidden="true">' + e(lab if n != 8 else "–") +
+          '</span><div class="op-t"><p class="op-k">Ürün türleri · ' + e(lab) + '</p><h1>' +
+          e(("%d ürün türü" % n_tur) if n != 8 else "Türü boş ürünler") + '</h1><p class="op-s">' + stat_line(secs) + '</p></div></div></div>')
+    nav = []
+    for s_ in secs:
+        tid = ku.tur_kimligi(s_)
+        gs = s_.get("gruplar") or []
+        sub = ""
+        if len(gs) > 1:
+            sub = '<ol>' + "".join('<li><a href="#' + ku.marka_kimligi(s_, g) + '"><span>' + e(g["ad"]) + '</span><i>' +
+                                   num_tr(len({r.get("handle") for l in g.get("yapraklar") or [] for f in l.get("aileler") or []
+                                               for r in ku.rows_of(f)})) + '</i></a></li>' for g in gs) + '</ol>'
+        nav.append('<li><a class="nv-g" href="#' + tid + '"><span>' + e(s_["ad"]) + '</span><i>' + num_tr(section_stats([s_])[0]) +
+                   '</i></a>' + sub + '</li>')
+    body = "".join(tur_section(s_, fams_by_leaf) for s_ in secs)
+    nos = [k for k, _ in groups]
+    i = nos.index(n)
+    pn = '<nav class="pn" aria-label="Bantlar arası">'
+    if i > 0:
+        pn += '<a class="pn-p" href="' + e(bant_href(nos[i - 1])) + '" data-bant="' + str(nos[i - 1]) + '"><span>Önceki bant</span>' + e(bant_adi(nos[i - 1])) + '</a>'
+    if i + 1 < len(nos):
+        pn += '<a class="pn-n" href="' + e(bant_href(nos[i + 1])) + '" data-bant="' + str(nos[i + 1]) + '"><span>Sonraki bant</span>' + e(bant_adi(nos[i + 1])) + '</a>'
     pn += '</nav>'
-    allsec = "".join('<li' + (' aria-current="page"' if s is sec else "") + ' style="' + renk_stil(s) + '"><a href="' + e(sec_href(s)) +
-                     '" data-bolum="' + e(s["no"]) + '"><b>' + e(s["no"]) +
-                     '</b> ' + e(s["ad"]) + '</a></li>' for s in secs)
-    side = ('<nav class="nv" aria-label="Bu bölümde"><details id="nv"><summary>Bu bölümde</summary><ol class="nv-l">' + "".join(nav) +
-            '</ol></details><div class="nv-a"><p>Bölümler</p><ol>' + allsec + '</ol></div></nav>')
-    return ('<div class="bolum" data-bolum="' + e(no) + '" style="' + renk_stil(sec) + '">' + op + '<div class="w lay">' + side +
-            '<div class="ct">' + "".join(body) + pn + '</div></div></div>')
+    allb = "".join('<li' + (' aria-current="page"' if k == n else "") + ' style="' + bant_stil(k) + '"><a href="' + e(bant_href(k)) +
+                   '" data-bant="' + str(k) + '"><b>' + e(bant_adi(k) if k != 8 else "–") + '</b> ' +
+                   e(("%d tür" % len(ss)) if k != 8 else "Türü girilmemiş") + '</a></li>' for k, ss in groups)
+    side = ('<nav class="nv" aria-label="Bu bantta"><details id="nv"><summary>Bu bantta · ' + str(len(secs)) + ' tür</summary><ol class="nv-l">' +
+            "".join(nav) + '</ol></details><div class="nv-a"><p>Harf bantları</p><ol>' + allb + '</ol></div></nav>')
+    return ('<div class="bolum" data-bant="' + str(n) + '" style="' + bant_stil(n) + '">' + op + '<div class="w lay">' + side +
+            '<div class="ct">' + body + pn + '</div></div></div>')
 
 
 # ==========================================================================
 # Arama dizini
 # ==========================================================================
 def search_index(secs, fam_list):
-    s_rows = [[s["no"], s["ad"], sec_href(s)] for s in secs]
-    sec_idx = {s["no"]: i for i, s in enumerate(secs)}
+    """s: türler [no, ad, bant sayfası (dosya ya da #/bN), bant no]; f: aileler [tür sırası, kimlik, başlık, marka, marka grubu];
+    r: satırlar [aile sırası, etiket, alt etiket, stok kodu, barkod]."""
+    s_rows = [[s_["no"], s_["ad"], bant_href(ku.sec_bant(s_)["no"]), ku.sec_bant(s_)["no"]] for s_ in secs]
+    sec_idx = {s_["no"]: i for i, s_ in enumerate(secs)}
     f_rows, r_rows = [], []
     for fam in fam_list:
         fi = len(f_rows)
-        f_rows.append([sec_idx[fam.sec["no"]], fam.f.get("id") or fam.aile_id, fam.title, fam.brand, fam.grp["ad"] + " › " + fam.leaf["ad"]])
+        f_rows.append([sec_idx[fam.sec["no"]], fam.f.get("id") or fam.aile_id, fam.title, fam.brand, fam.grp["ad"]])
         for r in fam.rows:
             r_rows.append([fi, (r.get("etiket") or "").strip(), (r.get("alt_etiket") or "").strip(), r.get("sku") or "",
                            r.get("barcode") or ""])
@@ -501,12 +527,12 @@ def _hazirla(yapi, urunler):
             if r.get("marka"):
                 brands.add(r["marka"])
     brands.discard("Alaçam Dağıtım")
-    brands = ["Alaçam Dağıtım"] + sorted(brands, key=tr_key)
+    brands = ["Alaçam Dağıtım"] + sorted(brands, key=BT.tr_sira)
     return ctx, secs, fam_list, fams_by_leaf, brands
 
 
 def _parcalar(yapi, urunler, kip):
-    """Ana sayfa ve bölüm parçaları, arama dizini. kip: 'dosya' (web/ klasörü) ya da 'canli' (?bolum=NN bağlantıları)."""
+    """Ana sayfa ve bant parçaları, arama dizini. kip: 'dosya' (web/ klasörü) ya da 'canli' (#/bN bağlantıları)."""
     with _KILIT:
         _BAG["kip"] = kip
         try:
@@ -514,28 +540,29 @@ def _parcalar(yapi, urunler, kip):
             _BAG["ctx"] = ctx
             _BAG["renk"] = ku.bolum_renkleri(secs)
             Out.rows = Counter()
-            ana = index_main(secs, brands)
-            bolumler = {}
-            for i, sec in enumerate(secs):
+            groups = ku.bant_gruplari(secs)
+            ana = index_main(groups, brands)
+            bantlar = {}
+            for n, bsecs in groups:
                 try:
-                    bolumler[sec["no"]] = section_main(sec, i, secs, fams_by_leaf)
+                    bantlar[n] = bant_main(n, bsecs, groups, fams_by_leaf)
                 except Exception:
-                    bolumler[sec["no"]] = ('<div class="bolum" data-bolum="' + e(sec["no"]) + '"><div class="w"><h1>' + e(sec["ad"]) +
-                                           '</h1></div></div>')
+                    bantlar[n] = ('<div class="bolum" data-bant="' + str(n) + '"><div class="w"><h1>' + e(bant_adi(n)) +
+                                  '</h1></div></div>')
             idx = search_index(secs, fam_list)
-            return secs, fam_list, ana, bolumler, idx
+            return secs, fam_list, ana, bantlar, idx
         finally:
             _BAG["kip"], _BAG["ctx"], _BAG["renk"] = "dosya", None, {}
 
 
 def site_uret(yapi, urunler):
     """Liste görünümünün parçaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
-    döner: {"ana": html, "bolum-01": html, …, "arama": json metni, "css": metin, "js": metin}"""
+    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "css": metin, "js": metin}"""
     try:
-        secs, _fl, ana, bolumler, idx = _parcalar(yapi, urunler, "canli")
+        secs, _fl, ana, bantlar, idx = _parcalar(yapi, urunler, "canli")
         out = {"ana": ana}
-        for no, h in bolumler.items():
-            out["bolum-" + no] = h
+        for no, h in bantlar.items():
+            out["bant-%d" % no] = h
         out["arama"] = json.dumps(idx, ensure_ascii=False, separators=(",", ":"))
         out["css"] = ku.font_css(ku.CANLI_FONT) + CSS.strip() + "\n"
         out["js"] = JS.strip() + "\n"
@@ -546,11 +573,12 @@ def site_uret(yapi, urunler):
 
 def build():
     yapi = json.loads(ku.YAPI.read_text(encoding="utf-8"))
-    products = json.loads(ku.DATA.read_text(encoding="utf-8"))["products"]
+    d = json.loads(ku.DATA.read_text(encoding="utf-8"))
+    products = d["urunler"] if isinstance(d, dict) and "urunler" in d else d.get("products", [])
     if not PDF_SRC.exists():
         raise SystemExit("PDF yok: önce python3 -I scripts/katalog_uret.py")
     pdf_mb = mb(PDF_SRC)
-    secs, fam_list, ana, bolumler, idx = _parcalar(yapi, products, "dosya")
+    secs, fam_list, ana, bantlar, idx = _parcalar(yapi, products, "dosya")
 
     if WEB.exists():
         shutil.rmtree(WEB)
@@ -566,11 +594,12 @@ def build():
 
     files = {}
     files["index.html"] = page("Alaçam Dağıtım · " + TITLE,
-                               "Alaçam Dağıtım toptan horeca ürün kataloğu: gıda, kullan at, bardak, ekipman, sarf, ambalaj ve baskılı ürünler.",
+                               "Alaçam Dağıtım toptan horeca ürün kataloğu: Shopify ürün türlerine ve markalarına göre A–Z.",
                                "p-ix", ana, pdf_mb, home=True)
-    for sec in secs:
-        files[section_file(sec)] = page(sec["no"] + " " + sec["ad"] + " · Alaçam " + TITLE, sec["ad"] + ": " + stat_line(sec) + ".",
-                                        "p-sec", bolumler[sec["no"]], pdf_mb)
+    groups = ku.bant_gruplari(secs)
+    for n, bsecs in groups:
+        files[bant_file(n)] = page(bant_adi(n) + " · Alaçam " + TITLE, bant_adi(n) + ": " + stat_line(bsecs) + ".",
+                                   "p-sec", bantlar[n], pdf_mb)
     for name, doc in files.items():
         (WEB / name).write_text(doc, encoding="utf-8")
     (WEB / "arama.json").write_text(json.dumps(idx, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -622,7 +651,7 @@ def verify(secs, fam_list, files, idx):
                 problems.append(name + ": dosya yok " + href)
     # arama dizini → aile kimlikleri
     for fr in idx["f"]:
-        if fr[1] not in ids_by_file[idx["s"][fr[0]][2]]:
+        if fr[1] not in ids_by_file[idx["s"][fr[0]][2].partition("#")[0]]:
             problems.append("arama: kimlik yok " + fr[1])
     return dict(families=len(want_ids), families_found=sum(1 for i in want_ids if found[i] == 1), rows=len(all_rows), rows_rendered=rendered,
                 row_marks=row_marks, internal_links=links, index_rows=len(idx["r"]), problems=problems)
@@ -702,17 +731,21 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .pb small{font:500 12px var(--fb);color:#a9adb6}
 .pb b{margin-left:auto;font-size:20px}
 
-/* ana sayfa */
+/* ana sayfa: harf bantları ve türler */
 .ix{padding-top:18px;padding-bottom:40px}
+.ix-h{font-size:22px;margin-bottom:10px}
 .bl{border-top:2px solid var(--i)}
-.bl li{border-bottom:1px solid var(--l)}
-.bl a{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:8px;align-items:baseline;padding:12px 0;text-decoration:none}
-.bl-n{font:700 16px var(--fh);font-variant-numeric:tabular-nums;color:var(--bolum-yazi)}
-.bl-a{display:block;font:500 16px/1.3 var(--fh);letter-spacing:-.01em}
-.bl-g{display:none}
-.bl-c{grid-column:2;grid-row:2;font-size:12px;color:var(--s);font-variant-numeric:tabular-nums}
-.bl i{grid-column:3;grid-row:1;font-style:normal;color:var(--s);font-size:18px}
-.bl a:hover .bl-a{text-decoration:underline;text-decoration-color:var(--y);text-decoration-thickness:3px;text-underline-offset:4px}
+.bx{border-bottom:1px solid var(--l);padding-bottom:10px}
+.bx-h{display:flex;align-items:center;gap:10px;padding:12px 0 8px;text-decoration:none}
+.bl-n{display:inline-block;min-width:44px;padding:3px 8px;background:var(--bolum);color:var(--bolum-ust);font:700 15px var(--fh);text-align:center;
+  font-variant-numeric:tabular-nums}
+.bl-c{flex:1;font-size:13px;color:var(--s);font-variant-numeric:tabular-nums}
+.bx-h i{font-style:normal;color:var(--s);font-size:18px}
+.bx-h:hover .bl-c{color:var(--i)}
+.bx-t{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+.bx-t a{display:flex;justify-content:space-between;gap:8px;padding:5px 0 5px 10px;border-left:3px solid var(--bolum);text-decoration:none;font-size:14px}
+.bx-t a i{font-style:normal;color:var(--s);font-size:12px;font-variant-numeric:tabular-nums}
+.bx-t a:hover span{text-decoration:underline;text-decoration-color:var(--y);text-decoration-thickness:3px;text-underline-offset:3px}
 .or{margin-top:36px;border-top:2px solid var(--i);padding-top:12px}
 .or h2,.bm h2{font-size:22px}
 .or-s{margin-top:12px}
@@ -752,17 +785,24 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .nv summary::after{content:"+";font:500 20px/1 var(--fb)}
 .nv details[open] summary::after{content:"–"}
 .nv-l{padding-bottom:10px}
-.nv-l>li{padding-top:8px}
-.nv-g{display:block;font:600 13px var(--fh);text-decoration:none;padding:4px 0}
+.nv-l>li{padding-top:6px}
+.nv-g{display:flex;justify-content:space-between;gap:12px;font:600 14px var(--fh);text-decoration:none;padding:4px 0}
+.nv-g i{font:400 12px var(--fb);font-style:normal;color:var(--s);font-variant-numeric:tabular-nums}
 .nv-l ol li a{display:flex;justify-content:space-between;gap:12px;padding:4px 0 4px 12px;font-size:14px;text-decoration:none;border-left:1px solid var(--l)}
 .nv-l ol li a i{font-style:normal;color:var(--s);font-size:12px;font-variant-numeric:tabular-nums}
 .nv a:hover span,.nv-g:hover{text-decoration:underline}
 .nv-a{display:none}
 .ct{min-width:0}
 
-/* yaprak ve aile */
-.lf{margin-top:34px}
-.gr:first-child>.lf:first-child{margin-top:20px}
+/* tür başlığı, marka ve aile */
+.tsec{margin-top:40px}
+.tsec:first-child{margin-top:20px}
+.tu{background:var(--bolum);color:var(--bolum-ust);padding:12px 16px 12px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);scroll-margin-top:8px}
+.tu h2{font-size:24px;color:#fff;overflow-wrap:anywhere}
+.tu-s{margin-top:2px;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.tu-m{font-size:13px;font-weight:600}
+.lf{margin-top:30px}
+.tu+.lf{margin-top:18px}
 .lh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:22px;margin-bottom:10px}
 .lh span{margin-left:auto;font:600 11px var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--s)}
 .lfb{display:inline-block;width:20px;height:4px;background:var(--bolum);align-self:center}
@@ -915,12 +955,7 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
   .op-w{padding-top:28px;padding-bottom:40px;gap:22px}
   .op{clip-path:polygon(0 0,100% 0,100% calc(100% - 24px),0 100%)}
   .bm ul{columns:4}
-  .bl-g{display:block;font-size:13px;color:var(--s);margin-top:2px}
-  .bl a{grid-template-columns:44px minmax(0,1fr) auto 20px;padding:16px 0}
-  .bl-n{font-size:20px}
-  .bl-a{font-size:19px}
-  .bl-c{grid-column:3;grid-row:1;font-size:13px;white-space:nowrap}
-  .bl i{grid-column:4;text-align:right}
+  .bl-n{font-size:18px;min-width:56px}
 }
 
 @media (min-width:1000px){
@@ -945,13 +980,14 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
   .nv-a{display:block;margin-top:18px;border-top:2px solid var(--i);padding-top:10px;font-size:13px}
   .nv-a p{font:600 11px var(--fb);letter-spacing:.12em;text-transform:uppercase;color:var(--s);margin-bottom:4px}
   .nv-a a{display:block;padding:3px 0;text-decoration:none}
-  .nv-a b{display:inline-block;width:22px;font-family:var(--fh)}
-  .nv-a b{color:var(--bolum-yazi)}
+  .nv-a b{display:inline-block;min-width:34px;margin-right:6px;padding:1px 4px;font-family:var(--fh);text-align:center;background:var(--bolum);color:var(--bolum-ust)}
   .nv-a [aria-current] a{font-weight:600;box-shadow:inset 3px 0 0 var(--bolum);padding-left:8px}
   .hr{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px}
   .kv dd{font-size:34px}
   .fh h3{font-size:22px}
-  .lh{font-size:26px}
+  .lh{font-size:24px}
+  .tu h2{font-size:32px}
+  .bx-t{grid-template-columns:repeat(3,minmax(0,1fr))}
   .op-n{font-size:128px}
   .op h1{font-size:48px}
   .op-w{padding-top:36px;padding-bottom:52px}
@@ -1051,7 +1087,7 @@ function render(q){
   top.forEach(function(x){(g[x.r.f.s]=g[x.r.f.s]||[]).push(x.r)});
   Object.keys(g).map(Number).sort(function(a,b){return a-b}).forEach(function(s){
     var sec=IDX.s[s];
-    h+='<div class="sr-h" role="presentation"><span>'+esc(sec[0]+" "+sec[1])+'</span></div>';
+    h+='<div class="sr-h" role="presentation"><span>'+esc(sec[1])+'</span></div>';
     g[s].forEach(function(r){
       var n=res.length;res.push(r);
       var lab=r.a||r.f.t,meta=[r.f.t,r.sku,r.bc].filter(Boolean);
@@ -1147,8 +1183,8 @@ Bu klasör kataloğun statik web sürümüdür. Basılı katalogla (PDF) aynı v
 
 ## Dosyalar
 
-- `index.html` · ana sayfa: arama, 7 bölüm, sipariş bilgisi, markalar
-- `01-gida-urunleri.html` … `07-baskili-urunler.html` · bölüm sayfaları
+- `index.html` · ana sayfa: arama, harf bantları ve ürün türleri, sipariş bilgisi, markalar
+- `bant-1.html` … `bant-8.html` · harf bandı sayfaları (türler ve markalar)
 - `katalog.css`, `katalog.js` · görünüm ve arama
 - `arama.json` · arama dizini (aramaya ilk tıklandığında yüklenir)
 - `fontlar/`, `logo.png`
@@ -1178,7 +1214,7 @@ Veri (`veri/katalog_yapi.json`) değişince önce PDF'i, sonra web sürümünü 
 
 `web/` klasörünün **tamamını** olduğu gibi yükleyin (Netlify, Cloudflare Pages, GitHub Pages ya da herhangi bir statik sunucu).
 Bütün bağlantılar görelidir; site bir alt klasörde de çalışır (ör. `https://katalog.ornek.com/2027/`).
-Yüklenecekler: `index.html`, 7 bölüm sayfası, `katalog.css`, `katalog.js`, `arama.json`, `logo.png`, `fontlar/` klasörü ve PDF.
+Yüklenecekler: `index.html`, bant sayfaları, `katalog.css`, `katalog.js`, `arama.json`, `logo.png`, `fontlar/` klasörü ve PDF.
 
 ## Shopify'a ekleme
 
@@ -1198,7 +1234,7 @@ Katalog içindeki bağlantılar bu ayarı korur. Ürün bağlantıları yeni sek
 
 ## Arama
 
-Arama kutusu ürün adı, alt etiket, aile adı, marka, stok kodu, barkod ve bölüm adında arar. Türkçe harfler eşit sayılır
+Arama kutusu ürün adı, alt etiket, aile adı, marka, stok kodu, barkod ve ürün türünde arar. Türkçe harfler eşit sayılır
 (`cay` = `çay`, `IT0876` = `it0876`). Birden çok kelime yazılırsa hepsi aranır. Paylaşmak için: `index.html?q=monin vanilya`.
 
 ## Denetim

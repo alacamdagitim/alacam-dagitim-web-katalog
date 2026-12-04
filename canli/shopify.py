@@ -238,12 +238,6 @@ TOPLU_BASLAT = """mutation KatalogToplu($q: String!) {
 TOPLU_SIMDIKI = """query KatalogTopluSimdiki {
   currentBulkOperation(type: QUERY) { id status errorCode query url createdAt completedAt }
 }"""
-MENU_SORGUSU = """query KatalogMenu {
-  menus(first: 25) { nodes { handle title
-    items { title type url resourceId
-      items { title type url resourceId
-        items { title type url resourceId } } } } }
-}"""
 YETKI_SORGUSU = "query KatalogYetki { shop { name } currentAppInstallation { accessScopes { handle } } }"
 
 
@@ -292,29 +286,6 @@ def deneme_kaydi(yol, e):
     if getattr(e, "shopify_iletisi", None):
         d["ileti"] = e.shopify_iletisi
     return d
-
-
-def menu_oku(ist=None, handle="main-menu"):
-    """Ana menü (3 düzey) -> [{title, url, type, items[...]}] ya da None (yetki yok / bulunamadı)."""
-    try:
-        ist = ist or Istemci(ayarlar())
-        data = ist.sorgu(MENU_SORGUSU, tahmini=30)
-    except ShopifyHatasi:
-        return None
-    menus = ((data or {}).get("menus") or {}).get("nodes") or []
-    menu = next((m for m in menus if (m or {}).get("handle") == handle), None)
-    if not menu:
-        return None
-
-    def items(lst, depth):
-        out = []
-        for it in lst or []:
-            if not isinstance(it, dict):
-                continue
-            out.append({"title": it.get("title") or "", "url": it.get("url") or "", "type": it.get("type"),
-                        "items": items(it.get("items"), depth + 1) if depth < 3 else []})
-        return out
-    return items(menu.get("items"), 1)
 
 
 def aktif_sayisi(ist=None):

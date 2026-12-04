@@ -52,7 +52,7 @@ def main(argv):
         print("Yedek güncellenmedi: " + ", ".join(sorun))
         return 1
     meta = {"kaynak": "shopify", "zaman": d.get("zaman"), "urun": len(urunler),
-            "satir": sum(len(p.get("rows") or []) for p in urunler), "menu_metni": d.get("menu_metni"),
+            "satir": sum(len(p.get("rows") or []) for p in urunler),
             "indirilen": adres}
     HEDEF.parent.mkdir(parents=True, exist_ok=True)
     tmp = HEDEF.with_suffix(".tmp")
@@ -60,7 +60,7 @@ def main(argv):
         json.dump({"meta": meta, "esitleme": e, "urunler": urunler}, fh, ensure_ascii=False, separators=(",", ":"))
         fh.write("\n")
     os.replace(tmp, HEDEF)
-    print(json.dumps({k: v for k, v in meta.items() if k != "menu_metni"}, ensure_ascii=False),
+    print(json.dumps(meta, ensure_ascii=False),
           "->", HEDEF.relative_to(ROOT), "(%d bayt)" % HEDEF.stat().st_size)
     return 0
 

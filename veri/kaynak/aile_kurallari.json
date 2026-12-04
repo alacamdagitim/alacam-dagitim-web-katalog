@@ -1,0 +1,467 @@
+{
+ "_aciklama": [
+  "Aile kuralları: yalnız aynı Shopify ürün türü + aynı marka içindeki satırların NASIL gruplandığını ve adlandırıldığını belirler. Hiçbir kural bir ürünün katalogda NEREDE durduğunu ya da görünüp görünmediğini belirlemez: bölüm = Shopify ürün türü (productType), grup = Shopify markası (vendor). scripts/yapi_kur.py okur; dosya boş ya da bozuk olsa da katalog kurulur.",
+  "Tek satırlı kardeş ürünlerin aileleştirilmesi. Anahtar: (marka, tür, alt tür, ölçü). Alt türler her zaman ayırır; seriler yalnızca aile büyük_aile_esigi'ni aşarsa ya da alt türde 'seriler_her_zaman' doğruysa ayırır.",
+  "cogul: aile başlıklarında türün çoğul adı (ör. 'Monin şurupları'). Listede olmayan türün adı küçük harfle kullanılır."
+ ],
+ "buyuk_aile_esigi": 40,
+ "jenerik_markalar": [
+  "Alaçam Dağıtım"
+ ],
+ "marka_takma_adlari": {
+  "DaVinci Gourmet": [
+   "Davinci Gourmet"
+  ],
+  "Kurukahveci Mehmet Efendi": [
+   "Mehmet Efendi"
+  ],
+  "Toka": [
+   "TO-KA"
+  ],
+  "Eska Ambalaj": [
+   "Eska"
+  ],
+  "Maestro del Gelato": [
+   "MDG"
+  ]
+ },
+ "alt_turler": {
+  "Pastacılık": [
+   {
+    "anahtar": [
+     "şeker hamur"
+    ],
+    "ad": "şeker hamurları",
+    "seriler_her_zaman": true,
+    "seriler": [
+     {
+      "anahtar": [
+       "fodekor"
+      ],
+      "on_ek": "Fodekor"
+     },
+     {
+      "anahtar": [
+       "high class"
+      ],
+      "on_ek": "High Class"
+     },
+     {
+      "anahtar": [
+       "first class"
+      ],
+      "on_ek": "First Class"
+     },
+     {
+      "anahtar": [
+       "pasta kaplama"
+      ],
+      "on_ek": "pasta kaplama"
+     }
+    ],
+    "etiketten_cikar": [
+     "kaplama",
+     "dekor",
+     "çiçek",
+     "yapımı",
+     "için",
+     "ve"
+    ]
+   },
+   {
+    "anahtar": [
+     "kek karışım"
+    ],
+    "ad": "kek karışımları"
+   },
+   {
+    "anahtar": [
+     "pasta jeli"
+    ],
+    "ad": "soğuk pasta jelleri"
+   },
+   {
+    "anahtar": [
+     "gıda boya",
+     "gıda renklendirici"
+    ],
+    "ad": "gıda renklendiricileri",
+    "etiketten_cikar": [
+     "boyası",
+     "renklendirici",
+     "sıvı",
+     "jel"
+    ]
+   },
+   {
+    "anahtar": [
+     "taneli sos"
+    ],
+    "ad": "taneli soslar"
+   },
+   {
+    "anahtar": [
+     "krema sos"
+    ],
+    "ad": "krema sosları"
+   },
+   {
+    "anahtar": [
+     "special sos"
+    ],
+    "ad": "special soslar"
+   },
+   {
+    "anahtar": [
+     "krem patiseri"
+    ],
+    "ad": "toz krem patiseriler",
+    "etiketten_cikar": [
+     "toz"
+    ]
+   },
+   {
+    "anahtar": [
+     "krem şanti"
+    ],
+    "ad": "toz krem şantiler"
+   }
+  ],
+  "Toz Dondurma": [
+   {
+    "anahtar": [
+     "pastacılık için karışım"
+    ],
+    "ad": "dondurma ve pastacılık karışımları"
+   }
+  ],
+  "Bar Sos": [
+   {
+    "anahtar": [
+     "premium sos"
+    ],
+    "ad": "premium soslar"
+   },
+   {
+    "anahtar": [
+     "profesyonel sos"
+    ],
+    "ad": "profesyonel soslar"
+   }
+  ],
+  "Siyah Çay": [
+   {
+    "anahtar": [
+     "bardak poşet"
+    ],
+    "ad": "bardak poşet çaylar"
+   },
+   {
+    "anahtar": [
+     "demlik poşet",
+     "demlik süzen",
+     "süzen demlik",
+     "demlik poşeti"
+    ],
+    "ad": "demlik poşet çaylar"
+   }
+  ],
+  "Kahve": [
+   {
+    "anahtar": [
+     "türk kahve",
+     "menengiç",
+     "dibek"
+    ],
+    "ad": "Türk kahveleri"
+   },
+   {
+    "anahtar": [
+     "espresso"
+    ],
+    "ad": "espresso kahveleri"
+   },
+   {
+    "anahtar": [
+     "filtre kahve"
+    ],
+    "ad": "filtre kahveleri"
+   }
+  ],
+  "Streç Film": [
+   {
+    "anahtar": [
+     "palet"
+    ],
+    "ad": "palet streç filmler"
+   },
+   {
+    "anahtar": [
+     "aparat"
+    ],
+    "ad": "streç aparatları"
+   }
+  ],
+  "Milkshake": [
+   {
+    "anahtar": [
+     "milkshake"
+    ],
+    "ad": "milkshake tozları",
+    "etiketten_cikar": [
+     "içecek",
+     "tozu"
+    ]
+   },
+   {
+    "anahtar": [
+     "frappe"
+    ],
+    "ad": "frappe tozları",
+    "etiketten_cikar": [
+     "içecek",
+     "tozu"
+    ]
+   }
+  ],
+  "Torba": [
+   {
+    "anahtar": [
+     "çöp torb",
+     "kaka torb",
+     "bebek bezi torb"
+    ],
+    "ad": "çöp torbaları"
+   }
+  ],
+  "Topping Sos": [
+   {
+    "anahtar": [
+     "special sos"
+    ],
+    "ad": "special soslar"
+   }
+  ]
+ },
+ "seriler": [
+  {
+   "anahtar": [
+    "konsantre"
+   ],
+   "ad": "konsantreler"
+  },
+  {
+   "anahtar": [
+    "şekersiz"
+   ],
+   "on_ek": "şekersiz"
+  },
+  {
+   "anahtar": [
+    "plus"
+   ],
+   "on_ek": "Plus"
+  },
+  {
+   "anahtar": [
+    "premium"
+   ],
+   "on_ek": "premium"
+  },
+  {
+   "anahtar": [
+    "şekerli"
+   ],
+   "on_ek": "şekerli"
+  },
+  {
+   "anahtar": [
+    "simli"
+   ],
+   "on_ek": "simli"
+  },
+  {
+   "anahtar": [
+    "baz şurup"
+   ],
+   "ad": "baz şurupları"
+  },
+  {
+   "anahtar": [
+    "çay şurubu"
+   ],
+   "ad": "çay şurupları"
+  },
+  {
+   "anahtar": [
+    "frozen"
+   ],
+   "on_ek": "frozen"
+  },
+  {
+   "anahtar": [
+    "special"
+   ],
+   "on_ek": "special"
+  }
+ ],
+ "kaplama_kelimeleri": {
+  "_not": "Ekipman: başlığın başındaki kaplama/malzeme kelimesi. Başlıkları bu kelime dışında aynı ve teknik tabloları birebir aynı aileler tek aileye (kaplama = alt grup) birleşir.",
+  "liste": [
+   "Statik Boyalı",
+   "Bakır",
+   "Black",
+   "Inoks",
+   "İnoks",
+   "Krom",
+   "Statik",
+   "Paslanmaz",
+   "Çelik"
+  ]
+ },
+ "marka_koleksiyonu": {
+  "_not": "Bir türün bir markasında (aynı tür + aynı marka) en_az_aile kadar küçük (<= kucuk_aile_satir) ve aynı şablonlu aile tek bir 'marka koleksiyonu'na (alt_gruplar) toplanır. Koleksiyon en_cok_satir'ı aşarsa 'bolme' anahtarlarıyla bölünür; anahtar yoksa bütün kalır. 'adlar' ve 'bolme' Shopify ürün türü adıyla anahtarlanır; 'adlar' yalnız koleksiyon başlığındaki ismi (ör. 'Eska flat bottom torbaları') belirler.",
+  "kucuk_aile_satir": 4,
+  "en_az_aile": 3,
+  "en_cok_satir": 45,
+  "adlar": {
+   "Flat Bottom": "flat bottom torbaları",
+   "Doypack": "doypackleri",
+   "Yan Körüklü Torba": "yan körüklü torbaları",
+   "Pastacılık": "pastacılık ürünleri",
+   "Streç Film": "streç filmleri",
+   "Pişirme Kağıdı": "pişirme kağıtları"
+  },
+  "bolme": {
+   "Siyah Çay": {
+    "anahtarlar": [
+     {
+      "anahtar": [
+       "bardak poşet"
+      ],
+      "ad": "bardak poşet"
+     },
+     {
+      "anahtar": [
+       "demlik poşet",
+       "demlik süzen",
+       "süzen demlik",
+       "demlik poşeti",
+       "poşet çay"
+      ],
+      "ad": "demlik poşet"
+     }
+    ],
+    "varsayilan": "dökme"
+   },
+   "Flat Bottom": {
+    "anahtarlar": [
+     {
+      "anahtar": [
+       "pocket"
+      ],
+      "ad": "pocket kilitli"
+     }
+    ],
+    "varsayilan": "kilitsiz"
+   }
+  }
+ },
+ "baslik_marka": {
+  "_not": "Aile başlığında markanın kısa yazımı (marka alanı değişmez).",
+  "Eska Ambalaj": "Eska",
+  "Kurukahveci Mehmet Efendi": "Mehmet Efendi"
+ },
+ "cogul": {
+  "Şurup": "şuruplar",
+  "Slush (Buzlaş)": "slush şurupları",
+  "Püre": "püreler",
+  "Baz": "bazlar",
+  "Topping Sos": "topping soslar",
+  "Dekor Sos": "dekor soslar",
+  "Bar Sos": "bar sosları",
+  "Pastacılık": "pastacılık ürünleri",
+  "Kornet": "kornetler",
+  "Külah": "külahlar",
+  "Tabak Kornet": "kornetler",
+  "Kağıt Helva": "kağıt helvalar",
+  "Siyah Çay": "siyah çaylar",
+  "Bitki Çayı": "bitki çayları",
+  "Artizan Bitki Çayı": "bitki çayları",
+  "Matcha Çayı": "matcha çayları",
+  "Kahve": "kahveler",
+  "Milkshake": "içecek tozları",
+  "Toz Dondurma": "toz dondurma karışımları",
+  "Sıcak Çikolata": "sıcak çikolatalar",
+  "Salep": "salepler",
+  "Şeker": "şekerler",
+  "Sos": "soslar",
+  "Baharat": "baharatlar",
+  "Kapak": "kapaklar",
+  "Kase": "kaseler",
+  "Tatlı Kasesi": "tatlı kaseleri",
+  "Tabak": "tabaklar",
+  "Karton Bardak": "karton bardaklar",
+  "PET Bardak": "PET bardaklar",
+  "PET Şişe": "PET şişeler",
+  "Kristal Bardak": "kristal bardaklar",
+  "Plastik Bardak": "plastik bardaklar",
+  "Parti Bardağı": "parti bardakları",
+  "Polikarbonat Bardak": "polikarbonat bardaklar",
+  "Fincan": "fincanlar",
+  "Kupa": "kupalar",
+  "Sürahi": "sürahiler",
+  "Kadeh": "kadehler",
+  "Shot Bardağı": "shot bardakları",
+  "Kokteyl Bardağı": "kokteyl bardakları",
+  "Bardak Tutacağı": "bardak tutacakları",
+  "Bardak Taşıyıcı": "bardak taşıyıcıları",
+  "Bardak Standı": "standlar",
+  "Çay Kazanı": "çay kazanları",
+  "Semaver": "semaverler",
+  "Davlumbaz": "davlumbazlar",
+  "Demlik": "demlikler",
+  "Damlalık": "damlalıklar",
+  "Çay Sunum": "çay sunum ürünleri",
+  "Türk Kahvesi Makinesi": "Türk kahvesi makineleri",
+  "Kahve Tezgahı": "kahve tezgahları",
+  "Salep Makinesi": "salep makineleri",
+  "Izgara": "ızgaralar",
+  "Buz Kovası": "buz kovaları",
+  "Pompa": "pompalar",
+  "Diğer Ürünler": "ürünler",
+  "Bar Standı": "bar standları",
+  "Şurup Standı": "şurup standları",
+  "Sos Standı": "şurup ve sos standları",
+  "Islak Mendil": "ıslak mendiller",
+  "Kaşık": "kaşıklar",
+  "Çatal": "çatallar",
+  "Bıçak": "bıçaklar",
+  "Kürdan": "kürdanlar",
+  "Pipet": "pipetler",
+  "Çubuk": "çubuklar",
+  "Streç Film": "streç filmler",
+  "Paketleme Ekipmanı": "streç filmler",
+  "Alüminyum Folyo": "alüminyum folyolar",
+  "Pişirme Kağıdı": "pişirme kağıtları",
+  "Tepsi": "tepsiler",
+  "Kek Kapsülü": "kek kapsülleri",
+  "Karıştırıcı": "karıştırıcılar",
+  "Kahve Filtresi": "kahve filtreleri",
+  "Torba": "torbalar",
+  "Buzdolabı Poşeti": "buzdolabı poşetleri",
+  "Vakum Poşeti": "vakum poşetleri",
+  "Sabun Dispanseri": "sabun dispenserleri",
+  "Temizlik Arabası": "temizlik kovaları",
+  "Pres": "presler",
+  "Bulaşık Makinesi": "bulaşık makinesi ürünleri",
+  "Sabun": "sabunlar",
+  "Kişisel Bakım Ürünü": "kişisel bakım ürünleri",
+  "Kolluk": "kolluklar",
+  "Tulum": "tulumlar",
+  "Doypack": "doypackler",
+  "Flat Bottom": "flat bottom torbalar",
+  "Yan Körüklü Torba": "yan körüklü torbalar",
+  "OPP Torba": "OPP torbalar"
+ }
+}

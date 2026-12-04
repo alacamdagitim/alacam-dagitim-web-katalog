@@ -3,11 +3,34 @@
 Hedef: katalog, Shopify'daki güncel veriden kendiliğinden üretilir. Elle yeniden üretme, elle ürün dışlama ve derlemeyi durduran kural yoktur.
 
 ## Kullanıcının istekleri (3 Aralık 2026)
-1. v4 düzeni kalır; her bölüm kendi rengini alır (açılış, kenar sekmesi, aile başlığı çizgisi, tablo çizgileri). Kapak ve arka kapak siyah-sarı kalır.
+1. v4 düzeni kalır; renkler harf bantlarından gelir (açılış, kenar sekmesi, tür başlığı, aile başlığı çizgisi, tablo çizgileri). Kapak ve arka kapak siyah-sarı kalır.
 2. Sürekli veri akışı: mağazada yapılan her değişiklik kataloğa kendiliğinden yansır.
 3. Hiçbir ürün dışarıda kalmaz. Shopify'da status'u ACTIVE olan her ürün katalogda görünür; başka ürün görünmez. Kod ürün eklemez, çıkarmaz, birleştirmez, yeniden adlandırmaz (sahibin kuralı, 4 Aralık 2026: "Ürünleri Shopify'da ben yönetiyorum; ACTIVE olanların hepsi listelenmeli"). Elle dışlama, üst sınır ya da "bu veri beklenmiyordu" diye derlemeyi durduran kontrol olmaz.
 4. Heyzine gibi: Shopify sayfasına yapıştırılan kısa bir kodla gömülür, sayfalar çevrilerek gezilir, PDF olarak indirilebilir.
 5. Daha çok görsel, daha etkileşimli, daha renkli.
+6. Düzeni yalnız Shopify belirler (sahibin kararı, 4 Aralık 2026): bölüm = Shopify ürün türü (`productType`), grup = marka (`vendor`). Site menüsü, koleksiyonlar ve elle yazılmış yerleşim kuralları kullanılmaz (`site_menu.txt`, `tur_esleme.json` silindi). Aile mantığı yalnız satırların nasıl gruplanıp çizildiğini belirler, ürünün nerede durduğunu ya da görünüp görünmediğini belirlemez.
+
+## Düzen: tür → marka, harf bantları
+- **Bölümler** ACTIVE ürünlerin `productType` değerleridir, Türkçe alfabeyle A–Z (büyük/küçük harf duyarsız; Ç C'den, Ğ G'den, İ I'dan, Ö O'dan, Ş S'den, Ü U'dan sonra). Türü boş ürünler en sonda tek bölümde: "Türü girilmemiş ürünler". Shopify'da yazımı farklı iki tür (ör. "Kapak" ve "KAPAK") iki ayrı bölümdür; birleştirme Shopify'da yapılır (`veri/yapi_raporu.md` > 4 yakın adları listeler).
+- **Gruplar** bir türdeki markalardır, Türkçe A–Z; markası boş ürünler en sonda "Markasız". Her grupta tek yaprak (aynı ad).
+- **Aileler** (değişmedi): çok varyantlı ürün kendi ailesi; tek varyantlı kardeşler marka + tür + ölçüyle; marka koleksiyonları (alt gruplu), matrisler. Ayarlar `veri/kaynak/aile_kurallari.json` (alt türler, seriler, çoğul adlar, kaplama kelimeleri, marka koleksiyonu bölme anahtarları — türe göre) ve `baslik_kelimeleri.json` (yalnız yazım).
+- **Şablon** yalnız ailenin verisinden: teknik satırlı tablo (güç, kapasite, sigorta, gaz…, su girişi ya da ebat + ağırlık) → `teknik`; ayrı görselli tek varyantlı kardeşler → `vitrin`; diğerleri `liste`. Başlığında ya da türünde "baskılı" geçen ailede "Mağazada gör" yerine "Teklif al" (WhatsApp).
+- **Harf bantları** (`scripts/bant.py`, sabit; ürünler değiştikçe kaymaz):
+
+| Bant | Harfler | Renk |
+|---|---|---|
+| 1 | A–B | `#2F5BD3` |
+| 2 | C–J (C, Ç, D, E, F, G, Ğ, H, I, İ, J) | `#7357C9` |
+| 3 | K | `#E0782F` |
+| 4 | L–P (L, M, N, O, Ö, P) | `#2E8B57` |
+| 5 | R–S | `#1597A8` |
+| 6 | Ş | `#C2334D` |
+| 7 | T–Z (T, U, Ü, V, Y, Z ve listede olmayan her baş karakter) | `#D0368A` |
+| 8 | Türü girilmemiş | `#3F4A59` |
+
+Her renkten `--bolum-yazi`, `--bolum-ust`, `--bolum-no` kontrast değişkenleri türetilir (`katalog_uret.renk_degiskenleri`).
+- **Kitap**: kapak (bant listesi, "N ürün türü · N marka · N ürün") → içindekiler (bütün türler A–Z, bant renkleriyle, 4 sütun, gerektiği kadar sayfa) → "Bu katalog nasıl okunur" (sığmazsa ayrı sayfa) → her bant için açılış sayfası (büyük bant etiketi, bandın türleri sayfa numarası ve markalarıyla, 7 görsel) ve içerik → marka dizini (her marka, geçtiği türler ve sayfaları) → sipariş / arka kapak. Akış içinde her tür renkli bir **tür başlığıyla** (ad, ürün/kalem sayısı, markalar; yer varsa 4–6 görsel) başlar; tür başlığı sayfanın son 40 mm'sinde başlamaz, küçük tür öncekinin sayfasında devam eder. Birden çok markalı türde her marka bir **marka başlığıyla** (kısa renkli çizgi + ad) başlar; tek markalı türde marka tür başlığındadır. **Kenar sekmesi** bandın harflerini gösterir ve banda göre 8 basamakta iner; üst şeritte "tür › marka" ve bant renginde sayfa numarası.
+- **Liste görünümü**: ana sayfa bantlar ve türleri; her bant bir sayfa (`?p=bant-N`), türler `#t-<tür>` ve markalar `#t-<tür>--<marka>` çapalarıyla, solda bandın türleri/markaları ve bütün bantlar.
 
 ## Çalışma şekli
 - Barındırma: Vercel, depo kökü proje köküdür. Statik kabuk `site/` klasöründen, veri ve sayfalar Python işlevlerinden (`api/*.py`, yalnızca standart kütüphane) gelir.
@@ -23,7 +46,7 @@ Hedef: katalog, Shopify'daki güncel veriden kendiliğinden üretilir. Elle yeni
 - Ortam değişkenleri: `SHOPIFY_SHOP` (dx0nin-1q.myshopify.com), `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`.
 - Belirteç: `POST https://{shop}/admin/oauth/access_token`, form gövdesi `grant_type=client_credentials&client_id=…&client_secret=…`; yanıt `{access_token, expires_in}`.
 - Sorgu: `POST https://{shop}/admin/api/2026-10/graphql.json`, başlık `X-Shopify-Access-Token`. Yanıttaki `extensions.cost.throttleStatus` bütçesine uyulur; `THROTTLED`/429'da beklenip yeniden denenir.
-- Yetkiler: `read_products`, `read_publications` (menü okuma yetkisi olmayabilir; yoksa depodaki menü dosyası kullanılır).
+- Yetkiler: `read_products`, `read_publications`. Menü okunmaz.
 - Kapsam: `status: ACTIVE` olan bütün ürünler; başka süzgeç yok (çevrimiçi mağazada yayında olup olmamasına bakılmaz). "Mağazada gör" bağlantısı `onlineStoreUrl`, yoksa `https://alacamdagitim.com/products/<handle>`. Ürün katalogdan yalnızca Shopify'da silinince ya da ACTIVE olmaktan çıkınca düşer.
 - `veri/yedek/urunler.json` yalnızca canlı verinin acil durum kopyasıdır (`scripts/yedek_guncelle.py` yayındaki `?p=veri`'den yazar; eşitleme kaydını da taşır, böylece soğuk başlangıçta yalnız o zamandan beri değişen ürünler okunur).
 - `/api/durum` > `urun_sayilari`: Shopify'daki ACTIVE ürün sayısı (`productsCount(query:"status:active")`), katalogdaki ürün sayısı ve yapıya yerleşen ürün sayısı yan yana; `esit: true` olmalıdır.
@@ -32,7 +55,7 @@ Hedef: katalog, Shopify'daki güncel veriden kendiliğinden üretilir. Elle yeni
 ## Dosya sahipliği (aynı anda çalışan üç iş)
 | İş | Sahip olduğu dosyalar |
 |---|---|
-| A · Veri ve sunucu | `canli/` (shopify.py, urunler.py, derle.py), `api/`, `vercel.json`, `.vercelignore`, `scripts/yerel_sunucu.py`, `scripts/yapi_kur.py`, `veri/yedek/`, `veri/kaynak/tur_esleme.json` |
+| A · Veri ve sunucu | `canli/` (shopify.py, urunler.py, derle.py), `api/`, `vercel.json`, `.vercelignore`, `scripts/yerel_sunucu.py`, `scripts/yapi_kur.py`, `scripts/bant.py`, `veri/yedek/`, `veri/kaynak/aile_kurallari.json` |
 | B · Tasarım üreticileri | `scripts/katalog_uret.py`, `scripts/web_uret.py` |
 | C · Görüntüleyici | `site/` (index.html, kitap.js, kitap.css, liste sayfası, fontlar, logo), `site/GOMME.md` |
 
@@ -41,34 +64,30 @@ Hedef: katalog, Shopify'daki güncel veriden kendiliğinden üretilir. Elle yeni
 ### Normalleştirilmiş ürün (A üretir; bugünkü `veri/katalog.json` ile aynı biçim)
 `{handle, title, brand, type, tags[], collections[{handle,title}] ya da başlık listesi, url, image, images[], description, bullets[], specs{columns,rows}|null, options[], rows[{id, traits, sku, barcode, caseBarcode, packSize, caseSize, caseUnit, image, gramsPerUnit, box{dims_cm,gross_kg,pallet_qty}}]}`
 
-### Yapı (A üretir; bugünkü `veri/katalog_yapi.json` ile aynı biçim)
-`scripts/yapi_kur.py` içinde: `yapi_kur(urunler: list, *, menu_metni: str|None = None) -> dict`. Dosya okumaz/yazmaz (komut satırı sarmalayıcısı ayrı kalır). Hiçbir veri durumunda istisna fırlatmaz; her ürün tam bir kez yerleşir.
+### Yapı (A üretir; `veri/katalog_yapi.json` ile aynı biçim)
+`scripts/yapi_kur.py` içinde: `yapi_kur(urunler: list) -> dict`. Dosya okumaz/yazmaz (komut satırı sarmalayıcısı ayrı kalır). Hiçbir veri durumunda istisna fırlatmaz; her ürün tam bir kez yerleşir.
+
+`{meta, bolumler:[{no, ad, tur, renk, bant:{no, etiket, harfler, renk}, gruplar:[{ad, marka, yapraklar:[{ad, aileler:[…]}]}]}]}`
+- bölüm = tür: `no` türün kalıcı URL anahtarı (`bant.tur_slug`: "Şurup" → `surup`, boş tür → `turu-girilmemis`; aynı anahtara düşen ikinci tür `-2` alır), `ad` tür adı (boş türde "Türü girilmemiş ürünler"), `tur` Shopify'daki değer (boş olabilir).
+- grup = marka: `ad` marka (boşsa "Markasız"), `marka` Shopify'daki değer; her grupta tek yaprak (`ad` = grup adı).
+- `meta`: `tur`, `marka`, `bant`, `bolum`, `grup`, `aile`, `kontrol` (ürün girdi = yerleşen, satır girdi = çıktı), `uyarilar`.
 
 ### Sayfa üreticileri (B üretir)
 - `katalog_uret.kitap_uret(yapi: dict, urunler: list, *, gorsel: str = "cdn") -> dict`
-  döner: `{"html": "<section class=\"sayfa\" …>…</section>…", "css": "…", "sayfa_sayisi": N, "dizin": [{"no","ad","sayfa","renk","gruplar":[{"ad","sayfa","yapraklar":[{"ad","sayfa"}]}]}], "aileler": {aile_id: sayfa_no}}`
+  döner: `{"html": "<section class=\"sayfa\" …>…</section>…", "css": "…", "sayfa_sayisi": N, "dizin": [{"no","ad","sayfa","son","renk","bant","gruplar":[{"ad","sayfa","yapraklar":[]}]}], "bantlar": [{"no","etiket","harfler","renk","sayfa","son","turler":[no…]}], "ozel": {"icindekiler","markalar","siparis",…: sayfa}, "aileler": {aile_id: sayfa_no}}` — `dizin` türler (gruplar = markalar), `bantlar` harf bantları (sayfa = açılış).
   `gorsel="cdn"`: görseller doğrudan `cdn.shopify.com` adresleriyle (`width` parametresi) gelir, yerel dosya ya da `sips`/`curl` kullanılmaz. `gorsel="yerel"`: bugünkü davranış (PDF için).
-- `web_uret.site_uret(yapi: dict, urunler: list) -> dict[str, str]` : `{"ana": html_parcasi, "bolum-01": …, "arama": json_metni, "css": …}`.
+- `web_uret.site_uret(yapi: dict, urunler: list) -> dict[str, str]` : `{"ana": html_parcasi, "bant-1": …, "bant-8": …, "arama": json_metni, "css": …}` (yalnız ürünü olan bantlar). Arama dizini `s` satırları türlerdir: `[no, ad, bant sayfası, bant no]`.
 - İkisi de dosya sistemine yazmaz, ağ kullanmaz, hiçbir veri durumunda istisna fırlatmaz.
 
 ### Sayfa HTML'i (B üretir, C kullanır)
-- Her A4 sayfa: `<section class="sayfa" id="s{N}" data-no="{N}" data-bolum="{01..07|kapak|icindekiler|siparis}" style="--bolum:{renk}">`. Ölçüler mm; sayfa 210 × 297 mm.
+- Her A4 sayfa: `<section class="sayfa" id="s{N}" data-no="{N}" data-bolum="{tür no|_kapak|_icindekiler|_nasil|_bant|_markalar|_siparis}" data-bant="{1..8}" style="--bolum:{bant rengi}">`. İçerik sayfasında `data-bolum` sayfadaki ilk türün `no`'sudur; özel sayfalar `_` ile başlar (tür anahtarları yalnız a-z, 0-9, - içerir). `data-bant` içerik ve bant açılışı sayfalarında vardır. Ölçüler mm; sayfa 210 × 297 mm.
 - Ürün fotoğrafı taşıyan her öğe: `class="foto"` ve `data-galeri="url1|url2|…"` (ürünün bütün görselleri, en çok 8), `data-baslik="Ürün adı"`, `data-url="mağaza adresi"`.
-- İç bağlantılar `href="#s{N}"` biçimindedir. Aile kapsayıcısı `data-aile="{aile_id}"` taşır.
+- İç bağlantılar `href="#s{N}"` biçimindedir. Aile kapsayıcısı `data-aile="{aile_id}"` taşır; tür başlığı `id="t-{no}"`, marka başlığı `id="t-{no}--{marka}"`.
+- Görüntüleyici derin bağlantıları: `#s{N}` (sayfa), `#bant-{1..8}` (bant açılışı), `#t-{no}` (türün başladığı sayfa), `#f-{aile}` ya da aile kimliği. Liste: `liste.html#/b{N}`, `#/b{N}/t-{no}`, `#/t/{no}`, `?bant=N`, `?tur=no`.
 - Baskı: `@page{size:A4;margin:0}`; her sayfa `break-after: page`.
 
 ### Bölüm renkleri
-| No | Bölüm | Renk |
-|---|---|---|
-| 01 | Gıda Ürünleri | `#C2334D` |
-| 02 | Kullan At Grubu | `#E0782F` |
-| 03 | Bardak & Kapaklar | `#2F5BD3` |
-| 04 | Ekipman & Makineler | `#7357C9` |
-| 05 | Sarf Malzemeleri | `#1597A8` |
-| 06 | Ambalaj, Kağıt Çanta & Torbalar | `#2E8B57` |
-| 07 | Baskılı Ürünler | `#D0368A` |
-
-Menüden gelen yeni bir bölüm çıkarsa renk sırayla şu yedeklerden alınır: `#8B5A3C`, `#3F4A59`, `#B8860B`.
+Bölümün rengi türünün harf bandının rengidir (yukarıdaki tablo; `scripts/bant.py`). Bant sınırları ve renkleri sabittir.
 
 ## Yerelde çalıştırma
 `python3 -I scripts/yerel_sunucu.py` → `http://127.0.0.1:8780`. Shopify değişkenleri yoksa (ya da `.env` dosyası yoksa) yedek veriyle çalışır.
@@ -78,25 +97,25 @@ Menüden gelen yeni bir bölüm çıkarsa renk sırayla şu yedeklerden alınır
 
 **Ortak başlıklar** — her `/api/*` yanıtı:
 - `Cache-Control: public, s-maxage=60, stale-while-revalidate=604800`, `Vary: Accept-Encoding`, `Access-Control-Allow-Origin: *`
-- `X-Katalog-Kaynak: shopify | yedek` — verinin geldiği yer. `X-Katalog-Surum: <16 hex>` — veri sürümü (ürünler + menü özetinden); iki yanıtın aynı veriden kurulduğunu bununla anlayın.
+- `X-Katalog-Kaynak: shopify | yedek` — verinin geldiği yer. `X-Katalog-Surum: <16 hex>` — veri sürümü (ürünlerin özetinden); iki yanıtın aynı veriden kurulduğunu bununla anlayın.
 - `X-Katalog-Hata: <kod>` yalnız Shopify okunamadıysa (ör. `configuration_missing`, `authentication_failed`, `access_denied`, `rate_limited`, `timeout`, `bulk_failed`). Yanıt yine 200 ve doludur.
 - `X-Katalog-Durum: son-saglam | yedek-derleme` yalnız bir hata sonrası önceki sağlam yanıt ya da yedek veriyle kurulan yanıt döndüyse.
 - İstemci `Accept-Encoding: gzip` gönderiyorsa gövde gzip'lidir (tarayıcılar her zaman gönderir).
 
 | İstek | Content-Type | Gövde |
 |---|---|---|
-| `?p=veri` | `application/json` | `{kaynak, zaman, surum, hata_kodu?, kirpildi?, tani?:{okuma_yolu, sure_sn, istek_sayisi, menu}, menu_metni, urun, satir, urunler:[normalleştirilmiş ürün]}`. Gövde 4 MB'ı aşarsa açıklamalar ve maddeler kısaltılır (`kirpildi: 1..4`); ürün ve satır asla atılmaz. |
-| `?p=kitap` | `application/json` | `{meta:{kaynak, zaman, surum, hata_kodu?, urun, satir, aile, sayfa_sayisi, uretici_uyarisi?}, html, css, sayfa_sayisi, dizin, aileler, parca, parca_sayisi}` — `html`, `css`, `dizin`, `aileler` doğrudan `kitap_uret()` çıktısıdır. Tarayıcıda `parca_sayisi` hep 1'dir. |
+| `?p=veri` | `application/json` | `{kaynak, zaman, surum, hata_kodu?, kirpildi?, tani?:{okuma_yolu, sure_sn, istek_sayisi, …}, urun, satir, urunler:[normalleştirilmiş ürün]}`. Gövde 4 MB'ı aşarsa açıklamalar ve maddeler kısaltılır (`kirpildi: 1..4`); ürün ve satır asla atılmaz. |
+| `?p=kitap` | `application/json` | `{meta:{kaynak, zaman, surum, hata_kodu?, urun, satir, aile, sayfa_sayisi, uretici_uyarisi?}, html, css, sayfa_sayisi, dizin, bantlar, ozel, aileler, parca, parca_sayisi}` — `html`, `css`, `dizin`, `bantlar`, `ozel`, `aileler` doğrudan `kitap_uret()` çıktısıdır. Tarayıcıda `parca_sayisi` hep 1'dir. |
 | `?p=kitap&parca=N` | `application/json` | Yalnız gzip kabul etmeyen istemci ve 4 MB'ı aşan kitapta: ilk yanıt `parca_sayisi > 1` ve ilk parçanın `html`'ini taşır; `parca=2..K` → `{meta, parca, parca_sayisi, html}`. Parçaların `html`'i sırayla eklenir (`</section>` sınırlarından bölünür). Görüntüleyicinin bunu desteklemesi gerekmez. |
 | `?p=ana` | `text/html` | Liste görünümünün ana sayfa parçası (`site_uret()["ana"]`), doğrudan `innerHTML` olarak eklenir. |
-| `?p=bolum-NN` | `text/html` | Bölüm parçası (`site_uret()["bolum-NN"]`, `NN` = 01, 02, … menüden yeni bölüm gelirse 08, 09 …). Olmayan bölüm → 404 + JSON `{hata:"bolum_yok"}`. |
+| `?p=bant-N` | `text/html` | Harf bandı parçası (`site_uret()["bant-N"]`, N = 1–8). Ürünü olmayan bant → 404 + JSON `{hata:"bant_yok"}`. |
 | `?p=arama` | `application/json` | `site_uret()["arama"]` metni olduğu gibi (arama dizini). |
 | `?p=css` | `text/css` | Liste görünümünün CSS'i (`site_uret()["css"]`). |
 | bilinmeyen `p` | `application/json` | 404 `{hata:"bilinmeyen_sayfa", gecerli:[…]}` |
-| `/api/durum` | `application/json` | `{zaman, kaynak, veri_yolu, son_esitleme, surum, veri_hata_kodu, shopify_okumasi:{okuma_yolu, sure_sn, istek_sayisi, menu}, sayilar:{urun, satir, bolum, yaprak, aile, sayfa_tahmini, kitap_sayfa?}, menu_kaynagi: shopify\|dosya, kontrol:{urun_girdi, urun_yerlesen, satir_girdi, satir_cikti, tamam…}, uyari_sayisi, uyarilar[≤20], shopify:{ayar_var, erisilebilir, hata_kodu, magaza, yetkiler[], eksik_yetki[], menu_yetkisi, okuma_yolu: toplu\|sayfali, sure_sn, istek_sayisi, son_basarili, son_deneme}, sure_sn}`. Gizli değer içermez. |
+| `/api/durum` | `application/json` | `{zaman, kaynak, veri_yolu, son_esitleme, surum, veri_hata_kodu, shopify_okumasi:{okuma_yolu, sure_sn, istek_sayisi, …}, sayilar:{urun, satir, tur, bolum, marka, bant, aile, sayfa_tahmini, kitap_sayfa?}, kontrol:{urun_girdi, urun_yerlesen, satir_girdi, satir_cikti, tamam…}, uyari_sayisi, uyarilar[≤20], urun_sayilari:{shopify_aktif, katalog_urun, yapi_urun, esit}, shopify:{ayar_var, erisilebilir, hata_kodu, magaza, yetkiler[], eksik_yetki[], okuma_yolu, sure_sn, istek_sayisi, son_basarili, son_deneme}, sure_sn}`. Gizli değer içermez. |
 
 `p` verilmezse `kitap` kabul edilir. Katalog yanıtı hiçbir koşulda 500 dönmez: hata olursa aynı süreçteki son sağlam yanıt, o da yoksa `veri/yedek/urunler.json` ile kurulan yanıt, o da olmazsa kısa ömürlü (`s-maxage=10`) sade bir yanıt döner.
 
 **Veri akışı:** Yalnızca `?p=veri` Shopify'ı okur ve bunu **artımlı** yapar (`canli/esitle.py`): bir önceki sağlam veriyi (süreç içi kopya → kendi `?p=veri` önbelleği, `X-Katalog-Ic: taban` başlığıyla, karşı taraf bu başlıkta asla Shopify okumaz → son çare `veri/yedek/urunler.json`) taban alır; koleksiyon listesi (1 istek) + ACTIVE ürünlerin kimlik taraması (`products(first:250, query:"status:active"){id handle updatedAt status}`, ~6 istek) yapar; yalnız yeni / `updatedAt`'i değişen ürünleri `nodes(ids:)` ile getirir; Shopify'da silinen ya da ACTIVE olmaktan çıkanları çıkarır. `updatedAt`'i değişen koleksiyonun yalnız üyeleri okunur (adımda en çok 5; kalanı sonraki adımda); ayrıca her adımda dönen bir dilim (2 × 85 etkin ürün, ~2 istek) ürünlerin bütün koleksiyon kimliklerini yeniler, ~8 adımda bir tur tamamlanır ve iz bırakmayan üyelik değişiklikleri de yakalanır. Bir adımın süre bütçesi 22 sn'dir; getirilemeyen ürünler tabandaki halleriyle kalır ve sonraki adımda getirilir (soğuk başlangıçta tam okuma böylece birkaç adıma bölünür, katalog hiç boşalmaz; bu sırada `esitleme.yenileme_suruyor: true` ve yanıtlar `s-maxage=15`). Eşitleme durumu `?p=veri` gövdesindeki `esitleme` alanında taşınır (`{sema, zaman, urunler:{pid:[handle, updatedAt, [koleksiyon id]]}, koleksiyonlar:{id:[handle, title, updatedAt]}, kol_imlec, kol_tur_basi, kol_tarama, tam_okuma, bekleyen, yenileme_suruyor}`). Toplu işlem (`bulkOperationRunQuery`) bu uygulamanın yetkisiyle `ACCESS_DENIED` verir; yalnızca tanıya yazılır ve 6 saat yeniden denenmez.
 
-Sayfa istekleri (`kitap`, `ana`, `bolum-NN`, `arama`, `css`) ve `/api/durum` Shopify'ı **hiç beklemez**: süreç içi veri (<120 sn) → kendi `?p=veri` önbelleği (≤3 sn) → süreç içi eski veri → yedek dosya. Yedek veriyle ya da süren bir tam okuma sırasında kurulan yanıt `Cache-Control: public, s-maxage=15` ile döner. `/api/durum` ~3 sn içinde döner; `esitleme` alanı yenilemenin sürüp sürmediğini, `shopify_okumasi` son adımın istek / süre / fark sayılarını ve her denenen yolun hata kodu ile Shopify'ın temizlenmiş hata metnini (`denemeler`, `toplu`, `son_hata_denemeleri`) gösterir. Yapı ve sayfalar veri sürümü başına süreç içinde önbelleklenir.
+Sayfa istekleri (`kitap`, `ana`, `bant-N`, `arama`, `css`) ve `/api/durum` Shopify'ı **hiç beklemez**: süreç içi veri (<120 sn) → kendi `?p=veri` önbelleği (≤3 sn) → süreç içi eski veri → yedek dosya. Yedek veriyle ya da süren bir tam okuma sırasında kurulan yanıt `Cache-Control: public, s-maxage=15` ile döner. `/api/durum` ~3 sn içinde döner; `esitleme` alanı yenilemenin sürüp sürmediğini, `shopify_okumasi` son adımın istek / süre / fark sayılarını ve her denenen yolun hata kodu ile Shopify'ın temizlenmiş hata metnini (`denemeler`, `toplu`, `son_hata_denemeleri`) gösterir. Yapı ve sayfalar veri sürümü başına süreç içinde önbelleklenir.

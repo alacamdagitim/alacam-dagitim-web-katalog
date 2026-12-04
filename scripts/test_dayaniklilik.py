@@ -1,11 +1,14 @@
 """Dayanıklılık testi: yapi_kur() bozuk / beklenmedik veride istisna fırlatmamalı, her ürünü tam bir kez
-yerleştirmeli ve satır sayısını korumalı. Normalleştirme (canli/urunler.py) de bozuk ham veride çökmemeli.
+yerleştirmeli ve satır sayısını korumalı. Yerleşimi yalnız Shopify türü (bölüm) ve markası (grup) belirler:
+bölümler türlerin Türkçe A–Z sırası (boş tür en sonda), gruplar markaların Türkçe A–Z sırası (boş marka en sonda).
+Normalleştirme (canli/urunler.py) de bozuk ham veride çökmemeli.
 
   python3 -I scripts/test_dayaniklilik.py        (yaklaşık 20-30 sn)
 """
 import copy
 import json
 import random
+import re
 import sys
 import unittest
 from collections import Counter
@@ -16,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import yapi_kur as Y  # noqa: E402
+import bant as BT  # noqa: E402
 from canli import urunler as U  # noqa: E402
 
 TUHAF = ["", " ", "​", "İıIi̇", "🍵☕️ Çay", "ﷺ عربي", "á̂̃", "\x00\x07", "x" * 400,
@@ -75,10 +79,10 @@ def sayim(yapi):
 
 
 class Dayaniklilik(unittest.TestCase):
-    def kontrol(self, urunler, menu_metni=None, ad=""):
+    def kontrol(self, urunler, ad=""):
         n_urun = sum(1 for p in urunler if isinstance(p, dict))
         n_satir = beklenen_satir(urunler)
-        y = Y.yapi_kur(urunler, menu_metni=menu_metni)
+        y = Y.yapi_kur(urunler)
         handles, satir, rows = sayim(y)
         self.assertEqual(len(handles), n_urun, "%s: yerleşen ürün" % ad)
         self.assertTrue(all(v == 1 for v in handles.values()), "%s: ürün birden çok ailede" % ad)
@@ -89,7 +93,40 @@ class Dayaniklilik(unittest.TestCase):
         ids = [f["id"] for b in y["bolumler"] for g in b["gruplar"] for yy in g["yapraklar"] for f in yy["aileler"]]
         self.assertEqual(len(ids), len(set(ids)), "%s: aile id'leri tekil değil" % ad)
         json.dumps(y, ensure_ascii=False)  # serileştirilebilir
+        if y["meta"].get("kaynak") != "acil düzen":
+            self.duzen(urunler, y, ad)
         return y
+
+    def duzen(self, urunler, y, ad=""):
+        """Yerleşim yalnız tür + marka: her ürün kendi türünün bölümünde, kendi markasının grubunda; sıralar Türkçe A–Z."""
+        tur_of, marka_of = {}, {}
+        for p in urunler:
+            if isinstance(p, dict) and isinstance(p.get("handle"), str) and p["handle"].strip():
+                t = p.get("type") if isinstance(p.get("type"), str) else ""
+                m = p.get("brand") if isinstance(p.get("brand"), str) else ""
+                tur_of[p["handle"].strip()], marka_of[p["handle"].strip()] = t.strip(), m.strip()
+        nolar = [b["no"] for b in y["bolumler"]]
+        self.assertEqual(len(nolar), len(set(nolar)), "%s: bölüm no tekil değil" % ad)
+        self.assertTrue(all(re.fullmatch(r"[a-z0-9-]+", n) for n in nolar), "%s: bölüm no URL anahtarı değil" % ad)
+        turler = [b["tur"] for b in y["bolumler"]]
+        self.assertEqual(len(turler), len(set(turler)), "%s: aynı tür iki bölümde" % ad)
+        anahtar = [(t == "", BT.bant_no(t), BT.tr_sira(t)) for t in turler]
+        self.assertEqual(anahtar, sorted(anahtar), "%s: türler Türkçe A–Z değil" % ad)
+        for b in y["bolumler"]:
+            self.assertEqual(b["bant"]["no"], BT.bant_no(b["tur"]), "%s: bant" % ad)
+            self.assertEqual(b["ad"], b["tur"] or BT.BOS_TUR_AD)
+            ms = [g.get("marka") or "" for g in b["gruplar"]]
+            self.assertEqual(len(ms), len(set(ms)), "%s: aynı marka iki grupta (%s)" % (ad, b["ad"]))
+            self.assertEqual([(m == "", BT.tr_sira(m)) for m in ms], sorted((m == "", BT.tr_sira(m)) for m in ms), "%s: markalar A–Z değil" % ad)
+            for g in b["gruplar"]:
+                self.assertEqual(g["ad"], g.get("marka") or "Markasız")
+                self.assertEqual(len(g["yapraklar"]), 1)
+                for f in g["yapraklar"][0]["aileler"]:
+                    for r in list(f["satirlar"]) + [x for a in f["alt_gruplar"] for x in a["satirlar"]]:
+                        h = r["handle"]
+                        if h in tur_of:
+                            self.assertEqual(tur_of[h], b["tur"], "%s: %s türünün bölümünde değil" % (ad, h))
+                            self.assertEqual(marka_of[h], g.get("marka") or "", "%s: %s markasının grubunda değil" % (ad, h))
 
     # --- gerçek veri
     def test_fikstur_tam(self):
@@ -149,9 +186,96 @@ class Dayaniklilik(unittest.TestCase):
             p["collections"] = []
             p["tags"] = []
         y = self.kontrol(urunler, ad="bilinmeyen türler")
-        self.assertTrue(any(b["ad"] == Y.DIGER_BOLUM or any(yy["ad"] == Y.DIGER_YAPRAK for g in b["gruplar"]
-                                                            for yy in g["yapraklar"]) for b in y["bolumler"])
-                        or y["meta"]["urun_yerlesen"] == 200)
+        self.assertEqual([b["ad"] for b in y["bolumler"]], ["Hiç Görülmemiş %d" % i for i in range(7)])
+
+    # --- tür ve marka değişiklikleri (yerleşimin tek kuralı)
+    def test_yeni_tur_belirir_digerleri_yerinde(self):
+        a = self.kontrol(TABAN, ad="taban")
+        urunler = copy.deepcopy(TABAN)
+        urunler[5]["type"] = "Zeytinyağı"
+        urunler[6]["type"] = "Ayran"
+        b = self.kontrol(urunler, ad="yeni tür")
+        na, nb = {x["tur"]: x["no"] for x in a["bolumler"]}, {x["tur"]: x["no"] for x in b["bolumler"]}
+        self.assertIn("Zeytinyağı", nb)
+        self.assertIn("Ayran", nb)
+        self.assertEqual(nb["Zeytinyağı"], "zeytinyagi")
+        for t, no in na.items():
+            if t in nb:
+                self.assertEqual(nb[t], no, "kalan türün URL anahtarı değişti: %s" % t)
+        self.assertEqual(next(x for x in b["bolumler"] if x["tur"] == "Ayran")["bant"]["no"], 1)
+
+    def test_tur_kaybolur(self):
+        urunler = [p for p in copy.deepcopy(TABAN) if p.get("type") != "Şurup"]
+        y = self.kontrol(urunler, ad="tür kayboldu")
+        self.assertNotIn("Şurup", [b["tur"] for b in y["bolumler"]])
+        self.assertNotIn("surup", [b["no"] for b in y["bolumler"]])
+
+    def test_tur_yeniden_adlandirilir(self):
+        urunler = copy.deepcopy(TABAN)
+        for p in urunler:
+            if p.get("type") == "Kapak":
+                p["type"] = "Bardak Kapağı"
+        y = self.kontrol(urunler, ad="tür yeniden adlandırıldı")
+        turler = [b["tur"] for b in y["bolumler"]]
+        self.assertNotIn("Kapak", turler)
+        b = next(x for x in y["bolumler"] if x["tur"] == "Bardak Kapağı")
+        self.assertEqual((b["no"], b["bant"]["etiket"]), ("bardak-kapagi", "A–B"))
+
+    def test_turu_bos_urun_en_sonda(self):
+        urunler = copy.deepcopy(TABAN[:300])
+        urunler[0]["type"] = ""
+        urunler[1]["type"] = None
+        urunler[2]["type"] = "   "
+        y = self.kontrol(urunler, ad="türü boş")
+        son = y["bolumler"][-1]
+        self.assertEqual((son["no"], son["ad"], son["bant"]["no"]), (BT.BOS_TUR_NO, BT.BOS_TUR_AD, 8))
+        self.assertEqual(sum(1 for b in y["bolumler"] if b["tur"] == ""), 1)
+
+    def test_markasi_bos_urun_markasiz_grupta_en_sonda(self):
+        urunler = copy.deepcopy(TABAN[:300])
+        t = urunler[0]["type"]
+        urunler[0]["brand"] = ""
+        urunler[1]["type"], urunler[1]["brand"] = t, None
+        y = self.kontrol(urunler, ad="markası boş")
+        b = next(x for x in y["bolumler"] if x["tur"] == t)
+        self.assertEqual(b["gruplar"][-1]["ad"], "Markasız")
+        self.assertEqual(sum(1 for g in b["gruplar"] if g["ad"] == "Markasız"), 1)
+
+    def test_400_satirli_tur(self):
+        base = next(p for p in TABAN if len(p.get("rows") or []) == 1)
+        urunler = copy.deepcopy(TABAN[:100])
+        for i in range(400):
+            q = copy.deepcopy(base)
+            q["handle"] = "dev-tur-%03d" % i
+            q["title"] = "Dev Tür Ürünü %d, %d ml" % (i, 100 + 50 * (i % 6))
+            q["type"] = "Dev Tür"
+            q["brand"] = "Marka %d" % (i % 3)
+            q["rows"] = [dict(q["rows"][0], id="dev-%d" % i, sku="DEV%03d" % i)]
+            urunler.append(q)
+        y = self.kontrol(urunler, ad="400 satırlı tür")
+        b = next(x for x in y["bolumler"] if x["tur"] == "Dev Tür")
+        self.assertEqual([g["ad"] for g in b["gruplar"]], ["Marka 0", "Marka 1", "Marka 2"])
+
+    def test_150_tur(self):
+        urunler = copy.deepcopy(TABAN[:600])
+        harf = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ0Qwx"
+        for i, p in enumerate(urunler):
+            p["type"] = "%s tür %03d" % (harf[(i % 150) % len(harf)], i % 150)
+        y = self.kontrol(urunler, ad="150 tür")
+        self.assertEqual(len(y["bolumler"]), len({p["type"] for p in urunler}))
+        self.assertEqual(len(y["bolumler"]), 150)
+        self.assertEqual(sorted({b["bant"]["no"] for b in y["bolumler"]}), [1, 2, 3, 4, 5, 6, 7])
+
+    def test_ayni_slug_iki_tur(self):
+        urunler = copy.deepcopy(TABAN[:200])
+        urunler[0]["type"] = "Kapak"
+        urunler[1]["type"] = "kapak"
+        urunler[2]["type"] = "KAPAK "
+        y = self.kontrol(urunler, ad="aynı slug")
+        # Shopify'da üç ayrı değer: üç bölüm (birleştirme Shopify'da yapılır), URL anahtarları tekil
+        nolar = sorted(b["no"] for b in y["bolumler"] if BT.tur_slug(b["tur"]) == "kapak")
+        self.assertEqual(nolar, ["kapak", "kapak-2", "kapak-3"])
+        self.assertIn(frozenset(("KAPAK", "Kapak")), {frozenset((a, b)) for a, b, _ in Y.yakin_adlar([b["tur"] for b in y["bolumler"]])})
 
     def test_300_varyantli_urun(self):
         p = copy.deepcopy(next(x for x in TABAN if len(x["rows"]) >= 2))
@@ -169,19 +293,21 @@ class Dayaniklilik(unittest.TestCase):
             r["traits"] = "tek parça"  # bölünemeyen eksen
         self.kontrol(TABAN[:100] + [p, q], ad="300 varyant")
 
-    def test_bos_tur_esleme_ve_bozuk_menu(self):
+    def test_bos_ve_bozuk_aile_kurallari(self):
         eski = dict(Y._AYAR_ONBELLEK) if Y._AYAR_ONBELLEK else None
         try:
             Y.ayarlar()
+            normal = Y.yapi_kur(TABAN[:400])
             Y._AYAR_ONBELLEK["cfg"] = {}
-            self.kontrol(TABAN[:400], ad="boş tur_esleme")
+            bos = self.kontrol(TABAN[:400], ad="boş aile_kurallari")
+            # aile kuralları yalnız satırların gruplanışını etkiler: bölüm ve gruplar aynı kalır
+            self.assertEqual([(b["no"], [g["ad"] for g in b["gruplar"]]) for b in normal["bolumler"]],
+                             [(b["no"], [g["ad"] for g in b["gruplar"]]) for b in bos["bolumler"]])
             Y._AYAR_ONBELLEK["words"] = {}
-            self.kontrol(TABAN[:200], menu_metni="  yanlış girinti\n\t\tsekme\nÜst\n      çok derin |x\n", ad="bozuk menü")
-            self.kontrol(TABAN[:200], menu_metni="Tek Bölüm\n", ad="yapraksız menü")
-            Y._AYAR_ONBELLEK["cfg"] = {"turler": {"Şurup": {"yaprak": "Yok > Böyle > Yaprak", "zorla": True}},
-                                       "anahtar_kurallari": [{"tur": None, "baslik_iceren": None, "yaprak": 5}],
-                                       "aile": {"buyuk_aile_esigi": "kırk", "marka_koleksiyonu": None}}
-            self.kontrol(TABAN[:300], ad="bozuk tur_esleme")
+            self.kontrol(TABAN[:200], ad="boş başlık kelimeleri")
+            Y._AYAR_ONBELLEK["cfg"] = {"buyuk_aile_esigi": "kırk", "marka_koleksiyonu": None, "alt_turler": {"Şurup": [5, None]},
+                                       "cogul": {"Şurup": 7}, "seriler": "x"}
+            self.kontrol(TABAN[:300], ad="bozuk aile_kurallari")
         finally:
             Y._AYAR_ONBELLEK.clear()
             if eski:

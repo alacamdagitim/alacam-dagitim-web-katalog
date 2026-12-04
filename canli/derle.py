@@ -1,10 +1,10 @@
 """Canlı katalog hattı: veri -> yapı -> sayfalar.
 
   veri_al()          Shopify (ortam değişkenleri varsa ve ulaşılabilirse) ya da veri/yedek/urunler.json
-                     -> {urunler, kaynak: "shopify"|"yedek", zaman, surum, menu_metni, hata_kodu?}
-  yapi(veri)         scripts/yapi_kur.yapi_kur — veri sürümü başına süreç içinde önbellekli
+                     -> {urunler, kaynak: "shopify"|"yedek", zaman, surum, hata_kodu?}
+  yapi(veri)         scripts/yapi_kur.yapi_kur — bölüm = Shopify ürün türü, grup = marka; veri sürümü başına önbellekli
   kitap(veri)        scripts/katalog_uret.kitap_uret(yapi, urunler, gorsel="cdn")
-  bolum(veri, no)    scripts/web_uret.site_uret(...)["bolum-NN"]
+  bant(veri, n)      scripts/web_uret.site_uret(...)["bant-N"] (harf bandı, 1–8)
   ana(veri), arama(veri), liste_css(veri)
 
 Üreticiler (iş B) henüz yoksa ya da hata verirse küçük bir yedek üretici devreye girer; hiçbir fonksiyon
@@ -31,8 +31,6 @@ YEDEK = ROOT / "veri" / "yedek" / "urunler.json"
 VERI_TTL = 60.0          # aynı süreç içinde Shopify'ı en fazla dakikada bir oku
 VERI_TTL_GECICI = 10.0   # tam okuma sürerken sonraki adım daha erken başlayabilir
 SURE = 22.0              # bir ?p=veri eşitleme adımının süre bütçesi (yanıt hızlı dönsün)
-RENKLER = ["#C2334D", "#E0782F", "#2F5BD3", "#7357C9", "#1597A8", "#2E8B57", "#D0368A",
-           "#8B5A3C", "#3F4A59", "#B8860B"]
 
 _kilit = threading.Lock()          # önbellek sözlükleri
 _okuma_kilidi = threading.Lock()   # aynı anda tek Shopify okuması
@@ -41,7 +39,7 @@ _son_shopify = {"veri": None, "an": 0.0}
 _gorulen = {"veri": None, "an": 0.0}     # sayfa isteklerinin kendi ?p=veri önbelleğinden gördüğü son veri
 _onbellek = OrderedDict()     # (tür, sürüm) -> sonuç
 _son_durum = {}               # /api/durum için son okuma tanısı
-TANI_ALANLARI = ("okuma_yolu", "taban", "sure_sn", "istek_sayisi", "menu", "tarama_urun", "dahil_urun", "kol_dilimi", "koleksiyon_ertelenen", "asamalar", "bekleme_sn", "butce",
+TANI_ALANLARI = ("okuma_yolu", "taban", "sure_sn", "istek_sayisi", "tarama_urun", "dahil_urun", "kol_dilimi", "koleksiyon_ertelenen", "asamalar", "bekleme_sn", "butce",
                  "degisen_urun", "yeni_urun", "cikarilan", "koleksiyon_degisen", "getirilen", "getirme_istegi",
                  "bekleyen", "toplu", "denemeler", "son_hata_denemeleri")
 
@@ -50,56 +48,10 @@ def simdi_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _surum(urunler, menu_metni):
+def _surum(urunler):
     h = hashlib.sha256()
     h.update(json.dumps(urunler, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
-    h.update((menu_metni or "").encode("utf-8"))
     return h.hexdigest()[:16]
-
-
-# ------------------------------------------------------------------------------------------------
-# Menü (Shopify ana menüsü -> site_menu.txt biçimi)
-# ------------------------------------------------------------------------------------------------
-def _koleksiyon_handle(url):
-    import re
-    m = re.search(r"/collections/([^/?#]+)", url or "")
-    if not m:
-        return None
-    h = m.group(1)
-    return None if h in ("all", "vendors", "types") else h
-
-
-def menu_metni(menu):
-    """Shopify menü ağacı -> girintili metin. Koleksiyona bağlı en az 2 alt öğesi olmayan üst öğeler
-    (Ana sayfa, İletişim, Blog …) atlanır. Kullanışlı bir menü çıkmazsa None (dosyadaki menü kullanılır)."""
-    if not isinstance(menu, list):
-        return None
-    lines, toplam, ust = [], 0, 0
-    for top in menu:
-        mids = top.get("items") or []
-        sayi = sum(1 for m in mids for x in ([m] + (m.get("items") or [])) if _koleksiyon_handle(x.get("url")))
-        if sayi < 2 or not (top.get("title") or "").strip():
-            continue
-        ust += 1
-        lines.append(top["title"].strip())
-        for m in mids:
-            t = (m.get("title") or "").strip()
-            if not t:
-                continue
-            leaves = m.get("items") or []
-            if leaves:
-                lines.append("  " + t)
-                for l in leaves:
-                    lt = (l.get("title") or "").strip()
-                    if lt:
-                        lines.append("    %s |%s" % (lt, _koleksiyon_handle(l.get("url")) or "-"))
-                        toplam += 1
-            else:
-                lines.append("  %s |%s" % (t, _koleksiyon_handle(m.get("url")) or "-"))
-                toplam += 1
-    if ust < 3 or toplam < 10:
-        return None
-    return "\n".join(lines) + "\n"
 
 
 # ------------------------------------------------------------------------------------------------
@@ -113,13 +65,12 @@ def yedek_oku():
         meta = d.get("meta", {}) if isinstance(d, dict) else {}
         if not isinstance(urunler, list):
             raise ValueError
-        v = {"urunler": urunler, "kaynak": "yedek", "zaman": meta.get("zaman"),
-             "menu_metni": meta.get("menu_metni"), "yedek_kaynagi": meta.get("kaynak")}
+        v = {"urunler": urunler, "kaynak": "yedek", "zaman": meta.get("zaman"), "yedek_kaynagi": meta.get("kaynak")}
         if isinstance(d, dict) and isinstance(d.get("esitleme"), dict):
             v["esitleme"] = d["esitleme"]   # canlı veriden alınmış kopya: artımlı eşitlemenin tabanı olabilir
         return v
     except (OSError, ValueError):
-        return {"urunler": [], "kaynak": "yedek", "zaman": None, "menu_metni": None, "hata_kodu": "yedek_okunamadi"}
+        return {"urunler": [], "kaynak": "yedek", "zaman": None, "hata_kodu": "yedek_okunamadi"}
 
 
 def _gecerli_taban(v):
@@ -161,17 +112,9 @@ def _shopify_oku(son_tarih=None, taban_fn=None):
         raise
     if not r["urunler"]:
         raise shopify.ShopifyHatasi("bos_yanit", "Shopify'dan ürün gelmedi.")
-    mt = taban.get("menu_metni") if isinstance(taban.get("menu_metni"), str) else None
-    menu_durum = "onceki" if mt else "dosya"
-    if r["esitleme"].get("kol_imlec") is None and r["tani"].get("kol_dilimi") and ist.kalan() > 5:   # menü (yetki varsa) koleksiyon turu bitince okunur
-        menu = shopify.menu_oku(ist)
-        m2 = menu_metni(menu)
-        mt, menu_durum = (m2, "shopify") if m2 else (mt, "okunamadi" if menu is None else "kullanilmadi")
-    tani = dict(r["tani"], taban=nereden, menu=menu_durum, sure_sn=round(time.monotonic() - t0, 2),
-                istek_sayisi=ist.istek_sayisi)
+    tani = dict(r["tani"], taban=nereden, sure_sn=round(time.monotonic() - t0, 2), istek_sayisi=ist.istek_sayisi)
     _son_durum.update({k: tani.get(k) for k in TANI_ALANLARI})
-    return {"urunler": r["urunler"], "kaynak": "shopify", "zaman": simdi_iso(), "menu_metni": mt, "tani": tani,
-            "esitleme": r["esitleme"]}
+    return {"urunler": r["urunler"], "kaynak": "shopify", "zaman": simdi_iso(), "tani": tani, "esitleme": r["esitleme"]}
 
 
 def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
@@ -183,7 +126,7 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
             if v is not None:
                 return v
             v = yedek_oku()
-            v["surum"] = _surum(v["urunler"], v.get("menu_metni"))
+            v["surum"] = _surum(v["urunler"])
             return v
         try:
             v = _veri_onbellek["veri"]
@@ -192,7 +135,7 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
                 return v
             try:
                 v = _shopify_oku(son_tarih, taban_fn)
-                v["surum"] = _surum(v["urunler"], v["menu_metni"])
+                v["surum"] = _surum(v["urunler"])
                 _veri_onbellek.update(veri=v, an=time.monotonic())
                 _son_shopify.update(veri=v, an=time.monotonic())
                 _son_durum.update(hata_kodu=None, son_basarili=v["zaman"], son_hata_denemeleri=None)
@@ -210,7 +153,7 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
             if _gecerli_taban(taban) and taban.get("kaynak") == "shopify":   # son sağlam Shopify verisi
                 v = dict(taban, hata_kodu=hata)
                 v["tani"] = dict(v.get("tani") or {}, son_hata_denemeleri=_son_durum.get("son_hata_denemeleri"))
-                v["surum"] = v.get("surum") or _surum(v["urunler"], v.get("menu_metni"))
+                v["surum"] = v.get("surum") or _surum(v["urunler"])
                 return v
         finally:
             _okuma_kilidi.release()
@@ -221,7 +164,7 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
     if hata:
         v["hata_kodu"] = v.get("hata_kodu") or hata
         v["tani"] = {"son_hata_denemeleri": _son_durum.get("son_hata_denemeleri")}
-    v["surum"] = _surum(v["urunler"], v.get("menu_metni"))
+    v["surum"] = _surum(v["urunler"])
     return v
 
 
@@ -246,7 +189,7 @@ def veri_dogrula(d):
     if not all(isinstance(p, dict) and p.get("handle") is not None for p in d["urunler"][:50]):
         return None
     v = {"urunler": d["urunler"], "kaynak": d.get("kaynak") if d.get("kaynak") in ("shopify", "yedek") else "yedek",
-         "zaman": d.get("zaman"), "menu_metni": d.get("menu_metni") if isinstance(d.get("menu_metni"), str) else None}
+         "zaman": d.get("zaman")}
     if d.get("hata_kodu"):
         v["hata_kodu"] = str(d["hata_kodu"])[:60]
     if isinstance(d.get("tani"), dict):
@@ -256,7 +199,7 @@ def veri_dogrula(d):
     if isinstance(d.get("esitleme"), dict):
         # kırpılmış (4 MB) gövde de taban olabilir: kırpma her yanıtta yeniden uygulandığı için sonuç aynıdır
         v["esitleme"] = d["esitleme"]
-    v["surum"] = d.get("surum") if isinstance(d.get("surum"), str) else _surum(v["urunler"], v["menu_metni"])
+    v["surum"] = d.get("surum") if isinstance(d.get("surum"), str) else _surum(v["urunler"])
     return v
 
 
@@ -264,7 +207,7 @@ def veri_dogrula(d):
 # Önbellek
 # ------------------------------------------------------------------------------------------------
 def _onbellekli(tur, veri, fn):
-    key = (tur, veri.get("surum") or _surum(veri["urunler"], veri.get("menu_metni")))
+    key = (tur, veri.get("surum") or _surum(veri["urunler"]))
     with _kilit:
         if key in _onbellek:
             _onbellek.move_to_end(key)
@@ -279,7 +222,7 @@ def _onbellekli(tur, veri, fn):
 
 def yapi(veri):
     import yapi_kur
-    return _onbellekli("yapi", veri, lambda: yapi_kur.yapi_kur(veri["urunler"], menu_metni=veri.get("menu_metni")))
+    return _onbellekli("yapi", veri, lambda: yapi_kur.yapi_kur(veri["urunler"]))
 
 
 def yapi_ozeti(veri):
@@ -316,8 +259,15 @@ def _uretici(modul, ad):
         return None
 
 
-def _bolum_rengi(i):
-    return RENKLER[i] if i < len(RENKLER) else RENKLER[-1]
+def _bolum_rengi(b):
+    """Bölümün (türün) harf bandının rengi; yapıda yoksa nötr koyu."""
+    r = (b.get("bant") or {}).get("renk") if isinstance(b, dict) and isinstance(b.get("bant"), dict) else None
+    return r if isinstance(r, str) and r.startswith("#") else "#3F4A59"
+
+
+def _bant_no(b):
+    n = (b.get("bant") or {}).get("no") if isinstance(b, dict) and isinstance(b.get("bant"), dict) else None
+    return n if isinstance(n, int) and 1 <= n <= 8 else 8
 
 
 def _e(s):
@@ -337,7 +287,7 @@ def _yedek_kitap(y, urunler):
     sayfa('<div class="kapak"><h1>Alaçam Dağıtım</h1><p>Ürün kataloğu</p></div>', "kapak")
     ic = sayfa("", "icindekiler")
     for i, b in enumerate(y.get("bolumler", [])):
-        renk = _bolum_rengi(i)
+        renk = _bolum_rengi(b)
         bas = None
         gruplar = []
         satirlar = []
@@ -365,7 +315,7 @@ def _yedek_kitap(y, urunler):
                 parca = []
         if bas is None:
             bas = sayfa("<h2>%s</h2>" % _e(b.get("ad")), b.get("no"), renk)
-        dizin.append({"no": b.get("no"), "ad": b.get("ad"), "sayfa": bas, "renk": renk, "gruplar": gruplar})
+        dizin.append({"no": b.get("no"), "ad": b.get("ad"), "sayfa": bas, "renk": renk, "bant": _bant_no(b), "gruplar": gruplar})
     pages[ic - 1] = ('<section class="sayfa" id="s%d" data-no="%d" data-bolum="icindekiler" style="--bolum:#111">'
                      '<h2>İçindekiler</h2><ol>%s</ol></section>'
                      % (ic, ic, "".join('<li><a href="#s%d">%s</a></li>' % (d["sayfa"], _e(d["ad"])) for d in dizin)))
@@ -380,13 +330,15 @@ def _yedek_site(y, urunler):
     out = {"css": ".bolum h2{border-bottom:2px solid var(--bolum)}"}
     ana = []
     arama = []
+    bantlar = {}
     for i, b in enumerate(y.get("bolumler", [])):
-        ana.append('<li><a href="#bolum-%s" style="--bolum:%s">%s</a></li>' % (_e(b.get("no")), _bolum_rengi(i), _e(b.get("ad"))))
+        n = _bant_no(b)
+        ana.append('<li><a href="#/b%d" style="--bolum:%s">%s</a></li>' % (n, _bolum_rengi(b), _e(b.get("ad"))))
         body = []
         for g in b.get("gruplar", []):
             body.append("<h3>%s</h3>" % _e(g.get("ad")))
             for yp in g.get("yapraklar", []):
-                body.append("<h4>%s</h4><ul>" % _e(yp.get("ad")))
+                body.append("<ul>")
                 for f in yp.get("aileler", []):
                     body.append("<li>%s</li>" % _e(f.get("baslik")))
                     rows = list(f.get("satirlar", [])) + [r for a in f.get("alt_gruplar", []) for r in a.get("satirlar", [])]
@@ -394,8 +346,10 @@ def _yedek_site(y, urunler):
                         arama.append({"b": b.get("no"), "a": f.get("baslik"), "e": r.get("etiket"), "s": r.get("sku"),
                                       "u": r.get("url")})
                 body.append("</ul>")
-        out["bolum-%s" % b.get("no")] = '<section class="bolum" style="--bolum:%s"><h2>%s</h2>%s</section>' % (
-            _bolum_rengi(i), _e(b.get("ad")), "".join(body))
+        bantlar.setdefault(n, []).append('<section class="bolum" id="t-%s" style="--bolum:%s"><h2>%s</h2>%s</section>' % (
+            _e(b.get("no")), _bolum_rengi(b), _e(b.get("ad")), "".join(body)))
+    for n, parcalar in bantlar.items():
+        out["bant-%d" % n] = "".join(parcalar)
     out["ana"] = '<nav class="bolumler"><ul>%s</ul></nav>' % "".join(ana)
     out["arama"] = json.dumps(arama, ensure_ascii=False, separators=(",", ":"))
     out["yedek_uretici"] = True
@@ -446,10 +400,10 @@ def _site(veri):
     return _onbellekli("site", veri, uret)
 
 
-def bolum(veri, no):
-    """no: 1 ya da "01" -> HTML parçası; böyle bir bölüm yoksa None."""
+def bant(veri, n):
+    """n: 1–8 -> harf bandının liste görünümü parçası; böyle bir bant yoksa None."""
     try:
-        key = "bolum-%02d" % int(str(no).replace("bolum-", ""))
+        key = "bant-%d" % int(str(n).replace("bant-", ""))
     except ValueError:
         return None
     v = _site(veri).get(key)

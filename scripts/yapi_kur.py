@@ -1,26 +1,28 @@
-"""Katalog yapısını kurar: her ürünü tek bir menü yaprağına yerleştirir, yapraklardaki ürünleri
-sayfada tek blok olacak "ailelere" toplar ve bir rapor yazar.
+"""Katalog yapısını kurar: bölüm = Shopify ürün türü (productType), grup = Shopify markası (vendor). Bir tür + marka
+içindeki ürünleri sayfada tek blok olacak "ailelere" toplar ve bir rapor yazar.
 
 Canlı kullanım (canli/derle.py):
   from yapi_kur import yapi_kur
-  yapi = yapi_kur(urunler, menu_metni=None)   # dosya yazmaz, istisna fırlatmaz
-  -> {meta, bolumler:[{no, ad, gruplar:[{ad, yapraklar:[{ad, koleksiyon, aileler:[...]}]}]}]}
+  yapi = yapi_kur(urunler)   # dosya yazmaz, istisna fırlatmaz
+  -> {meta, bolumler:[{no, ad, tur, renk, bant:{no, etiket, harfler, renk}, gruplar:[{ad, marka, yapraklar:[{ad, aileler:[...]}]}]}]}
 
-Kurallar:
-  - Hiçbir ürün dışlanmaz. Varyantı/satırı olmayan ürün bir satırla, başlığı boş ürün handle'ından türetilen adla yer alır.
-  - Koleksiyon üyeliği her ürünün kendi `collections` alanından gelir ({handle,title} ya da başlık listesi).
-  - veri/kaynak/tur_esleme.json yalnızca yerleşim ipucudur; boş ya da eksik olsa da yapı kurulur.
-    Menüde olmayan yaprağa işaret eden kurallar yok sayılır (meta.uyarilar).
-  - Kuralı ve koleksiyonu olmayan ürün: aynı türdeki ürünlerin en çok bulunduğu yaprak -> aynı markanınki ->
-    başlığına en çok benzeyen bölümde "Diğer ürünler" yaprağı -> son bölüm "Diğer".
+Yerleşimi yalnız Shopify belirler:
+  - Bölümler ACTIVE ürünlerin productType değerleridir, Türkçe alfabeyle A–Z (büyük/küçük harf duyarsız); türü boş
+    ürünler en sonda "Türü girilmemiş ürünler" bölümündedir. Bölüm `no`'su türün kalıcı URL anahtarıdır (bant.tur_slug).
+  - Her bölümün grupları markalardır (vendor), Türkçe A–Z; markası boş ürünler en sonda "Markasız". Her grupta tek yaprak.
+  - Bölüm, baş harfine göre sabit renkli bir harf bandına düşer (scripts/bant.py).
+  - Aile mantığı (çok varyantlı ürün kendi ailesi; tek varyantlı kardeşler marka + tür + ölçüyle; marka koleksiyonları,
+    matrisler; vitrin/liste/teknik şablonları) yalnız satırların NASIL gruplanıp çizileceğini belirler, ürünün NEREDE
+    durduğunu ya da görünüp görünmediğini belirlemez. Ayarlar: veri/kaynak/aile_kurallari.json, baslik_kelimeleri.json.
+  - Hiçbir ürün dışlanmaz, eklenmez, birleştirilmez. Varyantı/satırı olmayan ürün bir satırla, başlığı boş ürün handle'ından
+    türetilen adla yer alır.
   - Veri yüzünden derleme durmaz: bir yaprak ya da ürün işlenemezse basit bir aileyle yerleşir ve olay
     meta.uyarilar'a (handle + neden) yazılır. Değişmezler (ürün girdi = yerleşen, satır girdi = çıktı) meta.kontrol'de.
   - Aynı girdi her çalıştırmada aynı çıktıyı verir (ürünler handle'a göre sıralanarak işlenir).
 
-Komut satırı (veri/katalog.json -> veri/katalog_yapi.json + veri/yapi_raporu.md):
+Komut satırı (veri/yedek/urunler.json -> veri/katalog_yapi.json + veri/yapi_raporu.md):
   python3 -I scripts/yapi_kur.py            (yazar)
   python3 -I scripts/yapi_kur.py --ornek    (yazar ve örnek aileleri ekrana basar)
-Okunan ayar dosyaları (bir kez): veri/kaynak/site_menu.txt, tur_esleme.json, baslik_kelimeleri.json.
 Ağ kullanmaz.
 """
 import copy
@@ -35,16 +37,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERI = ROOT / "veri"
 KAYNAK = VERI / "kaynak"
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+import bant as BT  # noqa: E402
 
-GIDA = "Gıda Ürünleri"
-EKIPMAN = "Ekipman & Makineler"
-BASKILI = "Baskılı Ürünler"
 SEP = " > "
+MARKASIZ = "Markasız"
 
 LISTE_SATIR_SAYFA = 34
 VITRIN_HUCRE_SAYFA = 24
 TEKNIK_AILE_SAYFA = 2
-ON_ARKA_SAYFA = 6
+ON_ARKA_SAYFA = 5
 
 # ----------------------------------------------------------------------------------------------
 # Metin yardımcıları (Türkçe büyük/küçük harf: I/ı, İ/i)
@@ -178,55 +181,13 @@ def short_sentence(text, limit=160):
 
 
 # ----------------------------------------------------------------------------------------------
-# Menü
-# ----------------------------------------------------------------------------------------------
-def parse_menu(path):
-    return parse_menu_metni(Path(path).read_text(encoding="utf-8"))
-
-
-def parse_menu_metni(text):
-    """Girintili menü metni (2 boşluk = 1 düzey, "Ad |koleksiyon-handle") -> {üst: {orta: {eklenen, yapraklar}}}.
-    Bozuk girinti ya da eksik üst düzey hata vermez: en yakın uygun düzeye bağlanır."""
-    tops = OrderedDict()
-    top = mid = None
-    for raw in (text or "").splitlines():
-        raw = raw.replace("\t", "  ").rstrip("\r")
-        if not raw.strip():
-            continue
-        ind = (len(raw) - len(raw.lstrip(" "))) // 2
-        s = raw.strip()
-        name, coll = (s.split("|", 1) + [None])[:2] if "|" in s else (s, None)
-        name = name.strip()
-        coll = coll.strip() if coll else None
-        if coll == "-" or coll == "":
-            coll = None
-        if not name:
-            continue
-        if ind == 0 or top is None:
-            if ind == 0:
-                top = tops.setdefault(name, OrderedDict())
-                mid = None
-                continue
-            top = tops.setdefault("Diğer", OrderedDict())
-        if ind == 1 or mid is None:
-            if ind == 1:
-                mid = top.setdefault(name, {"eklenen": False, "yapraklar": OrderedDict()})
-                if "|" in s:  # alt grubu olmayan orta düğüm -> aynı adlı tek yaprak
-                    mid["yapraklar"].setdefault(name, {"ad": name, "koleksiyon": coll, "eklenen": False})
-                continue
-            mid = top.setdefault(name, {"eklenen": False, "yapraklar": OrderedDict()})
-        mid["yapraklar"].setdefault(name, {"ad": name, "koleksiyon": coll, "eklenen": False})
-    return tops
-
-
-# ----------------------------------------------------------------------------------------------
 # Ayarlar (bir kez okunur; eksik ya da bozuk dosya yapıyı durdurmaz)
 # ----------------------------------------------------------------------------------------------
 AILE_VARSAYILAN = {
     "buyuk_aile_esigi": 40, "jenerik_markalar": [], "marka_takma_adlari": {}, "alt_turler": {}, "seriler": [],
     "kaplama_kelimeleri": {"liste": []},
     "marka_koleksiyonu": {"kucuk_aile_satir": 4, "en_az_aile": 3, "en_cok_satir": 45, "adlar": {}, "bolme": {}},
-    "baslik_marka": {},
+    "baslik_marka": {}, "cogul": {},
 }
 _AYAR_ONBELLEK = {}
 
@@ -241,15 +202,8 @@ def _json_oku(path, varsayilan):
 
 
 def cfg_tamamla(cfg):
-    """tur_esleme.json içeriğini varsayılanlarla tamamlar; tür uymayan alanlar yok sayılır."""
-    cfg = dict(cfg) if isinstance(cfg, dict) else {}
-    for k, v in (("menu_duzeltmeleri", []), ("eklenen_dugumler", []), ("anahtar_kurallari", []),
-                 ("turler", {}), ("baskili", {}), ("karisik_koleksiyonlar", {})):
-        if not isinstance(cfg.get(k), type(v)):
-            cfg[k] = copy.deepcopy(v)
-    if not isinstance(cfg["baskili"].get("anahtarlar"), list):
-        cfg["baskili"] = dict(cfg["baskili"], anahtarlar=[])
-    a = dict(cfg.get("aile")) if isinstance(cfg.get("aile"), dict) else {}
+    """aile_kurallari.json içeriğini varsayılanlarla tamamlar; tür uymayan alanlar yok sayılır."""
+    a = dict(cfg) if isinstance(cfg, dict) else {}
     for k, v in AILE_VARSAYILAN.items():
         if not isinstance(a.get(k), type(v)):
             a[k] = copy.deepcopy(v)
@@ -258,192 +212,20 @@ def cfg_tamamla(cfg):
     a["marka_koleksiyonu"] = mk
     if not isinstance(a["kaplama_kelimeleri"].get("liste"), list):
         a["kaplama_kelimeleri"] = {"liste": []}
-    cfg["aile"] = a
-    return cfg
+    a["cogul"] = {k: v for k, v in a["cogul"].items() if isinstance(k, str) and isinstance(v, str) and v.strip()}
+    return {"aile": a}
 
 
 def ayarlar():
-    """(tur_esleme, baslik_kelimeleri, menü metni) — süreç içinde bir kez okunur."""
+    """(aile_kurallari, baslik_kelimeleri) — süreç içinde bir kez okunur."""
     if not _AYAR_ONBELLEK:
-        words = _json_oku(KAYNAK / "baslik_kelimeleri.json", {})
-        try:
-            menu = (KAYNAK / "site_menu.txt").read_text(encoding="utf-8")
-        except OSError:
-            menu = ""
-        _AYAR_ONBELLEK.update(cfg=_json_oku(KAYNAK / "tur_esleme.json", {}), words=words, menu=menu)
-    return _AYAR_ONBELLEK["cfg"], _AYAR_ONBELLEK["words"], _AYAR_ONBELLEK["menu"]
+        _AYAR_ONBELLEK.update(cfg=_json_oku(KAYNAK / "aile_kurallari.json", {}),
+                              words=_json_oku(KAYNAK / "baslik_kelimeleri.json", {}))
+    return _AYAR_ONBELLEK["cfg"], _AYAR_ONBELLEK["words"]
 
 
-# ----------------------------------------------------------------------------------------------
-# Yerleşim
-# ----------------------------------------------------------------------------------------------
 def contains_any(text_f, keys):
-    return next((k for k in keys if fold(k) in text_f), None)
-
-
-def _koleksiyonlar(p):
-    """Ürünün koleksiyonları -> [(handle, başlık)]. {handle,title} ya da yalnız başlık kabul edilir."""
-    out = []
-    for c in p.get("collections") or []:
-        if isinstance(c, dict):
-            h = c.get("handle") or slug(c.get("title") or "")
-            t = c.get("title") or h
-        elif isinstance(c, str):
-            h, t = slug(c), c
-        else:
-            continue
-        if h and h not in [x[0] for x in out]:
-            out.append((str(h), str(t)))
-    return out
-
-
-DIGER_YAPRAK = "Diğer ürünler"
-DIGER_BOLUM = "Diğer"
-
-
-class Placer:
-    """Ürün -> menü yaprağı. tur_esleme.json kuralları yalnız ipucudur; hiçbir kural ürünü dışarıda bırakamaz."""
-
-    def __init__(self, cfg, tree, products, uyarilar):
-        self.cfg = cfg
-        self.tree = tree
-        self.uyarilar = uyarilar
-        self.reindex()
-        self.prod_colls = defaultdict(list)
-        self.coll_size = Counter()
-        for p in products:
-            for h, _ in _koleksiyonlar(p):
-                self.prod_colls[p["handle"]].append(h)
-                self.coll_size[h] += 1
-        self.check_paths()
-
-    def reindex(self):
-        tree = self.tree
-        self.leaf_paths = []
-        for t, mids in tree.items():
-            for m, md in mids.items():
-                for l in md["yapraklar"]:
-                    self.leaf_paths.append(SEP.join([t, m, l]))
-        self.order = {p: i for i, p in enumerate(self.leaf_paths)}
-        self.coll_leaves = defaultdict(list)
-        for p in self.leaf_paths:
-            t, m, l = p.split(SEP)
-            c = tree[t][m]["yapraklar"][l].get("koleksiyon")
-            if c:
-                self.coll_leaves[c].append(p)
-
-    def check_paths(self):
-        """Menüde olmayan yaprağa işaret eden kurallar atılır (hata değil, uyarı)."""
-        cfg = self.cfg
-        ok = lambda r: isinstance(r, dict) and r.get("yaprak") in self.order and isinstance(r.get("baslik_iceren", []), list)
-        bad = set()
-        for key in ("anahtar_kurallari",):
-            bad |= {str(r.get("yaprak")) for r in cfg[key] if isinstance(r, dict) and not ok(r)}
-            cfg[key] = [r for r in cfg[key] if ok(r)]
-        bk = cfg["baskili"].get("anahtarlar") or []
-        bad |= {str(r.get("yaprak")) for r in bk if isinstance(r, dict) and not ok(r)}
-        cfg["baskili"] = dict(cfg["baskili"], anahtarlar=[r for r in bk if ok(r)])
-        turler = {}
-        for t, r in cfg["turler"].items():
-            if isinstance(r, dict) and r.get("yaprak") in self.order:
-                turler[t] = r
-            elif isinstance(r, dict):
-                bad.add(str(r.get("yaprak")))
-                if r.get("cogul"):  # çoğul adı aile başlıklarında yine kullanılır
-                    turler[t] = {"cogul": r["cogul"]}
-        cfg["turler"] = turler
-        for b in sorted(bad):
-            self.uyarilar.append(OrderedDict([("handle", None), ("neden", "tur_esleme.json: menüde olmayan yaprak yok sayıldı: %s" % b)]))
-
-    def candidates(self, handle):
-        out = []
-        for c in self.prod_colls.get(handle, []):
-            for p in self.coll_leaves.get(c, []):
-                out.append((p, c))
-        seen, res = set(), []
-        for p, c in sorted(out, key=lambda x: (self.coll_size.get(x[1], 0), self.order[x[0]], x[1])):
-            if p not in seen:
-                seen.add(p)
-                res.append((p, c))
-        return res  # en dar koleksiyon önce, eşitlikte menü sırası
-
-    def place(self, p):
-        """-> (yol, kural, şüphe) ya da kural ve koleksiyon yoksa None (ikinci geçişte yerleşir)."""
-        cfg = self.cfg
-        h, typ = p["handle"], p["type"]
-        title_f = fold(p["title"])
-        cand_paths = [c[0] for c in self.candidates(h)]
-        tags = " ".join(p["tags"] or [])
-        if "baskili" in fold(p["title"] + " " + typ + " " + tags):
-            b = [c for c in cand_paths if c.startswith(BASKILI + SEP)]
-            if b:
-                return b[0], "2 baskılı (koleksiyon) → " + b[0].split(SEP)[-1], None
-            for r in cfg["baskili"]["anahtarlar"]:
-                k = contains_any(title_f, r.get("baslik_iceren") or [])
-                if k:
-                    return r["yaprak"], "2 baskılı (anahtar) → " + r["yaprak"].split(SEP)[-1], r.get("suphe")
-        for i, r in enumerate(cfg["anahtar_kurallari"]):
-            if r.get("tur") is not None and typ not in r["tur"]:
-                continue
-            k = contains_any(title_f, r.get("baslik_iceren") or [])
-            if k:
-                return r["yaprak"], "3 anahtar #%02d: %s + %s → %s" % (
-                    i + 1, "/".join(t or "(boş)" for t in (r.get("tur") or ["*"])),
-                    "/".join("'%s'" % x for x in r["baslik_iceren"]), r["yaprak"].split(SEP)[-1]), r.get("suphe")
-        rule = cfg["turler"].get(typ)
-        if rule and rule.get("yaprak") and rule.get("zorla"):
-            return rule["yaprak"], "4 tür (zorla): %s" % typ, rule.get("suphe")
-        if rule and rule.get("yaprak"):
-            top = rule["yaprak"].split(SEP)[0]
-            same = [c for c in cand_paths if c.startswith(top + SEP)]
-            if rule["yaprak"] in same:
-                return rule["yaprak"], "5 koleksiyon: türün yaprağı", None
-            if same:
-                return same[0], "5 koleksiyon: en dar (türün ana grubunda)", None
-            return rule["yaprak"], "6 tür (varsayılan): %s" % typ, rule.get("suphe")
-        if cand_paths:
-            return cand_paths[0], "7 koleksiyon: kuralsız, en dar", "Türün kuralı yok; en dar koleksiyon seçildi."
-        return None
-
-    def place_rest(self, p, placed_by_type, placed_by_brand, generic_brands):
-        """İkinci geçiş: kuralı ve koleksiyonu olmayan ürün."""
-        typ, brand = p["type"], p["brand"]
-        if typ and placed_by_type.get(typ):
-            path = sorted(placed_by_type[typ].items(), key=lambda kv: (-kv[1], self.order.get(kv[0], 1e9)))[0][0]
-            return path, "8 tür çoğunluğu: %s" % typ, "Türün kuralı ve koleksiyonu yok; aynı türdeki ürünlerin çoğunun yaprağı."
-        if brand and brand not in generic_brands and placed_by_brand.get(brand):
-            path = sorted(placed_by_brand[brand].items(), key=lambda kv: (-kv[1], self.order.get(kv[0], 1e9)))[0][0]
-            return path, "9 marka çoğunluğu: %s" % brand, "Türü tanınmıyor; aynı markanın ürünlerinin çoğunun yaprağı."
-        return self.other_leaf(p), "10 diğer ürünler", "Hiçbir kural, koleksiyon, tür ya da marka ipucu yok."
-
-    def other_leaf(self, p):
-        """Başlık/tür/etiket kelimelerine en çok benzeyen bölümün en benzer grubunda "Diğer ürünler" yaprağı;
-        hiç benzerlik yoksa son bölüm "Diğer"."""
-        words = set()
-        for w in (p["title"] + " " + p["type"] + " " + " ".join(p["tags"] or [])).split():
-            f = fold(word_core(w))
-            if len(f) >= 4 and not re.search(r"\d", f):
-                words.add(f[:5])
-        best, best_score = None, 0
-        for t, mids in self.tree.items():
-            if t == DIGER_BOLUM:
-                continue
-            for m, md in mids.items():
-                names = [t, m] + list(md["yapraklar"])
-                stems = {fold(word_core(w))[:5] for n in names for w in n.split() if len(fold(word_core(w))) >= 4}
-                score = len(words & stems)
-                if score > best_score:
-                    best, best_score = (t, m), score
-        if best is None:
-            t, m = DIGER_BOLUM, DIGER_BOLUM
-            self.tree.setdefault(t, OrderedDict()).setdefault(m, {"eklenen": True, "yapraklar": OrderedDict()})
-        else:
-            t, m = best
-        ys = self.tree[t][m]["yapraklar"]
-        if DIGER_YAPRAK not in ys:
-            ys[DIGER_YAPRAK] = {"ad": DIGER_YAPRAK, "koleksiyon": None, "eklenen": True}
-            self.reindex()
-        return SEP.join([t, m, DIGER_YAPRAK])
+    return next((k for k in keys if isinstance(k, str) and fold(k) in text_f), None)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -606,12 +388,7 @@ PROPER = {"turk", "turkiye", "rize", "karadeniz", "antep", "maras", "dubai", "ma
           "japon", "avrupa", "irlanda", "kuba", "roma", "osmanli", "ege", "akdeniz"}
 DISCOURSE = ("cesitleri", "ambalaj bilgisi", "bu anlamda", "bu nedenle", "bu sayede", "ayrica", "bunun yani sira",
              "ancak", "ozellikle bu", "bu urun", "bu urunu", "bu urunumuz")
-MACHINE_TYPES = {"Çay Kazanı", "Semaver", "Türk Kahvesi Makinesi", "Salep Makinesi", "Bulaşık Makinesi",
-                 "Davlumbaz", "Kahve Tezgahı"}
-ACCESSORY_TYPES = {"Demlik", "Damlalık", "Çay Sunum", "Buz Kovası", "Pompa", "Diğer Ürünler", "Bar Standı",
-                   "Şurup Standı", "Sos Standı", "Tepsi", "Bardak Standı"}
-SPEC_MACHINE_TYPES = MACHINE_TYPES | {"Izgara", "Damlalık", "Çay Sunum"}
-POWER_KEYS = {"guc", "kapasite", "sigorta", "gaztuketim", "sugirisi"}
+POWER_KEYS = {"guc", "kapasite", "sigorta", "gaztuketim", "sugirisi"}   # teknik satırlar (+ "gaz…" ve ebat + ağırlık)
 OZ_HARIC = {"stokkodu", "koliiciadet", "koliebati", "kutuiciadet", "agirlik"}
 
 
@@ -695,7 +472,7 @@ class Builder:
     def __init__(self, cfg, products, words=None):
         a = cfg["aile"]
         self.cfg = a
-        self.turler = cfg["turler"]
+        self.cogul = a["cogul"]
         self.generic_brands = set(a["jenerik_markalar"])
         self.aliases = a["marka_takma_adlari"]
         self.threshold = a["buyuk_aile_esigi"]
@@ -818,8 +595,7 @@ class Builder:
         return None if (not brand or brand in self.generic_brands) else brand
 
     def plural(self, typ):
-        r = self.turler.get(typ)
-        return r["cogul"] if r and r.get("cogul") else tr_lower(typ or "ürünler")
+        return self.cogul.get(typ) or tr_lower(typ or "ürünler")
 
     def pluralize(self, phrase):
         """'Kraft karton salata kase kapağı' -> '... kase kapakları'; 'Stick şeker' -> 'Stick şekerler'."""
@@ -859,7 +635,7 @@ class Builder:
             ("sku", r.get("sku")), ("barcode", r.get("barcode")), ("packSize", r.get("packSize")),
             ("caseSize", r.get("caseSize")), ("caseUnit", r.get("caseUnit")),
             ("image", r.get("image") or p.get("image")), ("url", p["url"]),
-            ("teknik", teknik or {}), ("diger_yerler", p["_diger"]),
+            ("teknik", teknik or {}),
         ])
 
     # --- açıklama
@@ -953,45 +729,36 @@ class Builder:
         return oz, cols
 
     # --- aile nesnesi
+    @staticmethod
+    def teknik_satirli(rows):
+        """Teknik satırlı tablo: güç, kapasite, sigorta, gaz, su girişi ya da ebat + ağırlık."""
+        keys = {lkey(k) for r in rows for k in r["teknik"]}
+        return bool(keys & POWER_KEYS) or any(k.startswith("gaz") for k in keys) or {"ebat", "agirlik"} <= keys
+
+    def sablon_sec(self, kind, rows):
+        """Şablon yalnız ailenin kendi verisinden: teknik satırlı tablo -> teknik; ayrı görselli tek varyantlı
+        kardeşler (kardes / karma) -> vitrin; diğerleri liste. Bölüm adına bakılmaz."""
+        if self.teknik_satirli(rows):
+            return "teknik"
+        distinct = len({r["image"] for r in rows if r["image"]})
+        if kind in ("kardes", "karma") and len(rows) >= 2 and distinct >= 2 and distinct >= 0.8 * len(rows):
+            return "vitrin"
+        return "liste"
+
     def family(self, kind, title, brand, leaf_ctx, rows, members, aciklama, prod_facts):
         oz, cols = self.facts_and_columns(rows, prod_facts)
         images = [r["image"] for r in rows if r["image"]]
         distinct = len(set(images))
-        top = leaf_ctx[0]
-        power = any(lkey(k) in POWER_KEYS for r in rows for k in r["teknik"])
         turler = sorted({m["type"] for m in members})
-        eski = None
-        if top == EKIPMAN:
-            eski = "teknik"
-            sablon = "teknik" if self.is_machine(rows, turler) else "liste"
-        elif power:
-            sablon = "teknik"
-        elif kind == "kardes" and distinct >= 2 and distinct >= 0.8 * len(rows) and (top == GIDA or leaf_ctx[3]):
-            sablon = "vitrin"
-        elif kind == "karma" and top == GIDA and distinct >= 2:
-            sablon = "vitrin"
-        else:
-            sablon = "liste"
+        sablon = self.sablon_sec(kind, rows)
         return OrderedDict([
             ("id", None), ("baslik", title), ("marka", brand), ("aile_turu", kind),
             ("sablon", sablon), ("gorsel_kurali", "satir" if distinct >= 2 else "aile"),
             ("gorsel", images[0] if images else (members[0].get("image") if members else None)),
             ("aciklama", aciklama), ("ozellikler", oz), ("tablo_sutunlari", cols),
             ("alt_gruplar", []), ("satirlar", rows),
-            ("_turler", turler), ("_sablon_eski", eski or sablon),
+            ("_turler", turler), ("_sablon_eski", sablon),
         ])
-
-    @staticmethod
-    def is_machine(rows, turler):
-        """Ekipman: teknik föy yalnız teknik tablolu ya da makine türündeki ailelere."""
-        keys = {lkey(k) for r in rows for k in r["teknik"]}
-        if set(turler) <= ACCESSORY_TYPES:
-            return False
-        if keys & POWER_KEYS or ({"ebat", "agirlik"} <= keys and set(turler) & SPEC_MACHINE_TYPES):
-            return True
-        if set(turler) & MACHINE_TYPES:
-            return True
-        return bool(set(turler) & {"Izgara"}) and bool(keys)
 
     # --- çok satırlı ürün: kendi ailesi
     def multi_family(self, p, leaf_ctx):
@@ -1097,13 +864,12 @@ class Builder:
         return out
 
     def sibling_family(self, members, leaf_ctx, brand, typ, sub, series, size_disp):
-        food = leaf_ctx[0] == GIDA
         drop = []
         if sub:
             drop += sub["anahtar"] + sub.get("etiketten_cikar", [])
         if series:
             drop += series["anahtar"]
-        labels = self.derive_labels(members, food and bool(size_disp), drop,
+        labels = self.derive_labels(members, bool(size_disp), drop,
                                     tuple((sub or {}).get("etiketten_cikar", [])) + tuple((series or {}).get("anahtar", [])))
         noun = (series or {}).get("ad") or (sub or {}).get("ad") or self.plural(typ)
         on_ek = (series or {}).get("on_ek")
@@ -1215,7 +981,7 @@ class Builder:
 
     # --- bir yaprağın aileleri
     def leaf_families(self, prods, leaf_ctx):
-        food = leaf_ctx[0] == GIDA
+        """Bir tür + markanın aileleri. leaf_ctx = (tür, marka etiketi, başlıklarda kullanılan çoğul tür adı)."""
         multi = [p for p in prods if len(p["rows"]) >= 2]
         singles = [p for p in prods if len(p["rows"]) == 1]
         fams, leftovers, buckets = [], [], []
@@ -1235,7 +1001,7 @@ class Builder:
                 if sub and sub.get("seriler_her_zaman"):
                     pre = self.split_series(sps, sub["seriler"], force=True)
                 for series, ss in pre:
-                    for size_disp, bs in (self.split_size(ss) if food else [(None, ss)]):
+                    for size_disp, bs in self.split_size(ss):
                         if len(bs) > self.threshold and series is None:
                             for ser2, bs2 in self.split_series(bs, self.cfg["seriler"], force=False):
                                 buckets.append((brand, typ, sub, ser2, size_disp, bs2))
@@ -1245,17 +1011,15 @@ class Builder:
             if len(bs) < 2:
                 leftovers.extend(bs)
                 continue
-            # vitrin için ölçü tekdüze mi? (gıda dışı kardeşlerde ölçüye göre bölünmez)
-            sizes = set(p["_size"][0] if p["_size"] else None for p in bs)
-            fam = self.sibling_family(bs, leaf_ctx + (len(sizes) == 1 and None not in sizes,), brand, typ, sub, series, size_disp)
+            fam = self.sibling_family(bs, leaf_ctx, brand, typ, sub, series, size_disp)
             fams.append(((coll_key(self.brand_disp(brand) or "~"), coll_key(fam["baslik"])), fam))
         for p in multi:
-            fam = self.multi_family(p, leaf_ctx + (False,))
+            fam = self.multi_family(p, leaf_ctx)
             fams.append(((coll_key(self.brand_disp(p["brand"]) or "~"), coll_key(fam["baslik"])), fam))
         fams.sort(key=lambda x: x[0])
         out = [f for _, f in fams]
         if leftovers:
-            out.append(self.leftover_family(leftovers, leaf_ctx + (False,)))
+            out.append(self.leftover_family(leftovers, leaf_ctx))
         # aynı yaprakta aynı başlık iki kez çıkarsa yedek başlıklara geç
         titles = Counter(f["baslik"] for f in out)
         for f in out:
@@ -1270,6 +1034,10 @@ class Builder:
         path = SEP.join(leaf_ctx[:3])
         self.before[path] = [lite(f, f["_sablon_eski"]) for f in out]
         out = self.consolidate(out, leaf_ctx, path)
+        if len(out) == 1 and out[0]["aile_turu"] == "karma":   # markanın bu türdeki tek ailesi: "Diğer …" değil
+            bd = self.brand_disp(leaf_ctx[1])
+            noun = self.lower_phrase(leaf_ctx[2])
+            out[0]["baslik"] = cap_first("%s %s" % (bd, self.possessive(noun)) if bd else noun)
         for f in out:
             f["id"] = self.new_id(f["baslik"])
             f.pop("_turler", None)
@@ -1280,8 +1048,7 @@ class Builder:
     # Bu tur: parçalanmayı azaltma (kaplama varyantları, aynı başlıklar, marka koleksiyonları)
     # ------------------------------------------------------------------------------------------
     def consolidate(self, fams, leaf_ctx, path):
-        if leaf_ctx[0] == EKIPMAN:
-            fams = self.merge_finishes(fams, path)
+        fams = self.merge_finishes(fams, path)
         fams = self.merge_same_titles(fams, path)
         fams = self.brand_collections(fams, leaf_ctx, path)
         fams = self.gather_singles(fams, leaf_ctx, path)
@@ -1330,12 +1097,7 @@ class Builder:
         karma["_turler"] = sorted(set(karma["_turler"]) | {t for f in singles for t in f["_turler"]})
         imgs = {r["image"] for r in karma["satirlar"] if r["image"]}
         karma["gorsel_kurali"] = "satir" if len(imgs) >= 2 else "aile"
-        if leaf_ctx[0] == GIDA and len(imgs) >= 2:
-            karma["sablon"] = "vitrin"
-        elif leaf_ctx[0] == EKIPMAN and self.is_machine(karma["satirlar"], karma["_turler"]):
-            karma["sablon"] = "teknik"
-        else:
-            karma["sablon"] = "liste"
+        karma["sablon"] = self.sablon_sec("karma", karma["satirlar"])
         karma["ozellikler"], karma["tablo_sutunlari"] = self.facts_and_columns(karma["satirlar"], [])
         self.log["tekiller"].append((path, karma["baslik"], [f["baslik"] for f in singles], created))
         return [f for f in fams if id(f) not in ids]
@@ -1494,8 +1256,8 @@ class Builder:
             if (f["marka"] and not f["alt_gruplar"] and f["aile_turu"] in ("coklu_satir", "tekil", "kardes")
                     and len(f["satirlar"]) <= mk["kucuk_aile_satir"]):
                 small.setdefault((f["marka"], f["sablon"]), []).append(f)
-        leaf = leaf_ctx[2]
-        noun = mk["adlar"].get(leaf) or self.possessive(self.lower_phrase(leaf))
+        leaf = leaf_ctx[0]   # adlar / bolme Shopify ürün türüyle anahtarlanır
+        noun = mk["adlar"].get(leaf) or self.possessive(self.lower_phrase(leaf_ctx[2]))
         drop, new = set(), []
         for (marka, sablon), fs in small.items():
             if len(fs) < mk["en_az_aile"]:
@@ -1672,123 +1434,65 @@ def _hazirla(urunler, uyarilar):
     return prods
 
 
-def _agac(cfg, menu_metni, uyarilar):
-    tree = parse_menu_metni(menu_metni)
-    for d in cfg["menu_duzeltmeleri"]:
-        try:
-            t, m, l = d["yaprak"].split(SEP)
-            tree[t][m]["yapraklar"][l]["koleksiyon"] = d["koleksiyon"]
-            tree[t][m]["yapraklar"][l]["duzeltildi"] = d.get("neden")
-        except Exception:
-            _uyari(uyarilar, None, "tur_esleme.json: menü düzeltmesi uygulanamadı: %s" % (d.get("yaprak") if isinstance(d, dict) else d))
-    for d in cfg["eklenen_dugumler"]:
-        try:
-            t, m, l = d["yol"].split(SEP)
-        except Exception:
-            _uyari(uyarilar, None, "tur_esleme.json: eklenen düğüm yolu bozuk: %r" % (d,))
-            continue
-        if t not in tree:
-            _uyari(uyarilar, None, "tur_esleme.json: eklenen düğümün bölümü menüde yok: %s" % d["yol"])
-            continue
-        mid = tree[t].setdefault(m, {"eklenen": True, "yapraklar": OrderedDict()})
-        if l not in mid["yapraklar"]:
-            mid["yapraklar"][l] = {"ad": l, "koleksiyon": d.get("koleksiyon"), "eklenen": True}
-    return tree
+def tur_bolumleri(products):
+    """Ürünleri Shopify türüne ve markasına göre ayırır (yerleşimin TEK kuralı).
+    -> [(no, tür, [(marka, [ürünler])])], türler Türkçe A–Z (boş tür en sonda), markalar Türkçe A–Z (boş marka en sonda).
+    Bölüm no = türün slug'ı; iki farklı tür aynı slug'a düşerse sonra gelen '-2', '-3' … alır."""
+    by_type = defaultdict(lambda: defaultdict(list))
+    for p in products:
+        by_type[p["type"]][p["brand"]].append(p)
+    turler = sorted(by_type, key=lambda t: (t == "", BT.bant_no(t), BT.tr_sira(t), t))
+    used, out = {BT.BOS_TUR_NO} if "" in by_type else set(), []
+    for t in turler:
+        if t == "":
+            no = BT.BOS_TUR_NO
+        else:
+            base = no = BT.tur_slug(t)
+            k = 2
+            while no in used:
+                no = "%s-%d" % (base, k)
+                k += 1
+            used.add(no)
+        markalar = sorted(by_type[t], key=lambda m: (m == "", BT.tr_sira(m), m))
+        out.append((no, t, [(m, by_type[t][m]) for m in markalar]))
+    return out
 
 
-def _kur(urunler, menu_metni=None):
+def _bolum(no, tur, gruplar):
+    b = BT.bant(tur)
+    return OrderedDict([("no", no), ("ad", tur or BT.BOS_TUR_AD), ("tur", tur), ("renk", b["renk"]), ("bant", b),
+                        ("gruplar", gruplar)])
+
+
+def _grup(marka, aileler):
+    ad = marka or MARKASIZ
+    return OrderedDict([("ad", ad), ("marka", marka), ("yapraklar", [OrderedDict([("ad", ad), ("aileler", aileler)])])])
+
+
+def _kur(urunler):
     """-> (yapı, bağlam). Bağlam yalnız raporda kullanılır."""
     uyarilar = []
-    cfg0, words, menu_dosya = ayarlar()
+    cfg0, words = ayarlar()
     cfg = cfg_tamamla(copy.deepcopy(cfg0))
-    menu = menu_metni if (isinstance(menu_metni, str) and menu_metni.strip()) else menu_dosya
     products = _hazirla(urunler, uyarilar)
-    tree = _agac(cfg, menu, uyarilar)
-    placer = Placer(cfg, tree, products, uyarilar)
-    generic_brands = set(cfg["aile"]["jenerik_markalar"])
-
-    # --- yerleşim: önce kurallar ve koleksiyonlar, sonra kalanlar tür/marka çoğunluğuyla
-    by_leaf = defaultdict(list)
-    rule_count = Counter()
-    polluted = set(cfg.get("karisik_koleksiyonlar", {}).get("liste", []) or [])
-    doubtful = []
-    sonra = []
-    by_type, by_brand = defaultdict(Counter), defaultdict(Counter)
-    placements = {}
     for p in products:
-        try:
-            res = placer.place(p)
-        except Exception as e:  # noqa: BLE001
-            _uyari(uyarilar, p["handle"], "yerleşim kuralı çalışmadı (%s)" % type(e).__name__)
-            res = None
-        if res is None:
-            sonra.append(p)
-            continue
-        placements[p["handle"]] = res
-        by_type[p["type"]][res[0]] += 1
-        by_brand[p["brand"]][res[0]] += 1
-    for p in sonra:
-        try:
-            res = placer.place_rest(p, by_type, by_brand, generic_brands)
-        except Exception as e:  # noqa: BLE001
-            _uyari(uyarilar, p["handle"], "ikinci geçiş yerleşimi çalışmadı (%s)" % type(e).__name__)
-            res = (placer.other_leaf(p), "10 diğer ürünler", "Yerleşim hatası.")
-        placements[p["handle"]] = res
-    for p in products:
-        path, rule, suphe = placements[p["handle"]]
-        cand_full = placer.candidates(p["handle"])
-        cands = [c[0] for c in cand_full]
-        trusted = [c[0] for c in cand_full if c[1] not in polluted]
-        p["_leaf"] = path
-        p["_rule"] = rule
-        p["_diger"] = [c for c in cands if c != path]
         p["_ct"] = clean_title(p["title"]) or p["title"]
         try:
             p["_size"] = find_size(norm_units(p["_ct"]))
         except Exception:  # noqa: BLE001
             p["_size"] = None
-        by_leaf[path].append(p)
-        rule_count[rule] += 1
-        top = path.split(SEP)[0]
-        cand_tops = {c.split(SEP)[0] for c in trusted}
-        if suphe:
-            doubtful.append((p, path, suphe))
-        elif trusted and top not in cand_tops:
-            doubtful.append((p, path, "Site ürünü yalnızca %s altında gösteriyor; tür kuralı %s'e taşıdı."
-                             % (", ".join(sorted(cand_tops)), top)))
-        elif not cands and rule.startswith(("4", "6")) and p["type"] in ("Diğer Ürünler", ""):
-            doubtful.append((p, path, "Hiç koleksiyonu yok; tür '%s' çok genel." % p["type"]))
 
-    # --- aileler
     builder = Builder(cfg, products, words)
     bolumler = []
-    empty_leaves = []
-    for top, mids in tree.items():
+    for no, tur, markalar in tur_bolumleri(products):
+        isim = cap_first(builder.plural(tur)) if tur else "Ürünler"
         gruplar = []
-        mid_items = sorted(mids.items(), key=lambda kv: kv[1]["eklenen"])  # eklenenler sona (kararlı)
-        for mid, md in mid_items:
-            yapraklar = []
-            leaf_items = sorted(md["yapraklar"].items(), key=lambda kv: kv[1]["eklenen"])
-            for leaf, ld in leaf_items:
-                path = SEP.join([top, mid, leaf])
-                prods = by_leaf.get(path, [])
-                if not prods:
-                    empty_leaves.append(path)
-                    continue
-                fams = builder.leaf_families_safe(prods, (top, mid, leaf), uyarilar)
-                y = OrderedDict([("ad", leaf), ("koleksiyon", ld.get("koleksiyon"))])
-                if ld.get("eklenen"):
-                    y["eklenen"] = True
-                y["aileler"] = fams
-                yapraklar.append(y)
-            if yapraklar:
-                g = OrderedDict([("ad", mid)])
-                if md.get("eklenen"):
-                    g["eklenen"] = True
-                g["yapraklar"] = yapraklar
-                gruplar.append(g)
-        if gruplar:  # boş bölüm çıktıya girmez
-            bolumler.append(OrderedDict([("no", "%02d" % (len(bolumler) + 1)), ("ad", top), ("gruplar", gruplar)]))
+        for marka, prods in markalar:
+            for p in prods:
+                p["_leaf"] = (no, marka or MARKASIZ)
+            fams = builder.leaf_families_safe(prods, (tur, marka, isim), uyarilar)
+            gruplar.append(_grup(marka, fams))
+        bolumler.append(_bolum(no, tur, gruplar))
 
     # --- kontroller (hata yerine onarım + rapor)
     kontrol = _dogrula_onar(bolumler, products, builder, uyarilar)
@@ -1796,10 +1500,12 @@ def _kur(urunler, menu_metni=None):
 
     sab = Counter(f["sablon"] for (_, _, _, f) in all_fams)
     kind = Counter(f["aile_turu"] for (_, _, _, f) in all_fams)
+    markalar = {g["marka"] for b in bolumler for g in b["gruplar"] if g.get("marka")}
     meta = OrderedDict([
-        ("kaynak", "ürünler + site menüsü + tur_esleme.json (ipucu)"),
+        ("kaynak", "Shopify ürün türü (bölüm) + marka (grup)"),
         ("urun_yerlesen", kontrol["urun_yerlesen"]), ("urun_dislanan", 0),
-        ("satir", kontrol["satir_cikti"]), ("bolum", len(bolumler)),
+        ("satir", kontrol["satir_cikti"]), ("bolum", len(bolumler)), ("tur", sum(1 for b in bolumler if b["tur"])),
+        ("bant", len({b["bant"]["no"] for b in bolumler})), ("marka", len(markalar)),
         ("grup", sum(len(b["gruplar"]) for b in bolumler)),
         ("yaprak", sum(len(g["yapraklar"]) for b in bolumler for g in b["gruplar"])),
         ("aile", len(all_fams)), ("aile_sablon", dict(sorted(sab.items()))),
@@ -1807,27 +1513,35 @@ def _kur(urunler, menu_metni=None):
     ])
     try:
         sim_before, sim_after = [], []
-        for b in bolumler:
+        for bn in sorted({b["bant"]["no"] for b in bolumler}):
             before, after = [], []
-            for g in b["gruplar"]:
-                for y in g["yapraklar"]:
-                    before += builder.before.get(SEP.join([b["ad"], g["ad"], y["ad"]]), [])
-                    after += [lite(f) for f in y["aileler"]]
-            sim_before.append((b["ad"], before, simulate_section(before)))
-            sim_after.append((b["ad"], after, simulate_section(after)))
+            for b in bolumler:
+                if b["bant"]["no"] != bn:
+                    continue
+                cok = len(b["gruplar"]) > 1
+                for gi, g in enumerate(b["gruplar"]):
+                    for y in g["yapraklar"]:
+                        isim = cap_first(builder.plural(b["tur"])) if b["tur"] else "Ürünler"
+                        lb = builder.before.get(SEP.join([b["tur"], g.get("marka") or "", isim]), [])
+                        la = [lite(f) for f in y["aileler"]]
+                        for lst in (lb, la):
+                            if lst:
+                                lst[0] = dict(lst[0], tur_bas=(gi == 0), marka_bas=cok)
+                        before += lb
+                        after += la
+            ad = BT.BANT[bn]["etiket"]
+            sim_before.append((ad, before, simulate_section(before)))
+            sim_after.append((ad, after, simulate_section(after)))
         meta["sayfa_tahmini"] = sum(x[2] for x in sim_after) + ON_ARKA_SAYFA
         builder.sims = (sim_before, sim_after)
     except Exception:  # noqa: BLE001
         meta["sayfa_tahmini"] = None
         builder.sims = ([], [])
-    meta["sayfa_tahmini_yontem"] = "akış simülasyonu (273 mm sütun), bölüm açılışları ve +6 ön/arka dahil"
-    meta["kural_dagilimi"] = dict(sorted(Counter(r.split(":")[0].split(" #")[0].split(" (")[0].split(" →")[0].strip()
-                                                 for r in rule_count.elements()).items()))
+    meta["sayfa_tahmini_yontem"] = "akış simülasyonu (262 mm sütun), bant açılışları, tür başlıkları ve +%d ön/arka dahil" % ON_ARKA_SAYFA
     meta["kontrol"] = kontrol
     meta["uyarilar"] = uyarilar
     out = OrderedDict([("meta", meta), ("bolumler", bolumler)])
-    ctx = dict(bolumler=bolumler, all_fams=all_fams, placed=products, rule_count=rule_count, doubtful=doubtful,
-               empty_leaves=empty_leaves, cfg=cfg, tree=tree, builder=builder, meta=meta)
+    ctx = dict(bolumler=bolumler, all_fams=all_fams, placed=products, cfg=cfg, builder=builder, meta=meta)
     return out, ctx
 
 
@@ -1840,7 +1554,7 @@ def _dogrula_onar(bolumler, products, builder, uyarilar):
     for b in bolumler:
         for g in b["gruplar"]:
             for y in g["yapraklar"]:
-                leaves[SEP.join([b["ad"], g["ad"], y["ad"]])] = y
+                leaves.setdefault((b["no"], g["ad"]), y)
                 fams = []
                 for f in y["aileler"]:
                     f.setdefault("alt_gruplar", [])
@@ -1881,13 +1595,16 @@ def _dogrula_onar(bolumler, products, builder, uyarilar):
         p = by_handle[h]
         _uyari(uyarilar, h, "%d satır yapıda yoktu; basit aileyle eklendi" % len(rows))
         y = leaves.get(p.get("_leaf"))
-        if y is None:
-            y = next(iter(leaves.values()), None)
-        if y is None:  # hiç yaprak yok: tek bölümlük yapı kur
-            y = OrderedDict([("ad", DIGER_YAPRAK), ("koleksiyon", None), ("eklenen", True), ("aileler", [])])
-            bolumler.append(OrderedDict([("no", "%02d" % (len(bolumler) + 1)), ("ad", DIGER_BOLUM), ("gruplar", [
-                OrderedDict([("ad", DIGER_BOLUM), ("eklenen", True), ("yapraklar", [y])])])]))
-            leaves[SEP.join([DIGER_BOLUM, DIGER_BOLUM, DIGER_YAPRAK])] = y
+        if y is None:  # ürünün tür + marka yaprağı yapıda yok: türünün bölümünde markasının grubu kurulur
+            no = (p.get("_leaf") or (None,))[0]
+            b = next((x for x in bolumler if x["no"] == no or (no is None and x.get("tur") == p["type"])), None)
+            if b is None:
+                b = _bolum(no or BT.tur_slug(p["type"]), p["type"], [])
+                bolumler.append(b)
+            g = _grup(p["brand"], [])
+            b["gruplar"].append(g)
+            y = g["yapraklar"][0]
+            leaves[(b["no"], g["ad"])] = y
         fam = builder.basit_aile(p, None, rows)
         y["aileler"].append(fam)
         for r in rows:
@@ -1941,46 +1658,59 @@ def _dogrula_onar(bolumler, products, builder, uyarilar):
     return k
 
 
-def yapi_kur(urunler, *, menu_metni=None):
+def yapi_kur(urunler):
     """Normalleştirilmiş ürünler -> katalog yapısı. Dosya yazmaz, istisna fırlatmaz; her ürün tam bir kez yerleşir."""
     try:
-        return _kur(urunler, menu_metni)[0]
+        return _kur(urunler)[0]
     except Exception as e:  # noqa: BLE001 — son çare: her ürün kendi ailesinde, tek bölüm
         return _acil_yapi(urunler, "%s: %s" % (type(e).__name__, str(e)[:200]))
 
 
 def _acil_yapi(urunler, neden):
+    """Son çare: aile mantığı olmadan, yine Shopify türü + markasıyla; her ürün kendi ailesinde."""
     uyarilar = [OrderedDict([("handle", None), ("neden", "yapı kurulamadı, acil düzen kullanıldı (%s)" % neden)])]
     try:
         products = _hazirla(urunler, uyarilar)
     except Exception:  # noqa: BLE001
         products = []
-    fams = []
-    for i, p in enumerate(products):
+
+    def aile(i, p):
         rows = []
         for r in p.get("rows") or []:
             rows.append(OrderedDict([
                 ("handle", p["handle"]), ("id", r.get("id")), ("etiket", r.get("traits") or p.get("title") or p["handle"]),
                 ("alt_etiket", None), ("marka", p.get("brand") or None), ("sku", r.get("sku")), ("barcode", r.get("barcode")),
                 ("packSize", r.get("packSize")), ("caseSize", r.get("caseSize")), ("caseUnit", r.get("caseUnit")),
-                ("image", r.get("image") or p.get("image")), ("url", p.get("url")), ("teknik", {}), ("diger_yerler", []),
-                ("eksen", [])]))
-        fams.append(OrderedDict([
+                ("image", r.get("image") or p.get("image")), ("url", p.get("url")), ("teknik", {}), ("eksen", [])]))
+        return OrderedDict([
             ("id", "aile-%d" % (i + 1)), ("baslik", p.get("title") or p["handle"]), ("marka", p.get("brand") or None),
             ("aile_turu", "tekil"), ("sablon", "liste"), ("gorsel_kurali", "aile"), ("gorsel", p.get("image")),
             ("aciklama", None), ("ozellikler", []), ("tablo_sutunlari", []), ("alt_gruplar", []), ("satirlar", rows),
-            ("eksenler", [])]))
-    tekil_basliklar(fams)
-    rows_n = sum(len(f["satirlar"]) for f in fams)
+            ("eksenler", [])])
+    bolumler, i = [], 0
+    try:
+        for no, tur, markalar in tur_bolumleri(products):
+            gruplar = []
+            for marka, prods in markalar:
+                fams = []
+                for p in prods:
+                    fams.append(aile(i, p))
+                    i += 1
+                tekil_basliklar(fams)
+                gruplar.append(_grup(marka, fams))
+            bolumler.append(_bolum(no, tur, gruplar))
+    except Exception:  # noqa: BLE001 — sıralama bile yapılamadıysa: tek bölüm
+        fams = [aile(k, p) for k, p in enumerate(products)]
+        tekil_basliklar(fams)
+        bolumler = [_bolum(BT.BOS_TUR_NO, "", [_grup("", fams)])]
+    rows_n = sum(len(f["satirlar"]) for b in bolumler for g in b["gruplar"] for y in g["yapraklar"] for f in y["aileler"])
     meta = OrderedDict([("kaynak", "acil düzen"), ("urun_yerlesen", len(products)), ("urun_dislanan", 0),
-                        ("satir", rows_n), ("bolum", 1), ("grup", 1), ("yaprak", 1), ("aile", len(fams)),
+                        ("satir", rows_n), ("bolum", len(bolumler)), ("grup", sum(len(b["gruplar"]) for b in bolumler)),
+                        ("yaprak", sum(len(b["gruplar"]) for b in bolumler)), ("aile", len(products)),
                         ("kontrol", OrderedDict([("urun_girdi", len(products)), ("urun_yerlesen", len(products)),
                                                  ("satir_girdi", rows_n), ("satir_cikti", rows_n), ("tamam", True)])),
                         ("uyarilar", uyarilar)])
-    yaprak = OrderedDict([("ad", "Bütün ürünler"), ("koleksiyon", None), ("aileler", fams)])
-    grup = OrderedDict([("ad", "Ürünler"), ("yapraklar", [yaprak])])
-    bolum = OrderedDict([("no", "01"), ("ad", "Ürünler"), ("gruplar", [grup])])
-    return OrderedDict([("meta", meta), ("bolumler", [bolum])])
+    return OrderedDict([("meta", meta), ("bolumler", bolumler)])
 
 
 def _cli_urunleri():
@@ -1998,8 +1728,7 @@ def main(show_examples=False):
     with open(VERI / "katalog_yapi.json", "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
         fh.write("\n")
-    report = build_report(ctx["meta"], ctx["bolumler"], ctx["all_fams"], ctx["placed"], [], ctx["rule_count"],
-                          ctx["doubtful"], ctx["empty_leaves"], ctx["cfg"], ctx["tree"], ctx["builder"])
+    report = build_report(ctx["meta"], ctx["bolumler"], ctx["all_fams"], ctx["placed"], ctx["builder"])
     with open(VERI / "yapi_raporu.md", "w", encoding="utf-8") as fh:
         fh.write(report)
     m = OrderedDict((k, v) for k, v in out["meta"].items() if k != "uyarilar")
@@ -2013,12 +1742,14 @@ def main(show_examples=False):
 # ----------------------------------------------------------------------------------------------
 # Rapor
 # ----------------------------------------------------------------------------------------------
-SAYFA_MM = 273.0
+SAYFA_MM = 262.0
+TUR_BAS_MM = 22.0
+MARKA_BAS_MM = 8.0
 
 
 def simulate_section(fams):
-    """Akış simülasyonu: bölüm açılışı 1 sayfa, içerik yeni sayfada başlar; aile başlığı sayfanın son 35 mm'sinde
-    başlamaz; satırlar sayfaya sığmazsa yeni sayfaya geçer; yapraklar sayfa kırmaz."""
+    """Akış simülasyonu (bir harf bandı): bant açılışı 1 sayfa, içerik yeni sayfada başlar; tür başlığı sayfanın son
+    40 mm'sinde, aile başı son 35 mm'sinde başlamaz; satırlar sayfaya sığmazsa yeni sayfaya geçer; türler sayfa kırmaz."""
     st = {"pages": 2, "y": 0.0}
 
     def put(h):
@@ -2041,8 +1772,14 @@ def simulate_section(fams):
                 put(per_row)
 
     for f in fams:
-        if not fams:
-            break
+        if f.get("tur_bas"):
+            if st["y"] > SAYFA_MM - 40:
+                st["pages"] += 1
+                st["y"] = 0.0
+            put(TUR_BAS_MM)
+            gap(3)
+        if f.get("marka_bas"):
+            put(MARKA_BAS_MM)
         if st["y"] > SAYFA_MM - 35:
             st["pages"] += 1
             st["y"] = 0.0
@@ -2085,40 +1822,58 @@ def md_escape(s):
     return (s or "").replace("|", "\\|")
 
 
-def build_report(meta, bolumler, all_fams, placed, excluded, rule_count, doubtful, empty_leaves,
-                 cfg, tree, builder):
+def yakin_adlar(adlar, icerir=False):
+    """Shopify'da birleştirilmesi düşünülebilecek, yazımı çok yakın adlar: katlanmış hâli aynı olanlar, tekil/çoğul ya da
+    iyelik farkı, bir harf farkı. -> [(ad1, ad2, neden)] (yalnız rapor; yapıya etkisi yok)."""
+    adlar = sorted({a for a in adlar if isinstance(a, str) and a.strip()}, key=BT.tr_sira)
+    out = []
+
+    def kok(a):
+        k = re.sub(r"[^a-z0-9 ]", "", fold(a)).strip()
+        return re.sub(r"(lari|leri|lar|ler|si|su|i|u)$", "", k)
+
+    def bir_fark(a, b):
+        if abs(len(a) - len(b)) > 1 or a == b:
+            return False
+        if len(a) == len(b):
+            return sum(x != y for x, y in zip(a, b)) == 1
+        if len(a) > len(b):
+            a, b = b, a
+        return any(b[:i] + b[i + 1:] == a for i in range(len(b)))
+    for i, a in enumerate(adlar):
+        for b in adlar[i + 1:]:
+            fa, fb = re.sub(r"[^a-z0-9]", "", fold(a)), re.sub(r"[^a-z0-9]", "", fold(b))
+            if fa == fb:
+                out.append((a, b, "yazım (büyük/küçük harf, Türkçe karakter ya da boşluk) farkı"))
+            elif len(fa) >= 4 and kok(a) == kok(b):
+                out.append((a, b, "tekil/çoğul ya da iyelik eki farkı"))
+            elif len(fa) >= 5 and bir_fark(fa, fb):
+                out.append((a, b, "bir harf farkı"))
+            elif icerir and (re.search(r"(^| )%s$" % re.escape(kok(a)), kok(b)) or re.search(r"(^| )%s$" % re.escape(kok(b)), kok(a))):
+                out.append((a, b, "aynı ana ad (biri ötekinin sonunda geçiyor)"))
+    return out
+
+
+def build_report(meta, bolumler, all_fams, placed, builder):
     L = []
     w = L.append
     w("# Katalog yapısı raporu\n")
-    w("`scripts/yapi_kur.py` tarafından üretildi. Kaynak: `veri/katalog.json` (koleksiyonlar ürünlerin kendi alanından), "
-      "`site_menu.txt`, `tur_esleme.json` (yalnız ipucu).\n")
+    w("`scripts/yapi_kur.py` tarafından üretildi. Kaynak: `veri/yedek/urunler.json` (canlı Shopify verisinin kopyası). "
+      "Yerleşimi yalnız Shopify belirler: bölüm = ürün türü (productType), grup = marka (vendor). "
+      "Aile kuralları (`veri/kaynak/aile_kurallari.json`) yalnız bir tür + marka içinde satırların nasıl gruplandığını belirler.\n")
 
     w("## 1. Toplamlar\n")
-    w("- Yerleşen ürün: **%d**, dışlanan: **%d**, satır: **%d**, aile: **%d** (%d bölüm, %d grup, %d yaprak)"
-      % (meta["urun_yerlesen"], meta["urun_dislanan"], meta["satir"], meta["aile"], meta["bolum"],
-         meta["grup"], meta["yaprak"]))
-    w("- Şablon: " + ", ".join("%s %d" % kv for kv in meta["aile_sablon"].items()))
+    w("- Yerleşen ürün: **%d**, dışlanan: **%d**, satır: **%d**, aile: **%d** (%d tür, %d marka, %d bant, %d tür × marka grubu)"
+      % (meta["urun_yerlesen"], meta["urun_dislanan"], meta["satir"], meta["aile"], meta["tur"], meta["marka"],
+         meta["bant"], meta["grup"]))
+    w("- Şablon: " + ", ".join("%s %d" % kv for kv in meta["aile_sablon"].items())
+      + " (teknik = güç/kapasite/sigorta/gaz/su girişi ya da ebat + ağırlık satırı olan tablo; vitrin = ayrı görselli tek "
+        "varyantlı kardeşler; diğerleri liste)")
     w("- Aile türü: " + ", ".join("%s %d" % kv for kv in meta["aile_turu"].items())
-      + " (kardes = tek satırlı kardeşlerden, coklu_satir = çok satırlı ürünün kendisi, karma = yaprakta artan tekler, "
-        "tekil = yaprakta tek kalan ürün, marka_koleksiyonu = aynı markanın küçük ailelerinin alt gruplu birleşimi, "
-        "kaplama_birlesik = yalnız kaplama/malzemesi farklı, teknik tablosu aynı ekipmanlar)\n")
-    w("**Satır temsili:** Bir ailenin satırları = `satirlar` + `alt_gruplar[].satirlar`. Alt grubu olan ailede `satirlar` boştur; "
-      "alt grup = `{baslik, gorsel, aciklama, satirlar}` (sayfada kalın alt başlık satırı, ardından varyant satırları). "
-      "Alt grubu olmayan ailede `alt_gruplar` boş listedir. Satır sayısı kontrolü bu birleşik listeyle yapılır.\n")
-    w("| # | Bölüm | Ürün | Satır | Aile | Liste satır | Vitrin hücre | Teknik aile | Tahmini sayfa |")
-    w("|---|---|---:|---:|---:|---:|---:|---:|---:|")
-    tot_pages = 0
-    for b in bolumler:
-        fams = [f for (bb, _, _, f) in all_fams if bb is b]
-        prods = {r["handle"] for f in fams for r in all_rows(f)}
-        rows = sum(len(all_rows(f)) for f in fams)
-        li, vi, te, pg = page_estimate(fams)
-        tot_pages += pg
-        w("| %s | %s | %d | %d | %d | %d | %d | %d | %d |" % (b["no"], b["ad"], len(prods), rows, len(fams), li, vi, te, pg))
-    w("\n**Sayfa tahmini (kaba): %d iç sayfa + %d ön/arka = ~%d sayfa.** Hesap: liste %d satır/sayfa, vitrin %d hücre/sayfa, "
-      "teknik %d aile/sayfa, her bölüme +1 açılış; aile başlıkları ve yarım kalan sayfalar hesaba katılmadı, gerçek sayı %%10-20 fazla çıkabilir.\n"
-      % (tot_pages, ON_ARKA_SAYFA, tot_pages + ON_ARKA_SAYFA, LISTE_SATIR_SAYFA, VITRIN_HUCRE_SAYFA, TEKNIK_AILE_SAYFA))
-
+      + " (kardes = tek satırlı kardeşlerden, coklu_satir = çok satırlı ürünün kendisi, karma = artan tekler, "
+        "tekil = tek kalan ürün, marka_koleksiyonu = aynı markanın küçük ailelerinin alt gruplu birleşimi, "
+        "kaplama_birlesik = yalnız kaplama/malzemesi farklı, teknik tablosu aynı ürünler)\n")
+    w("**Satır temsili:** Bir ailenin satırları = `satirlar` + `alt_gruplar[].satirlar`. Alt grubu olan ailede `satirlar` boştur.\n")
     k = meta.get("kontrol") or {}
     w("**Dışlanan ürün yok.** Kontrol: ürün girdi %s = yerleşen %s (tek ailede %s); satır girdi %s = çıktı %s "
       "(satırı olmadığı için eklenen %s) → %s\n" % (k.get("urun_girdi"), k.get("urun_yerlesen"), k.get("urun_tek_ailede"),
@@ -2128,79 +1883,60 @@ def build_report(meta, bolumler, all_fams, placed, excluded, rule_count, doubtfu
     w("**Uyarılar (%d):** " % len(uy) + ("; ".join("%s%s" % (("`%s`: " % u["handle"]) if u.get("handle") else "",
                                                              md_escape(u["neden"])) for u in uy[:40]) or "yok") + "\n")
 
-    w("## 2. Yerleşim kuralları (öncelik tablosu)\n")
-    w("Bir ürün için ilk uyan kural kazanır; ürün tek yere konur, uyduğu diğer menü yaprakları `diger_yerler`'de tutulur.\n")
-    w("| Öncelik | Kural | Ürün |")
-    w("|---|---|---:|")
-    grp = Counter()
-    for r, n in rule_count.items():
-        grp[r.split(":")[0].split(" #")[0].split(" (")[0].split(" →")[0].strip()] += n
-    names = OrderedDict([
-        ("2 baskılı", "Başlık/tür/etiket 'Baskılı' içeriyor → Baskılı Ürünler (önce o bölümdeki koleksiyon, yoksa anahtar kelime)"),
-        ("3 anahtar", "`anahtar_kurallari`: tür + başlık kelimesi (sırayla, ilk uyan)"),
-        ("4 tür (zorla)", "`turler[tür].zorla=true`: sitenin koleksiyonu karışık olan türler, doğrudan türün yaprağı"),
-        ("5 koleksiyon", "Koleksiyon yaprakları içinden türün ana grubundakiler: türün yaprağı varsa o, yoksa en dar koleksiyon"),
-        ("6 tür (varsayılan)", "Koleksiyonu türün ana grubunda değilse ya da hiç yoksa türün yaprağı"),
-        ("7 koleksiyon", "Türün kuralı yok: en dar koleksiyonun yaprağı"),
-        ("8 tür çoğunluğu", "Kural ve koleksiyon yok: aynı türdeki ürünlerin en çok bulunduğu yaprak"),
-        ("9 marka çoğunluğu", "Tür de tanınmıyor: aynı markanın ürünlerinin en çok bulunduğu yaprak"),
-        ("10 diğer ürünler", "Hiç ipucu yok: en benzer bölümde \"Diğer ürünler\" yaprağı, yoksa son bölüm \"Diğer\""),
-    ])
-    for k, desc in names.items():
-        w("| %s | %s | %d |" % (k.split(" ")[0], desc, grp.get(k, 0)))
-    w("\nEşitlikte: en az ürünlü (en dar) koleksiyon, sonra menü sırası. Aynı koleksiyon menüde iki yaprağa bağlıysa (ör. "
-      "`pasta-malzemeleri`, `cop-torbasi`, `kagit-havlular`) menüde önce gelen yaprak birincildir.\n")
-    w("### tur_esleme.json kullanımı\n")
-    other = [(r, n) for r, n in rule_count.items() if not r.startswith("4 ")]
-    w("| Kural | Ürün |")
-    w("|---|---:|")
-    for r, n in sorted(other, key=lambda x: x[0]):
-        w("| %s | %d |" % (md_escape(r), n))
-    zorla = sorted(((r.split(": ", 1)[1], n) for r, n in rule_count.items() if r.startswith("4 ")), key=lambda x: -x[1])
-    w("\n**Tür (zorla)**, %d tür / %d ürün: %s\n" % (len(zorla), sum(n for _, n in zorla),
-                                                     ", ".join("%s %d" % kv for kv in zorla)))
-    w("Koleksiyonu karışık sayılıp şüphe hesabında yok sayılan koleksiyonlar: %s\n"
-      % ", ".join("`%s`" % c for c in cfg.get("karisik_koleksiyonlar", {}).get("liste", [])))
-    w("### Menü düzeltmesi\n")
-    for d in cfg["menu_duzeltmeleri"]:
-        w("- %s → `%s`. %s" % (d.get("yaprak"), d.get("koleksiyon"), d.get("neden") or ""))
-    w("\n### Eklenen (menüde olmayan) düğümler\n")
-    leaf_count = Counter(p["_leaf"] for p in placed)
-    for d in cfg["eklenen_dugumler"]:
-        t, m, l = d["yol"].split(SEP)
-        mid_new = tree.get(t, {}).get(m, {}).get("eklenen")
-        w("- %s > %s%s > **%s** (%d ürün)%s" % (t, m, " *(grup da eklendi)*" if mid_new else "", l,
-                                                leaf_count.get(d["yol"], 0), (" — " + d["neden"]) if d.get("neden") else ""))
-    w("\n### Boş kalan menü yaprakları (çıktıya alınmadı)\n")
-    w(", ".join(e.split(SEP, 1)[1] for e in empty_leaves) + "\n")
-
-    w("### Şüpheli yerleşimler\n")
-    if len(doubtful) > 60:
-        w("İlk 60 tanesi (toplam %d):\n" % len(doubtful))
-    w("| handle | başlık | yer | neden |")
-    w("|---|---|---|---|")
-    for p, path, why in doubtful[:60]:
-        w("| `%s` | %s | %s | %s |" % (p["handle"][:60], md_escape(p["title"][:60]), md_escape(path.split(SEP, 1)[1]), md_escape(why)))
+    w("## 2. Harf bantları\n")
+    w("| No | Bant | Harfler | Renk | Tür | Ürün | Satır | Pay |")
+    w("|---|---|---|---|---:|---:|---:|---:|")
+    toplam = sum(len(all_rows(f)) for (_, _, _, f) in all_fams) or 1
+    for bn in sorted({b["bant"]["no"] for b in bolumler}):
+        bs = [b for b in bolumler if b["bant"]["no"] == bn]
+        fs = [f for (b, _, _, f) in all_fams if b["bant"]["no"] == bn]
+        n = sum(len(all_rows(f)) for f in fs)
+        bt = bs[0]["bant"]
+        w("| %d | %s | %s | `%s` | %d | %d | %d | %%%.1f |" % (bn, bt["etiket"], bt["harfler"] or "—", bt["renk"], len(bs),
+                                                              len({r["handle"] for f in fs for r in all_rows(f)}), n, 100.0 * n / toplam))
     w("")
+    w("## 3. Türler (bölümler)\n")
+    w("| Bölüm no | Tür | Bant | Markalar | Ürün | Satır | Aile | Tahmini sayfa |")
+    w("|---|---|---|---|---:|---:|---:|---:|")
+    for b in bolumler:
+        fams = [f for (bb, _, _, f) in all_fams if bb is b]
+        prods = {r["handle"] for f in fams for r in all_rows(f)}
+        rows = sum(len(all_rows(f)) for f in fams)
+        pg = page_estimate(fams)[3] - 1
+        w("| `%s` | %s | %s | %s | %d | %d | %d | %d |" % (b["no"], md_escape(b["ad"]), b["bant"]["etiket"],
+                                                          md_escape(", ".join(g["ad"] for g in b["gruplar"])), len(prods), rows, len(fams), pg))
+    w("")
+    w("## 4. Shopify'da gözden geçirilebilecekler (katalog bunları olduğu gibi gösterir)\n")
+    notype = [p for p in placed if not p["type"]]
+    w("- Türü boş ürün: **%d**%s" % (len(notype), (" — " + "; ".join("`%s`" % p["handle"] for p in notype)) if notype else ""))
+    nobrand = [p for p in placed if not p["brand"]]
+    w("- Markası boş ürün: **%d**%s" % (len(nobrand), (" — " + "; ".join("`%s`" % p["handle"] for p in nobrand[:30])) if nobrand else ""))
+    tek = [b["ad"] for b in bolumler if b["tur"] and len({r["handle"] for g in b["gruplar"] for y in g["yapraklar"]
+                                                         for f in y["aileler"] for r in all_rows(f)}) == 1]
+    w("- Tek ürünlü tür: **%d** — %s" % (len(tek), ", ".join(tek)))
+    yt = yakin_adlar([p["type"] for p in placed], icerir=True)
+    w("- Yazımı çok yakın tür adları: **%d**%s" % (len(yt), "".join("\n  - \"%s\" ~ \"%s\" (%s)" % x for x in yt)))
+    ym = yakin_adlar([p["brand"] for p in placed])
+    w("- Yazımı çok yakın marka adları: **%d**%s\n" % (len(ym), "".join("\n  - \"%s\" ~ \"%s\" (%s)" % x for x in ym)))
 
-    w("## 3. Aileler\n")
+    w("## 5. Aileler\n")
     sizes = Counter()
     for (_, _, _, f) in all_fams:
         n = len(all_rows(f))
         sizes["1" if n == 1 else "2-3" if n <= 3 else "4-8" if n <= 8 else "9-20" if n <= 20 else "21-40" if n <= 40 else "41+"] += 1
     w("Satır sayısına göre aile dağılımı: " + ", ".join("%s satır: %d" % (k, sizes.get(k, 0)) for k in ["1", "2-3", "4-8", "9-20", "21-40", "41+"]) + "\n")
     w("### En büyük 15 aile\n")
-    w("| Aile | Marka | Yaprak | Şablon | Satır |")
+    w("| Aile | Marka | Tür | Şablon | Satır |")
     w("|---|---|---|---|---:|")
     for (b, g, y, f) in sorted(all_fams, key=lambda x: -len(all_rows(x[3])))[:15]:
-        w("| %s | %s | %s | %s | %d |" % (md_escape(f["baslik"]), f["marka"] or "—", y["ad"], f["sablon"], len(all_rows(f))))
+        w("| %s | %s | %s | %s | %d |" % (md_escape(f["baslik"]), g["ad"], b["ad"], f["sablon"], len(all_rows(f))))
     mixed = [(y, f) for (b, g, y, f) in all_fams if f["aile_turu"] == "karma"]
     w("\n### Karma (artan tekler) aileler: %d aile, %d satır\n" % (len(mixed), sum(len(f["satirlar"]) for _, f in mixed)))
     for y, f in sorted(mixed, key=lambda x: -len(x[1]["satirlar"]))[:8]:
-        w("- **%s** (%d): %s" % (y["ad"], len(f["satirlar"]), "; ".join(md_escape(r["etiket"]) for r in f["satirlar"][:5]) + ("…" if len(f["satirlar"]) > 5 else "")))
+        w("- **%s** (%d): %s" % (f["baslik"], len(f["satirlar"]), "; ".join(md_escape(r["etiket"]) for r in f["satirlar"][:5]) + ("…" if len(f["satirlar"]) > 5 else "")))
     w("")
 
-    w("## 4. Teknik tablo eşleşmesi\n")
+    w("## 6. Teknik tablo eşleşmesi\n")
     st = builder.spec_stats
     rows_tek = sum(1 for (_, _, _, f) in all_fams for r in all_rows(f) if r["teknik"])
     w("- `teknik` değeri olan satır: **%d**" % rows_tek)
@@ -2211,8 +1947,8 @@ def build_report(meta, bolumler, all_fams, placed, excluded, rule_count, doubtfu
     w("- Eşleme sırası: sütun başlığı = varyant adı → varyantın bir parçası → başlık varyant içinde geçiyor → aynı sayılar → "
       "sütunun sayıları varyantta sırayla geçiyor → sütun başlığı = stok kodu → tek sütun tüm satırlara.\n")
 
-    w("## 5. Veri kalitesi notları\n")
-    w("| Bölüm | Satır | SKU yok | Barkod yok | Koli içi yok |")
+    w("## 7. Veri kalitesi notları\n")
+    w("| Tür | Satır | SKU yok | Barkod yok | Koli içi yok |")
     w("|---|---:|---:|---:|---:|")
     for b in bolumler:
         rs = [r for (bb, _, _, f) in all_fams if bb is b for r in all_rows(f)]
@@ -2240,8 +1976,6 @@ def build_report(meta, bolumler, all_fams, placed, excluded, rule_count, doubtfu
     w("- Handle'ı SEO cümlesi olan ürün (%d, başlıkları temiz): ör. `%s`" % (len(seo_h), seo_h[0]["handle"] if seo_h else ""))
     generic = sum(1 for p in placed if p["brand"] in builder.generic_brands)
     w("- Markası 'Alaçam Dağıtım' olan %d ürün katalogda markasız (`marka: null`) gösteriliyor." % generic)
-    notype = [p["handle"] for p in placed if not p["type"]]
-    w("- Shopify türü boş ürün: %d (%s)." % (len(notype), ", ".join(notype[:8])))
     w("")
     round_report(w, builder, bolumler, all_fams)
     return "\n".join(L) + "\n"
@@ -2276,7 +2010,7 @@ def family_text(f, max_alt=4, max_rows=3):
 
 def round_report(w, builder, bolumler, all_fams):
     sim_before, sim_after = builder.sims
-    w("## 6. Bu tur: parçalanmanın azaltılması\n")
+    w("## 8. Aileleştirme: parçalanmanın azaltılması\n")
     before = [f for _, fs, _ in sim_before for f in fs]
     after = [lite(f) for (_, _, _, f) in all_fams]
     w("- Aile sayısı: önce **%d**, sonra **%d** (aile başı bloğu sayısı kadar azaldı)." % (len(before), len(after)))
@@ -2287,27 +2021,28 @@ def round_report(w, builder, bolumler, all_fams):
     sa = Counter(f["sablon"] for f in after)
     w("- Şablon (önce → sonra): " + ", ".join("%s %d → %d" % (k, sb[k], sa[k]) for k in ["liste", "vitrin", "teknik"]) + "\n")
     w("### Sayfa tahmini (akış simülasyonu)\n")
-    w("Ölçüler: 273 mm kullanılabilir sütun; liste aile başı 24 mm (≤3 satır ve tek görsel ise 12 mm), tablo başlığı 5, satır 5,2, "
+    w("Ölçüler: 262 mm kullanılabilir sütun; tür başlığı 22 mm (sayfanın son 40 mm'sinde başlamaz), marka başlığı 8 mm; "
+      "liste aile başı 24 mm (≤3 satır ve tek görsel ise 12 mm), tablo başlığı 5, satır 5,2, "
       "alt grup başlığı 6,5, aile sonrası 5 mm; vitrin başı 30 mm + iki sütun hücre çifti 16 mm; teknik 62 mm görsel + "
       "(6 + 5 + 5,2×satır) teknik tablo + aynısı ambalaj tablosu + 8 mm; aile başı sayfanın son 35 mm'sinde başlamaz; "
-      "yaprak sayfa kırmaz; her bölüm 1 açılış sayfası + yeni sayfa; +6 ön/arka.\n")
-    w("| Bölüm | Eski yöntem (satır/sayfa) | Simülasyon, bu turdan önce | Simülasyon, bu turdan sonra |")
+      "her bant 1 açılış sayfası + yeni sayfa; +%d ön/arka.\n" % ON_ARKA_SAYFA)
+    w("| Bant | Eski yöntem (satır/sayfa) | Simülasyon, aileleştirmeden önce | Simülasyon, aileleştirmeden sonra |")
     w("|---|---:|---:|---:|")
     tb = ta = to = 0
     for (name, fb, pb), (_, fa, pa) in zip(sim_before, sim_after):
         op = old_pages(fb)
         tb, ta, to = tb + pb, ta + pa, to + op
         w("| %s | %d | %d | %d |" % (name, op, pb, pa))
-    w("| **Toplam (+6 ön/arka)** | **%d** | **%d** | **%d** |\n" % (to + ON_ARKA_SAYFA, tb + ON_ARKA_SAYFA, ta + ON_ARKA_SAYFA))
+    w("| **Toplam (+%d ön/arka)** | **%d** | **%d** | **%d** |\n" % (ON_ARKA_SAYFA, to + ON_ARKA_SAYFA, tb + ON_ARKA_SAYFA, ta + ON_ARKA_SAYFA))
     w("Not: simülasyon aile başlarının, alt başlıkların ve sayfa sonu boşluklarının maliyetini sayar; eski yöntem saymıyordu. "
       "Bu yüzden simülasyon eski yöntemden yüksek çıkabilir; bu turun etkisi 'önce → sonra' sütunlarında okunmalı.\n")
 
     log = builder.log
     w("### Marka koleksiyonları (%d)\n" % len(log["koleksiyon"]))
-    w("Kural: bir yaprakta aynı markanın ≥3 küçük (≤4 satır) ve aynı şablonlu ailesi tek aileye alt grup olarak toplanır; "
-      "≥5 satırlı aileler ayrı kalır; marka ya da şablon karışmaz; 45 satırı aşan koleksiyon `tur_esleme.json > aile > "
+    w("Kural: bir tür + markada ≥3 küçük (≤4 satır) ve aynı şablonlu aile tek aileye alt grup olarak toplanır; "
+      "≥5 satırlı aileler ayrı kalır; şablon karışmaz; 45 satırı aşan koleksiyon `aile_kurallari.json > "
       "marka_koleksiyonu > bolme` anahtarlarıyla bölünür.\n")
-    w("| Koleksiyon | Yaprak | Şablon | Alt grup | Satır |")
+    w("| Koleksiyon | Tür › marka | Şablon | Alt grup | Satır |")
     w("|---|---|---|---:|---:|")
     for path, title, sab, subs, n in log["koleksiyon"]:
         w("| %s | %s | %s | %d: %s | %d |" % (md_escape(title), path.split(SEP)[-1], sab, len(subs),
@@ -2315,7 +2050,7 @@ def round_report(w, builder, bolumler, all_fams):
     if log["bolunemedi"]:
         w("\n45 satırı aşıp bölme anahtarı olmadığı için bütün bırakılanlar: " +
           "; ".join("%s / %s (%d satır)" % (p.split(SEP)[-1], m, n) for p, m, n in log["bolunemedi"]))
-    w("\n### Kaplama varyantları (Ekipman)\n")
+    w("\n### Kaplama varyantları (teknik tablosu aynı ürünler)\n")
     w("Birleşen (%d):\n" % len(log["kaplama_birlesti"]))
     for path, title, subs, n in log["kaplama_birlesti"]:
         w("- **%s** ← %s (%d satır)" % (title, ", ".join(subs), n))
@@ -2354,7 +2089,7 @@ def round_report(w, builder, bolumler, all_fams):
 
 def round3_report(w, builder, all_fams):
     log = builder.log
-    w("\n## 7. 3. tur: eksenler, tablo temizliği, tek satırlılar\n")
+    w("\n## 9. Eksenler, tablo temizliği, tek satırlılar\n")
     fam_ax = sum(1 for (_, _, _, f) in all_fams if f["eksenler"])
     alt_ax = sum(1 for (_, _, _, f) in all_fams for g in f["alt_gruplar"] if g.get("eksenler"))
     w("- **Eksenler (`eksenler`, satırda `eksen`):** %d aile + %d alt grup eksen aldı; seçenek adları katalog.json'daki "

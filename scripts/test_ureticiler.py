@@ -4,9 +4,11 @@
 Çalıştırma (proje kökünden):
     python3 -I scripts/test_ureticiler.py
 
-katalog_uret.kitap_uret ve web_uret.site_uret gerçek yapıyla ve bozulmuş yapılarla çağrılır.
-Beklenen: hiçbir durumda istisna yok, sayfa sayısı geçerli (kapak + içindekiler + her bölüm için açılış
-+ sipariş sayfası en az), her A4 sayfa sözleşmedeki kabı taşır, hiçbir satır kaybolmaz, dosya yazılmaz.
+katalog_uret.kitap_uret ve web_uret.site_uret gerçek yapıyla (veri/yedek/urunler.json -> yapi_kur), değişmiş Shopify
+verisinden kurulan yapılarla (yeni / kaybolan tür, 150 tür, 400 satırlı tür, türü ya da markası boş ürün) ve bozulmuş
+yapılarla çağrılır. Beklenen: hiçbir durumda istisna yok, sayfa sayısı geçerli (kapak + içindekiler + her harf bandı için
+açılış + marka dizini + sipariş sayfası en az), her A4 sayfa sözleşmedeki kabı taşır, içindekiler bütün türleri ve marka
+dizini bütün tür × marka çiftlerini sayfa numarasıyla verir, hiçbir satır kaybolmaz, dosya yazılmaz.
 Python 3.9, yalnızca standart kütüphane.
 """
 import copy
@@ -19,13 +21,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import bant as BT           # noqa: E402
 import katalog_uret as ku   # noqa: E402
 import web_uret as wu       # noqa: E402
+import yapi_kur             # noqa: E402
 
-YAPI = json.loads((ROOT / "veri" / "katalog_yapi.json").read_text(encoding="utf-8"))
-URUNLER = json.loads((ROOT / "veri" / "katalog.json").read_text(encoding="utf-8"))["products"]
+URUNLER = json.loads((ROOT / "veri" / "yedek" / "urunler.json").read_text(encoding="utf-8"))["urunler"]
+YAPI = yapi_kur.yapi_kur(URUNLER)
 
-SAYFA_RE = re.compile(r'<section class="sayfa[^"]*" id="s(\d+)" data-no="(\d+)" data-bolum="([^"]*)" style="--bolum:(#[0-9A-Fa-f]{6})')
+SAYFA_RE = re.compile(r'<section class="sayfa[^"]*" id="s(\d+)" data-no="(\d+)" data-bolum="([^"]*)"(?: data-bant="(\d)")? '
+                      r'style="--bolum:(#[0-9A-Fa-f]{6})')
 
 
 def ilk_aile(y):
@@ -49,6 +54,54 @@ def mut(fn):
     y = copy.deepcopy(YAPI)
     fn(y)
     return y
+
+
+def urun_vakasi(fn):
+    """Shopify verisi değişince: ürünler değiştirilir, yapı yapi_kur ile yeniden kurulur. -> (yapı, ürünler)"""
+    ur = copy.deepcopy(URUNLER)
+    ur = fn(ur) or ur
+    return yapi_kur.yapi_kur(ur), ur
+
+
+def u_yeni_tur(ur):
+    ur[3]["type"] = "Zeytinyağı"
+    ur[4]["type"] = "Ayran"
+
+
+def u_tur_kayboldu(ur):
+    return [p for p in ur if p.get("type") != "Şurup"]
+
+
+def u_tur_yeniden(ur):
+    for p in ur:
+        if p.get("type") == "Kapak":
+            p["type"] = "Bardak Kapağı"
+
+
+def u_bos_tur_marka(ur):
+    for p in ur[:40]:
+        p["type"] = ""
+    for p in ur[40:80]:
+        p["brand"] = ""
+
+
+def u_150_tur(ur):
+    harf = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ0Q"
+    for i, p in enumerate(ur):
+        p["type"] = "%s tür %03d" % (harf[(i % 150) % len(harf)], i % 150)
+
+
+def u_400_satir_tur(ur):
+    base = next(p for p in ur if len(p.get("rows") or []) == 1)
+    for i in range(400):
+        q = copy.deepcopy(base)
+        q["handle"] = "dev-tur-%03d" % i
+        q["title"] = "Dev ürün %d, %d ml" % (i, 100 + 50 * (i % 4))
+        q["type"], q["brand"] = "Dev Tür", "Marka %d" % (i % 3)
+        q["rows"] = [dict(q["rows"][0], id="dev-%d" % i, sku="DEV%03d" % i)]
+        ur.append(q)
+    p = next(p for p in ur if len(p.get("rows") or []) >= 2)     # bir ürün de 400 varyantlı
+    p["rows"] = [dict(p["rows"][0], id="var-%d" % i, traits="Çeşit %d" % i, sku="V%04d" % i) for i in range(400)]
 
 
 def m_bos_bolum(y):
@@ -165,6 +218,12 @@ def m_matris_yinelenen_hucre(y):
 
 VAKALAR = [
     ("gerçek yapı", lambda: copy.deepcopy(YAPI), URUNLER),
+    ("yeni tür", lambda: urun_vakasi(u_yeni_tur), None),
+    ("tür kayboldu", lambda: urun_vakasi(u_tur_kayboldu), None),
+    ("tür yeniden adlandırıldı", lambda: urun_vakasi(u_tur_yeniden), None),
+    ("türü/markası boş ürün", lambda: urun_vakasi(u_bos_tur_marka), None),
+    ("150 tür", lambda: urun_vakasi(u_150_tur), None),
+    ("400 satırlı tür", lambda: urun_vakasi(u_400_satir_tur), None),
     ("boş bölüm", lambda: mut(m_bos_bolum), URUNLER),
     ("satırsız aile", lambda: mut(m_satirsiz_aile), URUNLER),
     ("etiketsiz satır", lambda: mut(m_etiketsiz_satir), URUNLER),
@@ -200,21 +259,44 @@ def kontrol_kitap(ad, y, urunler, out):
         if k not in r:
             hatalar.append("anahtar yok: " + k)
     n_rows, n_secs = satir_sayisi(y)
+    t = ku.temiz_yapi(y)
+    n_bant = len({ku.sec_bant(s_)["no"] for s_ in t["bolumler"]})
     pages = SAYFA_RE.findall(r["html"])
     n = r["sayfa_sayisi"]
-    if n < 3 + n_secs:
-        hatalar.append("sayfa sayısı az: %d (bölüm %d)" % (n, n_secs))
+    if n < 4 + n_bant:
+        hatalar.append("sayfa sayısı az: %d (bant %d)" % (n, n_bant))
     if len(pages) != n:
         hatalar.append("kap sayısı %d != sayfa_sayisi %d" % (len(pages), n))
     if [int(p[0]) for p in pages] != list(range(1, n + 1)) or any(p[0] != p[1] for p in pages):
         hatalar.append("sayfa numaraları sıralı değil")
-    if pages and (pages[0][2] != "kapak" or pages[1][2] != "icindekiler" or pages[-1][2] != "siparis"):
-        hatalar.append("kapak/içindekiler/sipariş yerinde değil")
+    if pages and (pages[0][2] != "_kapak" or pages[1][2] != "_icindekiler" or pages[-1][2] != "_siparis" or pages[-2][2] != "_markalar"):
+        hatalar.append("kapak/içindekiler/marka dizini/sipariş yerinde değil")
+    if [p[3] for p in pages if p[2] == "_bant"] != [str(k) for k in sorted({ku.sec_bant(s_)["no"] for s_ in t["bolumler"]})]:
+        hatalar.append("bant açılışları eksik ya da sırasız")
+    for p in pages:
+        if p[2] and p[2][0] != "_":
+            b = next((s_ for s_ in t["bolumler"] if s_["no"] == p[2]), None)
+            if b is None or p[3] != str(ku.sec_bant(b)["no"]) or p[4].upper() != ku.sec_bant(b)["renk"].upper():
+                hatalar.append("içerik sayfası %s: tür/bant/renk tutarsız" % p[0])
+                break
     if len(r["dizin"]) != n_secs:
         hatalar.append("dizin %d != bölüm %d" % (len(r["dizin"]), n_secs))
+    if len(r.get("bantlar") or []) != n_bant:
+        hatalar.append("bantlar %d != %d" % (len(r.get("bantlar") or []), n_bant))
     for d in r["dizin"]:
-        if not (1 <= d["sayfa"] <= n) or not ku.renk_gecerli(d["renk"]):
+        if not (1 <= d["sayfa"] <= n) or not ku.renk_gecerli(d["renk"]) or d.get("bant") not in BT.BANT:
             hatalar.append("dizin girdisi geçersiz: " + d["no"])
+    # içindekiler: her tür bir kez; marka dizini: her tür × marka çifti bir kez
+    parca = re.split(r'(?=<section class="sayfa)', r["html"])
+    toc = "".join(x for x in parca if 'data-bolum="_icindekiler"' in x)
+    idx = "".join(x for x in parca if 'data-bolum="_markalar"' in x)
+    n_toc = len(re.findall(r'<li><a href="#s\d+"><span>', toc))
+    if n_toc != n_secs:
+        hatalar.append("içindekilerde %d tür != %d" % (n_toc, n_secs))
+    n_cift = sum(len(s_["gruplar"]) for s_ in t["bolumler"])
+    n_idx = len(re.findall(r'<li style="[^"]*"><a href="#s\d+"><u>', idx))
+    if n_idx != n_cift:
+        hatalar.append("marka dizininde %d satır != %d tür × marka" % (n_idx, n_cift))
     for a, p in r["aileler"].items():
         if not (1 <= p <= n):
             hatalar.append("aile sayfası geçersiz: " + a)
@@ -273,9 +355,13 @@ def kontrol_site(ad, y, urunler, out):
         if k not in r:
             hatalar.append("anahtar yok: " + k)
     t = ku.temiz_yapi(y)
-    for s in t["bolumler"]:
-        if "bolum-" + s["no"] not in r:
-            hatalar.append("bölüm parçası yok: " + s["no"])
+    for k in {ku.sec_bant(s_)["no"] for s_ in t["bolumler"]}:
+        if "bant-%d" % k not in r:
+            hatalar.append("bant parçası yok: %d" % k)
+    for s_ in t["bolumler"]:
+        if 'id="%s"' % ku.tur_kimligi(s_) not in r.get("bant-%d" % ku.sec_bant(s_)["no"], ""):
+            hatalar.append("tür çapası yok: " + s_["no"])
+            break
     try:
         idx = json.loads(r["arama"])
         n_rows, _ = satir_sayisi(y)
@@ -283,8 +369,8 @@ def kontrol_site(ad, y, urunler, out):
             hatalar.append("arama dizini satır %d != %d" % (len(idx["r"]), n_rows))
     except Exception as ex:
         hatalar.append("arama JSON değil: %s" % ex)
-    rows = sum(len(re.findall(r'class="r[" ]|class="vc r"|class="r"', v)) for k, v in r.items() if k.startswith("bolum-"))
-    out.append((ad, "site", len([k for k in r if k.startswith("bolum-")]), round(dt, 2), rows, hatalar))
+    rows = sum(len(re.findall(r'class="r[" ]|class="vc r"|class="r"', v)) for k, v in r.items() if k.startswith("bant-"))
+    out.append((ad, "site", len([k for k in r if k.startswith("bant-")]), round(dt, 2), rows, hatalar))
 
 
 def main():
@@ -292,6 +378,8 @@ def main():
     out = []
     for ad, yf, ur in VAKALAR:
         y = yf()
+        if ur is None and isinstance(y, tuple):
+            y, ur = y
         for fn in (kontrol_kitap, kontrol_site):
             try:
                 fn(ad, y, ur, out)

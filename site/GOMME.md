@@ -75,13 +75,18 @@ ad: `Katalog`, bağlantı: `https://KATALOG-ADRESI/` › **Kaydet**.
 |---|---|
 | `https://KATALOG-ADRESI/` | Sayfa çevirmeli katalog (kapak) |
 | `https://KATALOG-ADRESI/#s26` | 26. sayfa (`?s=26` de olur) |
-| `https://KATALOG-ADRESI/#b03` | 03. bölümün açılışı |
-| `https://KATALOG-ADRESI/liste.html` | Liste görünümü (arama, bölümler) |
-| `https://KATALOG-ADRESI/liste.html#/03` | Liste görünümünde 03. bölüm |
+| `https://KATALOG-ADRESI/#bant-3` | 3. harf bandının (K) açılışı; bantlar: 1 A–B, 2 C–J, 3 K, 4 L–P, 5 R–S, 6 Ş, 7 T–Z, 8 türü girilmemiş |
+| `https://KATALOG-ADRESI/#t-surup` | Bir ürün türünün başladığı sayfa (adres: Shopify'daki tür adının küçük harfli, Türkçe harfsiz yazımı) |
+| `https://KATALOG-ADRESI/liste.html` | Liste görünümü (arama, harf bantları ve türler) |
+| `https://KATALOG-ADRESI/liste.html#/b3` | Liste görünümünde 3. harf bandı (`liste.html?bant=3` de olur) |
+| `https://KATALOG-ADRESI/liste.html#/t/surup` | Liste görünümünde bir tür (`liste.html?tur=surup` de olur) |
 | `https://KATALOG-ADRESI/index.html?yazdir=1` | Yazdırma / PDF olarak kaydetme sayfası |
 
-Gömülü kodda da aynısı geçerlidir: `src="https://KATALOG-ADRESI/?gomulu=1#b03"` sayfayı doğrudan
-03. bölümle açar.
+Gömülü kodda da aynısı geçerlidir: `src="https://KATALOG-ADRESI/?gomulu=1#t-surup"` sayfayı doğrudan
+Şurup türüyle açar.
+
+Katalog Shopify'daki ürün türüne ve markaya göre dizilir: bir ürünün türünü ya da markasını Shopify'da değiştirmek
+onu katalogda yeni yerine taşır.
 
 Katalog çerez, takip ya da analiz kodu kullanmaz. Ürün görselleri Shopify'ın kendi görsel sunucusundan
 (`cdn.shopify.com`) gelir. Mağazada yapılan değişiklikler kataloğa birkaç dakika içinde kendiliğinden yansır.

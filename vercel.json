@@ -7,12 +7,12 @@
   "functions": {
     "api/katalog.py": {
       "maxDuration": 60,
-      "includeFiles": "{canli/**,scripts/*.py,veri/kaynak/site_menu.txt,veri/kaynak/tur_esleme.json,veri/kaynak/baslik_kelimeleri.json,veri/yedek/**,veri/kutu_olculeri.csv}",
+      "includeFiles": "{canli/**,scripts/*.py,veri/kaynak/aile_kurallari.json,veri/kaynak/baslik_kelimeleri.json,veri/yedek/**,veri/kutu_olculeri.csv}",
       "excludeFiles": "{site/**,marka/**,scripts/eski/**,scripts/test_*.py,veri/katalog.json,veri/katalog_yapi.json,veri/katalog_satirlar.csv,veri/kaynak/collection_members.json,veri/kaynak/missing_codes.json}"
     },
     "api/durum.py": {
       "maxDuration": 60,
-      "includeFiles": "{canli/**,scripts/*.py,veri/kaynak/site_menu.txt,veri/kaynak/tur_esleme.json,veri/kaynak/baslik_kelimeleri.json,veri/yedek/**,veri/kutu_olculeri.csv}",
+      "includeFiles": "{canli/**,scripts/*.py,veri/kaynak/aile_kurallari.json,veri/kaynak/baslik_kelimeleri.json,veri/yedek/**,veri/kutu_olculeri.csv}",
       "excludeFiles": "{site/**,marka/**,scripts/eski/**,scripts/test_*.py,veri/katalog.json,veri/katalog_yapi.json,veri/katalog_satirlar.csv,veri/kaynak/collection_members.json,veri/kaynak/missing_codes.json}"
     }
   },

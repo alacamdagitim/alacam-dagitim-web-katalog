@@ -1,12 +1,15 @@
 /* Alaçam katalog · liste görünümü kabuğu.
-   Parçaları /api/katalog?p=ana ve ?p=bolum-NN adreslerinden alır (JSON {html, css?} ya da text/html);
-   bölümler arası geçiş sayfa yenilemeden: #/ (ana), #/03 (bölüm), #/03/aile-kimligi (bölümde bir aile). */
+   Katalog Shopify ürün türüne (bölüm) ve markaya (grup) göre dizilir; türler baş harflerine göre 8 harf bandındadır.
+   Parçaları /api/katalog?p=ana ve ?p=bant-N adreslerinden alır (JSON {html, css?} ya da text/html);
+   geçiş sayfa yenilemeden: #/ (ana), #/b3 (bant), #/b3/t-kapak (banttaki bir tür), #/b3/aile-kimligi (bir aile),
+   #/t/kapak (türün bandı kendiliğinden bulunur). İlk yüklemede ?bant=3 ve ?tur=kapak da olur. */
 (function(){
 "use strict";
 var d=document,de=d.documentElement,W=window,qs=new URLSearchParams(location.search),GM=qs.get("gomulu")==="1";
 var API=de.getAttribute("data-api")||"/api/katalog";
 var PDF_DOSYA="/alacam-katalog.pdf";
-var icerik,parcaBellek={},simdiki=null,BOLUM_AD={};
+var icerik,parcaBellek={},simdiki=null,TUR_BANT=null;
+var BANT_AD={1:"A–B",2:"C–J",3:"K",4:"L–P",5:"R–S",6:"Ş",7:"T–Z",8:"Türü girilmemiş"};
 
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function fold(s){
@@ -16,14 +19,29 @@ function fold(s){
 
 /* ---------- yönlendirme ---------- */
 function rota(){
-  var h=location.hash||"";
-  var m=/^#\/(\d\d)?(?:\/(.+))?$/.exec(h);
-  if(m)return{bolum:m[1]||null,kimlik:m[2]?decodeURIComponent(m[2]):null};
-  if(h.length>1&&simdiki)return{bolum:simdiki.bolum,kimlik:decodeURIComponent(h.slice(1)),yerel:true};
-  return{bolum:null,kimlik:h.length>1?decodeURIComponent(h.slice(1)):null};
+  var h=location.hash||"",m;
+  if((m=/^#\/b(\d)(?:\/(.+))?$/.exec(h)))return{bant:+m[1],kimlik:m[2]?decodeURIComponent(m[2]):null};
+  if((m=/^#\/t\/([a-z0-9-]+)$/.exec(h)))return{tur:m[1]};
+  if(/^#\/(\d\d)?(\/.*)?$/.test(h))return{bant:null,kimlik:null};   // eski bölüm bağlantısı (#/03): ana sayfa
+  if(h.length>1&&simdiki)return{bant:simdiki.bant,kimlik:decodeURIComponent(h.slice(1)),yerel:true};
+  if(!h||h==="#"){
+    var qb=parseInt(qs.get("bant")||"",10),qt=qs.get("tur");
+    if(qb>=1&&qb<=8)return{bant:qb,kimlik:qt?"t-"+qt:null};
+    if(qt)return{tur:qt};
+  }
+  return{bant:null,kimlik:h.length>1?decodeURIComponent(h.slice(1)):null};
 }
-function rotaAdresi(bolum,kimlik){return"#/"+(bolum||"")+(kimlik?(bolum?"/":"")+encodeURIComponent(kimlik):"")}
-function bolumNo(href){var m=/(?:^|\/)(\d\d)-[^\/]*\.html(?:#(.*))?$/.exec(href);return m?{bolum:m[1],kimlik:m[2]||null}:null}
+function rotaAdresi(bant,kimlik){return bant?"#/b"+bant+(kimlik?"/"+encodeURIComponent(kimlik):""):"#/"+(kimlik?encodeURIComponent(kimlik):"")}
+function bantDosyasi(href){var m=/(?:^|\/)bant-(\d)\.html(?:#(.*))?$/.exec(href);return m?{bant:+m[1],kimlik:m[2]||null}:null}
+/* tür anahtarı -> bant: ana sayfadaki tür bağlantılarından (data-tur, data-bant) */
+function turBandi(tur){
+  if(TUR_BANT)return Promise.resolve(TUR_BANT[tur]||null);
+  return parcaGetir("ana").then(function(p){
+    var t=d.createElement("template");t.innerHTML=p.html;TUR_BANT={};
+    [].forEach.call(t.content.querySelectorAll("a[data-tur][data-bant]"),function(a){TUR_BANT[a.getAttribute("data-tur")]=+a.getAttribute("data-bant")});
+    return TUR_BANT[tur]||null;
+  });
+}
 
 /* ---------- parça yükleme ---------- */
 function parcaGetir(p){
@@ -49,8 +67,8 @@ function parcaHazirla(p){
   // bağlantıları kabuğa uyarla
   [].forEach.call(kap.querySelectorAll("a[href]"),function(a){
     var h=a.getAttribute("href")||"";
-    var b=bolumNo(h);
-    if(b){a.setAttribute("href",rotaAdresi(b.bolum,b.kimlik));return}
+    var b=bantDosyasi(h);
+    if(b){a.setAttribute("href",rotaAdresi(b.bant,b.kimlik));return}
     if(/^(\.\/)?index\.html(#.*)?$/.test(h)){a.setAttribute("href","#/");return}
     if(/\.pdf(\?|#|$)/i.test(h)&&!/^https?:/i.test(h)){a.setAttribute("href",pdfAdresi());a.removeAttribute("download");a.target="_blank";a.rel="noopener";return}
     if(/^https?:/i.test(h)){a.target="_blank";if(!/noopener/.test(a.rel||""))a.rel=((a.rel||"")+" noopener").trim()}
@@ -73,11 +91,18 @@ function cssYukle(){
 }
 function yukleniyor(){icerik.innerHTML='<div class="w l-yuk" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="vh" role="status">Yükleniyor…</p>'}
 function hata(e,yeniden){
-  icerik.innerHTML='<div class="w l-hata" role="alert"><h2>Bu bölüm şu an yüklenemedi</h2><p>Bağlantınızı kontrol edip yeniden deneyin. Ürünlerin tamamı mağazamızda da yer alıyor.</p><button type="button">Tekrar dene</button> <a class="mg" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=web" target="_blank" rel="noopener">Mağazaya git ↗</a><p class="sr-say">'+esc(e&&e.message||"")+'</p></div>';
+  icerik.innerHTML='<div class="w l-hata" role="alert"><h2>Bu sayfa şu an yüklenemedi</h2><p>Bağlantınızı kontrol edip yeniden deneyin. Ürünlerin tamamı mağazamızda da yer alıyor.</p><button type="button">Tekrar dene</button> <a class="mg" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=web" target="_blank" rel="noopener">Mağazaya git ↗</a><p class="sr-say">'+esc(e&&e.message||"")+'</p></div>';
   icerik.querySelector("button").addEventListener("click",yeniden);
 }
 function goster(r,ilk){
-  var p=r.bolum?"bolum-"+r.bolum:"ana";
+  if(r.tur){   // tür bağlantısı: bandını bul, o bandın sayfasında türün başlığına git
+    return turBandi(r.tur).then(function(b){
+      var hedef=b?rotaAdresi(b,"t-"+r.tur):"#/";
+      try{history.replaceState(null,"",location.pathname+location.search+hedef)}catch(e){}
+      return goster(b?{bant:b,kimlik:"t-"+r.tur}:{bant:null,kimlik:null},ilk);
+    },function(e){hata(e,function(){goster(r,ilk)})});
+  }
+  var p=r.bant?"bant-"+r.bant:"ana";
   if(simdiki&&simdiki.p===p){kimligeGit(r.kimlik,!ilk);return Promise.resolve()}
   if(!parcaBellek[p])yukleniyor();
   return Promise.all([parcaGetir(p),cssYukle()]).then(function(x){var parca=x[0];
@@ -85,10 +110,9 @@ function goster(r,ilk){
     var st=d.getElementById("l-parca-css");
     if(h.css){if(!st){st=d.createElement("style");st.id="l-parca-css";d.head.appendChild(st)}st.textContent=h.css}else if(st)st.textContent="";
     icerik.innerHTML="";icerik.appendChild(h.dugum);
-    simdiki={p:p,bolum:r.bolum};
-    d.body.className=r.bolum?"p-sec":"p-ix";
-    var h1=icerik.querySelector("h1");
-    d.title=(r.bolum&&h1?r.bolum+" "+h1.textContent.trim()+" · ":"")+"Alaçam Ürün Kataloğu 2027";
+    simdiki={p:p,bant:r.bant};
+    d.body.className=r.bant?"p-sec":"p-ix";
+    d.title=(r.bant?(BANT_AD[r.bant]||"")+" · ":"")+"Alaçam Ürün Kataloğu 2027";
     $kitap();
     navKur();
     if(r.kimlik)kimligeGit(r.kimlik,false);
@@ -114,10 +138,10 @@ function navKur(){
 }
 mq.addEventListener?mq.addEventListener("change",function(){var nv=d.getElementById("nv");if(nv)nv.open=mq.matches}):0;
 
-/* kitap görünümü bağlantısı: bulunulan bölümün açılışına (#b03) */
+/* kitap görünümü bağlantısı: bulunulan bandın açılışına (#bant-3) */
 function $kitap(){
   var a=d.getElementById("l-kitap");
-  a.href="index.html"+(GM?"?gomulu=1":"")+(simdiki&&simdiki.bolum?"#b"+simdiki.bolum:"");
+  a.href="index.html"+(GM?"?gomulu=1":"")+(simdiki&&simdiki.bant?"#bant-"+simdiki.bant:"");
 }
 
 /* ---------- arama (web/katalog.js uyarlaması; bütün sonuçlar gösterilebilir) ---------- */
@@ -125,7 +149,6 @@ var IDX=null,yuk=null,inp,pan,res=[],act=-1,MAX=30,tumu=false;
 function getIdx(){
   if(!yuk)yuk=fetch(API+"?p=arama",{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(j){
     var F=j.f.map(function(f){return{s:f[0],id:f[1],t:f[2],b:f[3],l:f[4],k:" "+fold(f[2]+" "+f[3])+" ",x:" "+fold(f[4]+" "+j.s[f[0]][1])+" "}});
-    j.s.forEach(function(s){BOLUM_AD[s[0]]=s[1]});
     IDX={s:j.s,f:F,r:j.r.map(function(r,i){
       var c=(r[3]||"").replace(/[^0-9A-Za-z]/g,"");
       return{f:F[r[0]],a:r[1],b:r[2],sku:r[3],bc:r[4],o:i,k:" "+fold(r[1]+" "+r[2]+" "+r[3]+" "+r[4]+" "+c)+" "};
@@ -156,7 +179,7 @@ function search(q){
   out.sort(function(a,b){return b.sc-a.sc||a.r.o-b.r.o});
   return out;
 }
-function href(r){return rotaAdresi(IDX.s[r.f.s][0],r.f.id)}
+function href(r){var s=IDX.s[r.f.s];return rotaAdresi(+s[3]||null,r.f.id)}
 function render(q){
   if(!IDX)return;
   if(!fold(q)){close();return}
@@ -166,7 +189,7 @@ function render(q){
   if(tumu&&all.length>MAX)h+='<p class="sr-say">'+all.length+' sonucun tamamı</p>';
   Object.keys(g).map(Number).sort(function(a,b){return a-b}).forEach(function(s){
     var sec=IDX.s[s];
-    h+='<div class="sr-h" role="presentation"><span>'+esc(sec[0]+" "+sec[1])+'</span><span>'+g[s].length+'</span></div>';
+    h+='<div class="sr-h" role="presentation"><span>'+esc(sec[1])+'</span><span>'+g[s].length+'</span></div>';
     g[s].forEach(function(r){
       var n=res.length;res.push(r);
       var lab=r.a||r.f.t,meta=[r.f.t,r.sku,r.bc].filter(Boolean);
@@ -244,7 +267,7 @@ function tik(e){
   if(h[0]==="#"&&h[1]!=="/"&&h.length>1){   // sayfa içi çapa: rotayı koru
     e.preventDefault();
     var k=decodeURIComponent(h.slice(1));
-    try{history.replaceState(null,"",location.pathname+location.search+rotaAdresi(simdiki&&simdiki.bolum,k))}catch(x){}
+    try{history.replaceState(null,"",location.pathname+location.search+rotaAdresi(simdiki&&simdiki.bant,k))}catch(x){}
     kimligeGit(k,true);
   }
 }
@@ -274,21 +297,22 @@ function testi(){
   var r={adimlar:[],hatalar:W.__hatalar};
   function not(ad,ok,ek){r.adimlar.push({ad:ad,ok:!!ok,ek:ek})}
   function bekle(ms){return new Promise(function(ok){setTimeout(ok,ms)})}
-  not("ana",!!icerik.querySelector(".bl"),{bolum:icerik.querySelectorAll(".bl a").length});
-  var a=icerik.querySelector('.bl a[href^="#/"]');
+  not("ana",!!icerik.querySelector(".bl"),{bant:icerik.querySelectorAll(".bx-h").length,tur:icerik.querySelectorAll("a[data-tur]").length});
+  var a=icerik.querySelector('.bx-h[href^="#/b"]');
   if(a)a.click();
-  bekle(1200).then(function(){
-    not("bölüm 01",simdiki&&simdiki.bolum==="01"&&!!icerik.querySelector(".fm"),{aile:icerik.querySelectorAll(".fm").length,hash:location.hash});
-    location.hash="#/03";return bekle(1200);
+  bekle(1500).then(function(){
+    not("bant 1",simdiki&&simdiki.bant===1&&!!icerik.querySelector(".fm")&&!!icerik.querySelector(".tu"),{aile:icerik.querySelectorAll(".fm").length,tur:icerik.querySelectorAll(".tu").length,hash:location.hash});
+    location.hash="#/t/kapak";return bekle(1800);
   }).then(function(){
-    not("bölüm 03",simdiki&&simdiki.bolum==="03",{baslik:d.title});
+    var t=d.getElementById("t-kapak");
+    not("tür bağlantısı #/t/kapak",simdiki&&simdiki.bant===3&&!!t&&Math.abs(t.getBoundingClientRect().top)<60,{hash:location.hash,baslik:d.title,top:t&&Math.round(t.getBoundingClientRect().top)});
     inp.value="bardak";tumu=false;return getIdx().then(function(){render("bardak")});
   }).then(function(){
     var b=d.getElementById("sr-tumu");var ilk=res.length;if(b)b.click();
     not("arama tümü",!!b&&res.length>ilk,{once:ilk,sonra:res.length});
-    var o=d.getElementById("so-5");if(o)go(o);return bekle(1500);
+    var o=d.getElementById("so-5");if(o)go(o);return bekle(1800);
   }).then(function(){
-    not("sonuca git",/^#\/\d\d\/.+/.test(location.hash),{hash:location.hash,hit:d.querySelectorAll(".fm.hit").length});
+    not("sonuca git",/^#\/b\d\/.+/.test(location.hash)&&d.querySelectorAll(".fm.hit").length>0,{hash:location.hash,hit:d.querySelectorAll(".fm.hit").length});
     var im=icerik.querySelector(".fm img");if(im)im.click();return bekle(300);
   }).then(function(){
     var g=W.AlacamGaleri.durum();not("galeri",g.acik,g);W.AlacamGaleri.kapat();

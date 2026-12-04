@@ -148,7 +148,7 @@ class Magaza:
                     for c in p["cids"] if c in self.kollar]
             parca, pi = self._sayfa(cols, d.get("after"), 250)
             return {"product": {"collections": {"pageInfo": pi, "nodes": parca}}}, 252
-        if ad in ("KatalogTopluListe", "KatalogToplu", "KatalogMenu", "KatalogTopluSimdiki"):
+        if ad in ("KatalogTopluListe", "KatalogToplu", "KatalogTopluSimdiki"):   # menü artık hiç okunmaz
             raise shopify.ShopifyHatasi("access_denied", "", "ACCESS_DENIED: Access denied for %s field." % ad)
         raise AssertionError("bilinmeyen sorgu %s" % ad)
 
@@ -334,10 +334,58 @@ class Esitleme(unittest.TestCase):
         self.assertEqual(len(h["urun-21"]["rows"]), 14)
         self.assertEqual(len(h["urun-42"]["rows"]), 30)   # 25'ten fazla varyant: ayrı sayfadan okundu
 
+    def test_tur_ve_marka_degisiklikleri_yapiya_yansir(self):
+        """Shopify'da tür / marka değişince eşitlenen veriden kurulan yapı yalnız tür ve markayı izler:
+        yeni tür yeni bölüm, boşalan tür kaybolur, yeniden adlandırılan tür yeni adıyla, boş tür ve boş marka en sonda."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import yapi_kur
+
+        def yapi(r):
+            y = yapi_kur.yapi_kur(r["urunler"])
+            self.assertTrue(y["meta"]["kontrol"]["tamam"])
+            return y
+
+        def turler(y):
+            return [b["ad"] for b in y["bolumler"]]
+        r = self.sicak()
+        y0 = yapi(r)
+        self.assertEqual(turler(y0), ["Tür %d" % i for i in range(9)])
+        aktif = sorted(pid for pid, p in self.m.urunler.items() if p["status"] == "ACTIVE")
+        self.m.dokun(aktif[0], productType="Zeytinyağı")                        # yeni tür
+        for pid in aktif:                                                        # "Tür 3" yeniden adlandırıldı
+            if self.m.urunler[pid]["productType"] == "Tür 3":
+                self.m.dokun(pid, productType="Çay Bardağı")
+        for pid in aktif:                                                        # "Tür 7" boşaldı (ürünleri başka türe)
+            if self.m.urunler[pid]["productType"] == "Tür 7":
+                self.m.dokun(pid, productType="Tür 8")
+        self.m.dokun(aktif[1], productType="")                                   # türü boş
+        self.m.dokun(aktif[2], vendor="")                                        # markası boş
+        r2 = self.adim(r)
+        self.assertEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))
+        y = yapi(r2)
+        ad = turler(y)
+        self.assertIn("Zeytinyağı", ad)
+        self.assertIn("Çay Bardağı", ad)
+        self.assertNotIn("Tür 3", ad)
+        self.assertNotIn("Tür 7", ad)
+        self.assertEqual(ad[-1], "Türü girilmemiş ürünler")
+        self.assertLess(ad.index("Çay Bardağı"), ad.index("Tür 0"))             # Ç, T'den önce (bant 2 < bant 7)
+        self.assertLess(ad.index("Tür 8"), ad.index("Zeytinyağı"))
+        no0 = {b["ad"]: b["no"] for b in y0["bolumler"]}
+        for b in y["bolumler"]:                                                  # kalan türlerin URL anahtarı değişmez
+            if b["ad"] in no0:
+                self.assertEqual(b["no"], no0[b["ad"]])
+        p2 = self.m.urunler[aktif[2]]
+        b2 = next(b for b in y["bolumler"] if b["tur"] == p2["productType"])
+        self.assertEqual(b2["gruplar"][-1]["ad"], "Markasız")
+        self.assertEqual(len({r_["handle"] for b in y["bolumler"] for g in b["gruplar"] for yy in g["yapraklar"]
+                              for f in yy["aileler"] for r_ in f["satirlar"] + [x for a in f["alt_gruplar"] for x in a["satirlar"]]}),
+                         len(r2["urunler"]))
+
     # --- derle.veri_al ile
     def test_veri_al_hata_olursa_taban_korunur_istisna_yok(self):
         r = self.sicak()
-        taban = dict(r, menu_metni=None, zaman="x", surum="s")
+        taban = dict(r, zaman="x", surum="s")
         eski = (derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci)
         try:
             derle.shopify.ayar_var = lambda env=None: True
