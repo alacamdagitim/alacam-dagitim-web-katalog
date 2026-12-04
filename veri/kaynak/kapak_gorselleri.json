@@ -1,9 +1,9 @@
 {
- "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
+ "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-04T16:01:58",
-  "aday": 1302,
-  "gecen": 923,
+  "zaman": "2026-12-04T22:08:27",
+  "aday": 1301,
+  "gecen": 922,
   "elenen": 379,
   "esik": {
    "beyaz_kanal": 247,
@@ -15,7 +15,7 @@
     0.72
    ]
   },
-  "sure_sn": 90.7
+  "sure_sn": 0.0
  },
  "kapak": [
   {
@@ -654,11 +654,6 @@
    "handle": "4-bolmeli-kademeli-karton-bardak-standi",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/4-bolmeli-kademeli-karton-bardak-standi-16-oz.webp?v=1795973596",
    "puan": 99.38
-  },
-  {
-   "handle": "rins-standart-bulasik-makinesi-parlaticisi-20-kg",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rins-standart-bulasik-makinesi-parlaticisi-20-kg.png?v=1795966422",
-   "puan": 99.37
   },
   {
    "handle": "arnes-8-oz-kraft-karton-bardak",
