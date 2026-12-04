@@ -1087,6 +1087,18 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 WEB_TEMA_CSS = {
     "secki": "",
     "canli": "",
+    "atmosfer": r"""
+/* atmosfer v3 (H.12): her satır görselle başlar (yer tutucu kum zeminli), sakin bağlantı işareti, kitapla aynı metin renkleri */
+:root{--i:#16181D;--s:#5F646E;--l:#E6E3DA;--z:#F7F5EF}
+body{color:#16181D}
+.lt td.im .ti{border:0}
+.lt td.go a{color:#7A7F89}
+.lt th{color:#5F646E}
+.lt td{color:#3A3E47}
+.lt td.sk,.lt th.nm{color:#16181D}
+.lt th.nm2 small{color:#5F646E}
+.br{color:#5F646E}
+""",
     "klasik": r"""
 /* klasik: renkli tablo başlık çubukları, zebra satırlar, büyük harfli başlıklar */
 .tu{clip-path:none;border-left:6px solid var(--i)}

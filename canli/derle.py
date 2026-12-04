@@ -446,7 +446,8 @@ def ornek(veri, tema=None, kapak=None, renk=None):
         if m:
             sayfalar[int(m.group(1))] = sec
     secim = [(a, o.get(a)) for a in ("kapak", "acilis", "icerik", "tur", "kenar", "surup", "siparis", "baz", "fo", "davinci", "cift", "dar",
-                                     "barsos", "teknik") if o.get(a) in sayfalar]
+                                     "barsos", "teknik", "kadeh", "poli", "kahve", "matris", "baharat", "torba", "anka")
+             if o.get(a) in sayfalar]
     if not secim and sayfalar:
         nos = sorted(sayfalar)
         secim = [("kapak", nos[0]), ("siparis", nos[-1])]

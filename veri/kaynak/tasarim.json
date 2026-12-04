@@ -1,9 +1,9 @@
 {
-  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel. Kapaklar: cerceve, raf, atmosfer, sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: marka, sakin, gecis, canli (ve klasik). 'atmosfer' içinde: kapak ve sipariş sayfasının ortam fotoğrafı (ürün handle'ı), kapakta kullanılmayacak fotoğraflar (kapak_haric) ve atmosfer olarak kullanılmayacak ürünler. Karşılaştırma: /tasarimlar.html",
+  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel. Kapaklar: cerceve, raf, atmosfer, sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: uclu, marka, sakin, gecis, canli (ve klasik). 'atmosfer' içinde: sipariş sayfasının ve (kapak=cerceve / atmosfer seçilirse) kapağın ortam fotoğrafı (ürün handle'ı), kapakta kullanılmayacak fotoğraflar (kapak_haric) ve atmosfer olarak kullanılmayacak ürünler. Karşılaştırma: /tasarimlar.html",
   "varsayilan": "atmosfer",
   "atmosfer": {
-    "kapak": "cerceve",
-    "renk": "marka",
+    "kapak": "sade",
+    "renk": "uclu",
     "kapak_gorseli": "3-bolmeli-karton-bardaklik-ve-2-li-tek-yuvali-karistirici-ve-seker-endustriyel-mutfak-kahve-aksesuar-duzenleyici-siyah-cok-bolmeli-kafeofis-kahve-standi",
     "kapak_haric": ["rubikap-festival-bira-polikarbonat-bardagi"],
     "siparis_gorseli": "rubikap-exclusive-prisma-kokteyl-polikarbonat-bardagi",

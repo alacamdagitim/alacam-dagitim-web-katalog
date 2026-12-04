@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alaçam Dağıtım · Ürün Kataloğu 2027 · Tasarım seçenekleri</title>
-<meta name="description" content="Alaçam Dağıtım ürün kataloğunun tasarım seçenekleri: Rubikap'tan esinlenen üç düzen, Seçki, kapak ve renk seçenekleri, önceki temalar.">
+<meta name="description" content="Alaçam Dağıtım ürün kataloğunun tasarım seçenekleri: Atmosfer v3 (önerilen), v2 ile karşılaştırma, Rubikap'tan esinlenen üç düzen, Seçki, kapak ve renk seçenekleri, önceki temalar.">
 <meta name="theme-color" content="#111111">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -107,7 +107,7 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 <main class="w" id="main">
   <section class="giris">
     <h1>Tasarım seçenekleri</h1>
-    <p>Aynı canlı veri, birkaç tasarım. Önerimiz <b>Atmosfer v2</b>: içerik yalnız satır; az sütunlu aileler sayfanın soluna, 110 mm'lik dar kolona dizilir, sağdaki 65 mm'lik kolonda o satırlardan bir ürün büyük görseli ve künyesiyle (stok kodu, ad, ölçü, ambalaj, barkod) öne çıkar. Kapakta tipografi üstte; fotoğraf ortada, kare. Altında kapak fotoğrafı adayları ve Rubikap'tan esinlenen diğer üç düzen; önceki seçenekler en altta kapalı. Bir sayfaya tıklayınca katalog o seçimle, o sayfada açılır; her seçeneğin adres parametreleri altında yazılı.</p>
+    <p>Aynı canlı veri, birkaç tasarım. Önerimiz <b>Atmosfer v3</b>: sarı zeminli, büyük eğik A'lı kapak; her satır kendi kare görseliyle başlar; tür renkli bir bantla açılır (ürün kareleri ve türün QR'ı, büyük türlerde üstte ortam fotoğrafı); az sütunlu aileler dar kolonda, sağda bir ürün kum zeminli kutuda, ortalı ve künyesiyle öne çıkar. Tek çizgi türü (ince satır kılı), üç renk ailesi (A–B, L–P, T–Z sarı; C–J, R–S petrol; K, Ş kiremit). Altında karşılaştırma için v2'nin sayfaları, Rubikap'tan esinlenen diğer üç düzen; önceki seçenekler (v2'nin çerçeve ve raf kapakları dahil) en altta kapalı. Bir sayfaya tıklayınca katalog o seçimle, o sayfada açılır; her seçeneğin adres parametreleri altında yazılı.</p>
   </section>
   <div id="pano"><p class="yuk" style="height:120px">Yükleniyor…</p></div>
   <p class="alt">Varsayılan seçim <code>veri/kaynak/tasarim.json</code> dosyasında: <code>"varsayilan"</code> (tema) ve temanın <code>{"kapak": …, "renk": …}</code> seçimi; Atmosfer'in kapak ve sipariş fotoğrafı ve atmosfer olarak kullanılmayacak görseller de orada. Adresle: <code>index.html?tema=atmosfer&amp;renk=sakin</code>; liste görünümünde <code>liste.html?tema=atmosfer&amp;renk=sakin</code>; gömülü <code>&amp;gomulu=1</code>, baskı <code>&amp;yazdir=1</code>.</p>
@@ -118,7 +118,12 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 var d=document,API=d.documentElement.getAttribute("data-api")||"/api/katalog";
 var GM=/[?&]gomulu=1(&|$)/.test(location.search);
 var AD={kapak:"Kapak",acilis:"Bant açılışı",icerik:"İçerik, birkaç marka",tur:"Tür açılışı, fotoğraf bandı",kenar:"Kenarda ürünler",surup:"Şurup",siparis:"Sipariş ve iletişim",
-  raf:"Kapak: raf",baz:"Unicomix bazları, FO Madame Sorrel",davinci:"DaVinci Gourmet şurupları",cift:"Çift panel",barsos:"Bar Sos, dört marka",teknik:"Teknik föy ve demlik",dar:"Dar kolon, tam panel"};
+  raf:"Kapak: raf",baz:"Unicomix bazları, FO Madame Sorrel",davinci:"DaVinci Gourmet şurupları",cift:"Çift panel",barsos:"Bar Sos, dört marka",teknik:"Teknik föy ve demlik",dar:"Dar kolon, tam panel",
+  cerceve:"Kapak: çerçeve",kadeh:"Kadeh: fotoğraf ve bant",poli:"Devam sayfası, her satır görselli",kahve:"Kahve: kum kutuda öne çıkan ürün",matris:"Baskılı karton bardak, matris",
+  baharat:"Baharat, iki sütun",torba:"Torba: aileler boşlukla ayrılır",anka:"Çay kazanları, teknik föy"};
+/* v2 (karşılaştırma): yayından önceki sayfaların görüntüleri (site/v2-ornek/) */
+var V2_ORNEK=[["s1.jpg","Kapak: çerçeve","1"],["s3.jpg","Bant açılışı (A–B)","3"],["s48.jpg","Kahve, vurgu panelleri","48"],["s59.jpg","Baskılı karton bardak","59"],
+  ["s82.jpg","Pastacılık, PET Bardak","82"],["s90.jpg","Polikarbonat Bardak açılışı","90"],["s141.jpg","Torba","141"]];
 /* çerçeve kapağın fotoğraf adayları: yerelde üretilmiş kapak görüntüleri (site/kapak-adaylari/); seçim veri/kaynak/tasarim.json > atmosfer > kapak_gorseli */
 var KAPAK_ADAY=[
   ["aday-1.jpg","3-bolmeli-karton-bardaklik-ve-2-li-tek-yuvali-karistirici-ve-seker-endustriyel-mutfak-kahve-aksesuar-duzenleyici-siyah-cok-bolmeli-kafeofis-kahve-standi","Kafede siyah bardak standı"],
@@ -176,7 +181,7 @@ function blok(cls,baslik,ek,aciklama,s,dugme){
 function kur(j){
   var pano=d.getElementById("pano");pano.innerHTML="";
   var T={},K={},P={};(j.temalar||[]).forEach(function(t){T[t.ad]=t});(j.kapaklar||[]).forEach(function(t){K[t.ad]=t});(j.paletler||[]).forEach(function(t){P[t.ad]=t});
-  var v=j.varsayilan||{tema:"atmosfer",kapak:"cerceve",renk:"marka"};
+  var v=j.varsayilan||{tema:"atmosfer",kapak:"sade",renk:"uclu"};
   function satirBlok(ad,cls,sayfalar,izc,ek){
     var t=T[ad];if(!t)return null;
     var s={tema:ad,kapak:t.kapak,renk:t.renk},s2={tema:ad,kapak:t.kapak,renk:"sakin"};
@@ -188,19 +193,14 @@ function kur(j){
     doldur(g,s,function(o){b.querySelector(".n").textContent=o.sayfa_sayisi?o.sayfa_sayisi+" sayfa":""});
     return b;
   }
-  /* 1. Önerilen: Atmosfer v2 (çerçeve kapak, raf kapak, bant açılışı, şartnamenin içerik sayfaları, sipariş) */
-  var a1=satirBlok("atmosfer","bl--ana",["kapak","acilis","baz","davinci","cift","barsos","teknik"],"iz--4",'<em class="on">Önerilen</em> v2');
-  if(a1){
-    pano.appendChild(a1);
-    var ta=T.atmosfer,sr={tema:"atmosfer",kapak:"raf",renk:ta.renk},kr=d.createElement("div");kr.className="ayri";kr.style.display="contents";
-    kr.innerHTML=fig(sr,"kapak").replace('<span>'+AD.kapak+'</span>','<span>'+AD.raf+' <code>kapak=raf</code></span>');
-    var g1=a1.querySelector(".iz");g1.insertBefore(kr,g1.children[1]||null);doldur(kr,sr);
-    /* kapak fotoğrafı adayları */
-    var ka=blok("","Kapak fotoğrafı adayları","",'Çerçeve kapağın 104 × 104 mm fotoğrafı için altı aday (kareye yakın, puanı 78 ve üstü ortam fotoğrafları; bugünkü bira bardağı fotoğrafı çıkarıldı). Seçim: <code>veri/kaynak/tasarim.json</code> &gt; <code>atmosfer</code> &gt; <code>kapak_gorseli</code> (ürün handle\'ı). İlki şu an varsayılan; açılış sayfaları sıradaki fotoğrafı alır.',null,false);
-    var g2=d.createElement("div");g2.className="iz iz--6";
-    g2.innerHTML=KAPAK_ADAY.map(function(x,i){return'<figure class="mp"><a href="kapak-adaylari/'+x[0]+'"><div class="mp-k"><img src="kapak-adaylari/'+x[0]+'" width="620" height="877" alt="Çerçeve kapak, aday '+(i+1)+': '+esc(x[2])+'" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover"></div><figcaption><span>'+(i+1)+'. '+esc(x[2])+(i===0?' <em class="vs">Varsayılan</em>':"")+'</span><i title="'+esc(x[1])+'">'+esc(x[1].length>34?x[1].slice(0,32)+"…":x[1])+'</i></figcaption></a></figure>'}).join("");
-    ka.appendChild(g2);pano.appendChild(ka);
-  }
+  /* 1. Önerilen: Atmosfer v3 (sarı kapak, bant açılışı, şartnamenin kabul sayfaları, sipariş) */
+  var a1=satirBlok("atmosfer","bl--ana",["kapak","acilis","barsos","kadeh","poli","kahve","davinci","anka","matris","baharat","torba","siparis"],"iz--4",'<em class="on">Önerilen</em> v3');
+  if(a1)pano.appendChild(a1);
+  /* 2. Atmosfer v2: karşılaştırma için önceki yayının sayfaları (görüntü) */
+  var v2=blok("","Atmosfer v2 <small>karşılaştırma için</small>","",'v3\'ten önceki yayın: çerçeve kapak, gri bant açılışı, siyah aile çizgileri, birleşik görsel hücreleri, sola yaslı panel görselleri. Görüntüler (v3 yayınından hemen önce alındı); sayfa numaraları v2\'nin numaraları.',null,false);
+  var gv=d.createElement("div");gv.className="iz iz--4";
+  gv.innerHTML=V2_ORNEK.map(function(x){return'<figure class="mp"><a href="v2-ornek/'+x[0]+'"><div class="mp-k"><img src="v2-ornek/'+x[0]+'" width="760" height="1075" alt="Atmosfer v2, '+esc(x[1])+'" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover"></div><figcaption><span>'+esc(x[1])+'</span><i>v2 · sayfa '+x[2]+'</i></figcaption></a></figure>'}).join("");
+  v2.appendChild(gv);pano.appendChild(v2);
   /* 2. Rubikap'tan esinlenen diğer seçenekler */
   var rb=d.createElement("section");rb.className="bl bl--rb";
   rb.innerHTML='<div class="bl-b"><div><h2>Rubikap\'tan esinlenen diğer seçenekler</h2><p>Aynı dil: tek vurgu rengi, ince gri üst şerit, kalın alt şerit, bol beyaz alan; gri zeminli bant açılışları, iki ağırlıklı başlıklar. Varsayılan renk siyah ve sarı (<code>renk=marka</code>); <code>renk=sakin</code> ile de açılabilir.</p></div></div>';
@@ -211,13 +211,24 @@ function kur(j){
   });
   /* 3. önceki seçenekler (kapalı; açılınca yüklenir): Seçki, kapaklar, renkler, ilk dört tema */
   var on=d.createElement("details");on.className="onc";
-  on.innerHTML='<summary><span>Önceki seçenekler <small>Seçki, kapak ve renk seçenekleri, Canlı, Klasik, Vitrin, Görsel</small></span>'+OK_A+'</summary><div class="ic"></div>';
+  on.innerHTML='<summary><span>Önceki seçenekler <small>v2 kapakları, Seçki, kapak ve renk seçenekleri, Canlı, Klasik, Vitrin, Görsel</small></span>'+OK_A+'</summary><div class="ic"></div>';
   pano.appendChild(on);
   var yuklendi=false;
   on.addEventListener("toggle",function(){
     if(!on.open||yuklendi)return;yuklendi=true;
     var ic=on.querySelector(".ic");
     var sk=T.secki?{tema:"secki",kapak:T.secki.kapak,renk:T.secki.renk}:{tema:"secki",kapak:"sade",renk:"sakin"};
+    var ta=T.atmosfer||{renk:"uclu"};
+    var kv2=blok("","Atmosfer v2 kapakları","","Çerçeve (tipografi üstte, ortada solda 104 × 104 mm kare ortam fotoğrafı) ve raf (fotoğrafın yerinde dört kesik ürün). <code>?kapak=cerceve</code> / <code>?kapak=raf</code> ile açılır.",null,false);
+    var gk=d.createElement("div");gk.className="iz iz--4";
+    var sc={tema:"atmosfer",kapak:"cerceve",renk:ta.renk},sr={tema:"atmosfer",kapak:"raf",renk:ta.renk};
+    var kc=d.createElement("div");kc.className="ayri";kc.style.display="contents";kc.innerHTML=fig(sc,"kapak").replace('<span>'+AD.kapak+'</span>','<span>'+AD.cerceve+' <code>kapak=cerceve</code></span>');
+    var kr=d.createElement("div");kr.className="ayri";kr.style.display="contents";kr.innerHTML=fig(sr,"kapak").replace('<span>'+AD.kapak+'</span>','<span>'+AD.raf+' <code>kapak=raf</code></span>');
+    gk.appendChild(kc);gk.appendChild(kr);kv2.appendChild(gk);ic.appendChild(kv2);doldur(kc,sc);doldur(kr,sr);
+    var ka=blok("","Çerçeve kapağın fotoğraf adayları","",'Çerçeve kapağın 104 × 104 mm fotoğrafı için altı aday. Seçim: <code>veri/kaynak/tasarim.json</code> &gt; <code>atmosfer</code> &gt; <code>kapak_gorseli</code> (ürün handle\'ı); yalnız <code>kapak=cerceve</code> seçilince okunur. Varsayılan sarı kapakta bu fotoğraf A–B açılışına geçer.',null,false);
+    var g2=d.createElement("div");g2.className="iz iz--6";
+    g2.innerHTML=KAPAK_ADAY.map(function(x,i){return'<figure class="mp"><a href="kapak-adaylari/'+x[0]+'"><div class="mp-k"><img src="kapak-adaylari/'+x[0]+'" width="620" height="877" alt="Çerçeve kapak, aday '+(i+1)+': '+esc(x[2])+'" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover"></div><figcaption><span>'+(i+1)+'. '+esc(x[2])+(i===0?' <em class="vs">Seçili</em>':"")+'</span><i title="'+esc(x[1])+'">'+esc(x[1].length>34?x[1].slice(0,32)+"…":x[1])+'</i></figcaption></a></figure>'}).join("");
+    ka.appendChild(g2);ic.appendChild(ka);
     var av1=blok("","Atmosfer v1 kapağı","","Üst yarıda kenardan kenara ortam fotoğrafı, altta logo, başlık, harf bantları ve iletişim (önceki varsayılan). <code>?kapak=atmosfer</code> ile açılır.",{tema:"atmosfer",kapak:"atmosfer",renk:"marka"},false);
     var gv1=d.createElement("div");gv1.className="iz iz--4";gv1.innerHTML=fig({tema:"atmosfer",kapak:"atmosfer",renk:"marka"},"kapak");av1.appendChild(gv1);ic.appendChild(av1);doldur(gv1,{tema:"atmosfer",kapak:"atmosfer",renk:"marka"});
     var b1=satirBlok("secki","",["kapak","acilis","icerik","siparis"],"iz--4");if(b1)ic.appendChild(b1);
@@ -245,7 +256,7 @@ function kur(j){
   window.addEventListener("resize",olcekle);olcekle();
 }
 fetch(API+"?p=temalar",{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(kur).catch(function(){
-  kur({temalar:[{ad:"atmosfer",baslik:"Atmosfer",aciklama:"",kapak:"cerceve",renk:"marka"}],varsayilan:{tema:"atmosfer",kapak:"cerceve",renk:"marka"}});
+  kur({temalar:[{ad:"atmosfer",baslik:"Atmosfer",aciklama:"",kapak:"sade",renk:"uclu"}],varsayilan:{tema:"atmosfer",kapak:"sade",renk:"uclu"}});
 });
 })();
 </script>
