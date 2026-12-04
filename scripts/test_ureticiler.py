@@ -897,6 +897,42 @@ def pdf_dugmesi_testi(out, tarayici=False):
     out.append(("PDF düğmesi · yönlendirme", "pdf", n, round(time.time() - t0, 2), "-", hatalar))
 
 
+def kapsama_kontrolu(out):
+    """Her tema (varsayılan kapak ve paletiyle) bütün ürünleri yerleştirir: içerik sayfalarındaki ürün bağlantılarının kümesi girdideki
+    ürün kümesine eşit, boş gövdeli içerik sayfası yok, hiçbir aile ilk göründüğü sayfada "devam" başlığıyla başlamaz.
+    (Bir sayfa çizilemezse render_pages yerine boş gövdeli sayfa koyar; 4f0c563'ten beri Seçki, Canlı, Klasik, Vitrin ve Görsel'de
+    tür başlığı None dönüyor, tür başlayan sayfalar boş çıkıyordu.)"""
+    import urllib.parse
+    beklenen = {p["handle"] for p in URUNLER}
+    for tema in ku.TEMALAR:
+        t0 = time.time()
+        hatalar = []
+        r = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema=tema)
+        bulunan, bos, yetim, gorulen = set(), [], [], set()
+        n_ic = 0
+        for parca in re.split(r'(?=<section class="sayfa)', r["html"]):
+            m = SAYFA_RE.match(parca)
+            if not m or m.group(3).startswith("_"):
+                continue
+            n_ic += 1
+            if re.search(r'<div class="body[^"]*"[^>]*>\s*</div>', parca):
+                bos.append(int(m.group(1)))
+            bulunan |= {urllib.parse.unquote(h) for h in re.findall(r'/products/([^"?#&/]+)', parca)}
+            for cls, aile in re.findall(r'<div class="blk ([^"]*)"[^>]*? data-aile="([^"]*)"', parca):
+                if aile not in gorulen and "fam--d" in cls.split():
+                    yetim.append("%s s%s" % (aile, m.group(1)))
+                gorulen.add(aile)
+        if bos:
+            hatalar.append("boş içerik sayfası %d/%d: %s" % (len(bos), n_ic, bos[:10]))
+        if bulunan & beklenen != beklenen:
+            eksik = sorted(beklenen - bulunan)
+            hatalar.append("yerleşmeyen ürün %d: %s" % (len(eksik), eksik[:5]))
+        if yetim:
+            hatalar.append("devam ile başlayan aile %d: %s" % (len(yetim), yetim[:5]))
+        out.append(("kapsama [" + tema + "]", "kitap", r["sayfa_sayisi"], round(time.time() - t0, 2),
+                    "%d/%d" % (len(bulunan & beklenen), len(beklenen)), hatalar))
+
+
 def main():
     before = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     out = []
@@ -917,6 +953,10 @@ def main():
         ek_kontroller(out)
     except Exception as ex:
         out.append(("ek kontroller", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        kapsama_kontrolu(out)
+    except Exception as ex:
+        out.append(("kapsama", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         atmosfer_v2_kontrolleri(out)
     except Exception as ex:

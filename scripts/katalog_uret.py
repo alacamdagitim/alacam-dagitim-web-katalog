@@ -3216,6 +3216,7 @@ def tur_heading(b, R):
         inner = ban + ('<h2 class="tur-r"><b>' + e(sec["ad"]) + '</b><span>' + num_tr(n_urun) + ' ürün</span><i aria-hidden="true"></i></h2>'
                  '<p class="tur-m">' + num_tr(n_satir) + ' kalem · ' + e(" · ".join(markalar)) + '</p>')
         return blk("tu tu--r" + (" tu--b" if ban else ""), b["gap"], b["h"], inner, ' id="' + tur_kimligi(sec) + '"')
+    return tur_klasik(b, R)       # serit, blok, panel, kahraman (Seçki, Canlı, Klasik, Vitrin, Görsel)
 
 
 def tur_kunye(sec):
@@ -3293,6 +3294,13 @@ def tur_banner(sec, strip, R, secilen=None):
     return ('<figure class="tub tub--k dek" style="grid-template-columns:repeat(' + str(len(k)) + ',minmax(0,1fr))">' +
             "".join('<span class="tub-k">' + R.img.tag(u, BIG_IMG_W, "tubi", mm=(40, 44), handle=hd) + '</span>' for u, hd in k) +
             '<span class="yp-t">' + e(sec["ad"]) + '</span></figure>')
+
+
+def tur_klasik(b, R):
+    """Renkli bant tür başlığı (rubikap ve v3 bandı dışındaki temalar): tür adı, ürün ve kalem sayısı, markalar; yer varsa görseller.
+    (4f0c563'te tur_banner bu gövdenin önüne eklenmiş, gövde tur_banner'ın ulaşılamayan sonu kalmıştı: tur_heading None dönüyordu.)"""
+    fam = b["fam"]
+    sec = fam.sec
     n_urun, n_satir, markalar = sec_sayilari(sec)
     imgs = ""
     full = b["h"] >= TUR_H - 0.01 and fam.tur_strip
