@@ -154,7 +154,7 @@ function cozumle(veri){
   var meta=o.meta&&typeof o.meta==="object"?o.meta:{};
   return{sayfalar:sayfalar,css:css,dizin:Array.isArray(o.dizin)?o.dizin:[],bantlar:Array.isArray(o.bantlar)?o.bantlar:[],aileler:ail,
     kaynak:meta.kaynak||o.kaynak||"",zaman:meta.zaman||o.zaman||null,iletisim:o.iletisim&&typeof o.iletisim==="object"?o.iletisim:null,
-    tema:o.tema||meta.tema||"",boyut:Array.isArray(o.sayfa_boyu)&&o.sayfa_boyu.length===2&&o.sayfa_boyu[0]>0&&o.sayfa_boyu[1]>0?o.sayfa_boyu:null};
+    tema:o.tema||meta.tema||"",ozel:o.ozel&&typeof o.ozel==="object"?o.ozel:{},meta:meta,boyut:Array.isArray(o.sayfa_boyu)&&o.sayfa_boyu.length===2&&o.sayfa_boyu[0]>0&&o.sayfa_boyu[1]>0?o.sayfa_boyu:null};
 }
 
 /* bölüm (tür) ve bant bilgilerini tamamla: eksikse sayfaların kendi işaretlemesinden türet */
@@ -260,7 +260,8 @@ function qrCiz(kap){
 function sayfaKopyasi(no,baski){
   var p=S.sayfalar[no-1];
   var el=d.importNode(p.el,true);
-  if(el.id){el.setAttribute("data-kimlik",el.id);el.removeAttribute("id")}
+  // görüntüleyicide kopya kimliksiz (yinelenen id olmasın); baskıda tek kopya kimliğini taşır: #sN bağlantıları PDF'te iç bağlantı olur
+  if(el.id){el.setAttribute("data-kimlik",el.id);if(!baski)el.removeAttribute("id")}
   [].forEach.call(el.querySelectorAll("img"),function(im){
     im.setAttribute("loading",baski?"eager":"lazy");im.setAttribute("decoding","async");im.setAttribute("draggable","false");
   });
@@ -997,7 +998,7 @@ function yukle(){
     var c=cozumle(veri);
     if(!c.sayfalar.length)throw new Error("Yanıtta sayfa bulunamadı");
     S.sayfalar=c.sayfalar;S.N=c.sayfalar.length;S.dizin=c.dizin;S.bantlar=c.bantlar;S.aileler=c.aileler;S.kaynak=c.kaynak;S.zaman=c.zaman;S.metin=null;
-    S.iletisim=c.iletisim;S.tema=c.tema;if(c.tema)de.setAttribute("data-tema",c.tema);
+    S.iletisim=c.iletisim;S.tema=c.tema;S.ozel=c.ozel;S.meta=c.meta;if(c.tema)de.setAttribute("data-tema",c.tema);
     sayfaBoyu(c.boyut);
     var st=$("k-sayfa-css")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-css"}));
     st.textContent=kapsamla(c.css,".kk");
@@ -1031,7 +1032,7 @@ function kitapKur(){
 
 /* ---------- baskı kipi (?yazdir=1) ---------- */
 function baskiKur(){
-  d.title="Yazdır · "+d.title;
+  if(qs.get("otomatik")!=="0")d.title="Yazdır · "+d.title;   // PDF üreticisinde (otomatik=0) başlık PDF'in adı olur
   var cubuk=d.createElement("div");cubuk.className="k-baski-cubuk";
   cubuk.innerHTML='<p><b>PDF olarak indirmek için</b> yazdırma penceresinde hedef olarak “PDF olarak kaydet”i seçin.</p>'+
     '<button type="button" class="k-btn k-btn--koyu" id="k-yazdir">Yazdır / PDF kaydet</button><small id="k-baski-durum" role="status">Sayfalar hazırlanıyor…</small>';
@@ -1188,6 +1189,10 @@ function baslat(){
   }
   yukle();
 }
-W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom}},kapsamla:kapsamla};
+W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom}},kapsamla:kapsamla,
+  /* PDF üreticisi (scripts/pdf_uret.mjs): içindekiler ağacı ve kitap yanıtının meta'sı */
+  gezinme:function(){return{N:S.N,ozel:S.ozel||{},meta:S.meta||{},
+    bantlar:(S.bantlar||[]).map(function(b){return{no:b.no,etiket:b.etiket,sayfa:b.sayfa,turler:(b.turler||[]).map(function(t){return{no:t.no,ad:t.ad,sayfa:t.sayfa}})}}),
+    dizin:(S.dizin||[]).map(function(t){return{no:t.no,ad:t.ad,sayfa:t.sayfa,bant:t.bant}})}}};
 d.readyState==="loading"?d.addEventListener("DOMContentLoaded",baslat):baslat();
 })();

@@ -10,14 +10,19 @@
      · görüntüleyicinin kitabı Shopify dışı (yedek) veriden kurulmuşsa,
      · hazır işareti süresinde gelmezse (yüklenmeyen görsel, bitmeyen zemin kararı, boş QR),
      · PDF'in sayfa sayısı görüntüleyicinin bildirdiğinden (AlacamKitap.durum().N ve sayfa öğeleri) farklıysa,
-     · sayfada JS hatası olduysa (Runtime.exceptionThrown ya da window.__hatalar).
+     · sayfada JS hatası olduysa (Runtime.exceptionThrown ya da window.__hatalar),
+     · gezinme eklenemediyse: PDF'te yer imi (outline) yoksa ya da iç bağlantı sayısı 0 ise (scripts/pdf_gezinme.py, PyMuPDF).
+
+   Gezinme: yazdırmadan sonra scripts/pdf_gezinme.py PDF'e kitabın kendi dizininden (AlacamKitap.gezinme(): ?p=kitap > dizin, bantlar,
+   ozel) yer imleri, gerekirse iç bağlantılar ve belge bilgisini (başlık "Alaçam Dağıtım Ürün Kataloğu · <tarih>", yazar) yazar.
 
    Kullanım:
-     node scripts/pdf_uret.mjs [--adres https://…] [--cikti cikti/katalog-ham.pdf] [--chrome yol] [--sure 600]
-   Ayrıca yanına <cikti>.json rapor yazar (sayfa, boyut, süre, veri sürümü, görsel sayıları). */
-import { spawn } from "node:child_process";
+     node scripts/pdf_uret.mjs [--adres https://…] [--cikti cikti/katalog-ham.pdf] [--chrome yol] [--sure 600] [--python python3]
+   Ayrıca yanına <cikti>.json rapor yazar (sayfa, boyut, süre, veri sürümü, görsel sayıları, gezinme sayıları). */
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const arg = (ad, vars) => { const i = process.argv.indexOf("--" + ad); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : vars; };
 const ADRES = arg("adres", process.env.KATALOG_ADRES || "https://alacam-dagitim-web-katalog.vercel.app").replace(/\/+$/, "");
@@ -25,6 +30,8 @@ const CIKTI = arg("cikti", "cikti/katalog-ham.pdf");
 const SURE = +arg("sure", "600") * 1000;          // hazır işareti için en uzun bekleme
 const DURUM_SURE = +arg("durum-sure", "480") * 1000;   // /api/durum eşit olana dek en uzun bekleme
 const BASKI = ADRES + "/index.html?yazdir=1&otomatik=0";
+const PYTHON = arg("python", process.env.PYTHON || "python3");   // PyMuPDF'li Python (gezinme)
+const GEZINME_PY = join(dirname(fileURLToPath(import.meta.url)), "pdf_gezinme.py");
 const t0 = Date.now();
 const sn = () => ((Date.now() - t0) / 1000).toFixed(1) + " sn";
 const log = (...a) => console.log("[" + sn() + "]", ...a);
@@ -130,6 +137,23 @@ const DURUM = `(()=>{
   };
 })()`;
 
+/* gezinme: kitabın dizini (AlacamKitap.gezinme) + baskı sayfalarındaki iç bağlantı kutuları (mm, sayfanın sol üstünden).
+   Kutular yalnız Chrome iç bağlantı yazmazsa kullanılır (pdf_gezinme.py). */
+const GEZINME = `(()=>{
+  const K=window.AlacamKitap;if(!K||!K.gezinme)return null;
+  const g=K.gezinme(),kap=document.querySelector(".k-baski"),bl=[];let hedefsiz=0;
+  if(kap)[...kap.querySelectorAll(":scope > section.sayfa")].forEach((s,i)=>{
+    const r=s.getBoundingClientRect(),k=210/r.width;
+    s.querySelectorAll('a[href^="#s"]').forEach(a=>{
+      const m=/^#s(\\d+)$/.exec(a.getAttribute("href")||"");if(!m)return;
+      if(!document.getElementById("s"+m[1]))hedefsiz++;
+      const q=a.getBoundingClientRect();if(!q.width||!q.height)return;
+      bl.push([i+1,+m[1],+((q.left-r.left)*k).toFixed(2),+((q.top-r.top)*k).toFixed(2),+(q.width*k).toFixed(2),+(q.height*k).toFixed(2)]);
+    });
+  });
+  g.baglantilar=bl;g.hedefsiz=hedefsiz;return g;
+})()`;
+
 function pdfSayfaSayisi(buf) {
   const s = buf.toString("latin1");
   let kok = 0;
@@ -206,6 +230,9 @@ async function main() {
   if (!(d.N > 0) || d.N !== d.bolum) dur("görüntüleyicinin sayfa sayısı (" + d.N + ") ile sayfa öğeleri (" + d.bolum + ") farklı", 7);
   if (d.kaynak && d.kaynak !== "shopify") dur("görüntüleyicinin kitabı " + d.kaynak + " verisinden kurulmuş (Shopify değil)", 8);
   if (d.bozukSayi) log("UYARI: yüklenemeyen görsel", d.bozukSayi, d.bozuk.slice(0, 5).join(" "));
+  const gez = (await S("Runtime.evaluate", { expression: GEZINME, returnByValue: true })).result.value;
+  if (!gez || !(gez.bantlar || []).length) dur("görüntüleyici kitabın dizinini vermedi (AlacamKitap.gezinme)", 10);
+  log("gezinme: bant", gez.bantlar.length, "tür", (gez.dizin || []).length, "iç bağlantı kutusu", gez.baglantilar.length, "hedefsiz", gez.hedefsiz);
 
   /* 5. yazdır (CSS sayfa boyu: @page{size:A4;margin:0}) */
   log("yazdırılıyor:", d.N, "sayfa");
@@ -229,15 +256,26 @@ async function main() {
 
   mkdirSync(dirname(CIKTI) || ".", { recursive: true });
   writeFileSync(CIKTI, pdf);
-  const rapor = {
-    adres: BASKI, zaman: new Date().toISOString(), sure_sn: +((Date.now() - t0) / 1000).toFixed(1), surum: durum.surum, kaynak: durum.kaynak,
-    urun_sayilari: us, sayfa: d.N, boyut: pdf.length, gorsel: d.gorsel, bozuk_gorsel: d.bozukSayi, zemin: d.zmSayac, qr: d.qr,
-    konsol_hatasi: konsolHatalari.length, ag_hatasi: agHatalari.length,
-  };
-  writeFileSync(CIKTI.replace(/\.pdf$/i, "") + ".json", JSON.stringify(rapor, null, 2));
-  log("yazıldı:", CIKTI, JSON.stringify({ sayfa: rapor.sayfa, MB: +(pdf.length / 1048576).toFixed(1), zemin: rapor.zemin, bozuk: rapor.bozuk_gorsel }));
   try { ws.close(); } catch (e) {}
   temizle();
+
+  /* 6. gezinme (yer imleri, iç bağlantılar, belge bilgisi): PDF yerinde güncellenir; yer imi ya da iç bağlantı yoksa yayımlanmaz */
+  const gezDosya = CIKTI.replace(/\.pdf$/i, "") + ".gezinme.json";
+  writeFileSync(gezDosya, JSON.stringify(gez));
+  const py = spawnSync(PYTHON, [GEZINME_PY, CIKTI, gezDosya], { encoding: "utf8", maxBuffer: 16 << 20 });
+  const pySatir = (py.stdout || "").trim().split("\n").pop() || "";
+  let gezinme = null;
+  try { gezinme = JSON.parse(pySatir); } catch (e) {}
+  if (py.status !== 0 || !gezinme) dur("gezinme eklenemedi (" + PYTHON + " " + GEZINME_PY + "): " + ((py.stderr || "") + (py.error ? py.error.message : "")).trim().slice(-400), 11);
+  log("gezinme:", JSON.stringify(gezinme));
+  const boyut = readFileSync(CIKTI).length;
+  const rapor = {
+    adres: BASKI, zaman: new Date().toISOString(), sure_sn: +((Date.now() - t0) / 1000).toFixed(1), surum: durum.surum, kaynak: durum.kaynak,
+    urun_sayilari: us, sayfa: d.N, boyut, gorsel: d.gorsel, bozuk_gorsel: d.bozukSayi, zemin: d.zmSayac, qr: d.qr,
+    konsol_hatasi: konsolHatalari.length, ag_hatasi: agHatalari.length, gezinme,
+  };
+  writeFileSync(CIKTI.replace(/\.pdf$/i, "") + ".json", JSON.stringify(rapor, null, 2));
+  log("yazıldı:", CIKTI, JSON.stringify({ sayfa: rapor.sayfa, MB: +(boyut / 1048576).toFixed(1), zemin: rapor.zemin, bozuk: rapor.bozuk_gorsel }));
   process.exit(0);
 }
 

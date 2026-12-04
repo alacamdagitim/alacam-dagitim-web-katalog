@@ -5,8 +5,8 @@ Bu betik yalnız görselleri yeniden yazar; yazı, vektör çizimler ve QR kodla
   · her görselin sayfadaki en büyük çizim boyutundan etkin çözünürlüğü hesaplanır; HEDEF_DPI x 1,5'ten yüksekse HEDEF_DPI'ya küçültülür,
   · saydamlık maskesi olmayan görseller JPEG (kalite JPEG_KALITE) olur (yalnız küçülüyorsa),
   · saydamlık maskeli görseller (logo, kesik PNG) küçültülür ama kayıpsız (Flate) kalır, maske de aynı boya iner.
-Sonra kullanılmayan nesneler atılır, aynı akışlar birleştirilir. Sayfa sayısı değişirse ya da bir sayfada gömülü olmayan yazı tipi
-kalırsa çıkış kodu 1 (yayımlanmaz).
+Sonra kullanılmayan nesneler atılır, aynı akışlar birleştirilir. Sayfa sayısı değişirse, bir sayfada gömülü olmayan yazı tipi
+kalırsa ya da yer imleri / iç bağlantılar (pdf_gezinme.py) kaybolduysa çıkış kodu 1 (yayımlanmaz).
 
 Kullanım: python3 scripts/pdf_sikistir.py GIRDI.pdf CIKTI.pdf [--dpi 150] [--kalite 80] [--ornek KLASOR 1,5,60]
 Bağımlılık: PyMuPDF (pip install pymupdf).
@@ -133,6 +133,12 @@ def main():
         hata.append("sayfa sayısı değişti: %d -> %d" % (r["sayfa_once"], r["sayfa_sonra"]))
     if r["gomulu_olmayan_yazi_tipi"]:
         hata.append("gömülü olmayan yazı tipi: " + ", ".join(r["gomulu_olmayan_yazi_tipi"]))
+    # gezinme (pdf_gezinme.py, üretici ekler) sıkıştırmadan sonra da yerinde olmalı: yer imi ve iç bağlantı
+    from pdf_gezinme import dogrula
+    g = dogrula(cikti)
+    print("gezinme: yer imi %d (düzey 1: %d, düzey 2: %d), iç bağlantı %d, dış bağlantı %d, başlık %r" % (
+        g["yer_imi"], g["yer_imi_d1"], g["yer_imi_d2"], g["ic_baglanti"], g["dis_baglanti"], g["baslik"]))
+    hata += g["hatalar"]
     if arg("ornek"):
         ornekler(cikti, arg("ornek"), [int(x) for x in sys.argv[sys.argv.index("--ornek") + 2].split(",")] if len(sys.argv) > sys.argv.index("--ornek") + 2 else [1])
     if hata:
