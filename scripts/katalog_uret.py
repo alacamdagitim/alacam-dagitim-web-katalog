@@ -2868,6 +2868,14 @@ TOC_LINE_H = 4.6          # tür satırı
 IDX_MARKA_H = 7.4         # marka dizini: marka satırı (üst boşluk dahil)
 IDX_LINE_H = 4.3          # marka dizini: tür satırı
 HOW_H = 104.0             # "Bu katalog nasıl okunur" bölümü
+TOC_NOT_H = 3.6           # başlığın altındaki açıklama satırı (başlık payına ek; başlığın altı 4 -> 1,6 mm)
+TOC_Z_H = 10.0            # "Marka dizini · Nasıl sipariş verilir" satırı (4 + 2 + yazı)
+# Atmosfer v3 (T6): "Bu katalog nasıl okunur" sayfanın altında ayrılmış yükseklikli şerit; liste satır boyu buna göre küçülür
+HOW_S_H = 40.0            # şeridin ayrılmış yüksekliği (üst çizgi dahil; içerik bu kutudan taşmaz, denetim ölçer)
+HOW_S_ARA = 4.0           # şerit ile üstündeki satır arasında en az
+HOW_S_ALT = 6.0           # şeridin altı ile gövdenin altı arası (alt bilgiye mesafe)
+TOC_LINE_H_MAX = 5.8      # v3: tür satırı en çok; tek sayfaya sığmazsa TOC_LINE_H_MIN'e dek küçülür
+TOC_LINE_H_MIN = 4.2
 
 
 def _akit(items, limits, cont_h=None):
@@ -2929,12 +2937,12 @@ def kolonla(items, h_first, h_rest, ncols=None, cont_h=None):
     return pages
 
 
-def toc_ogeleri(band_groups):
+def toc_ogeleri(band_groups, line_h=None):
     items = []
     for bn, secs in band_groups:
         items.append({"t": "h", "h": TOC_BANT_H, "bant": bn, "n": sum(1 for s_ in secs if s_.get("tur", s_.get("ad")))})
         for s_ in secs:
-            items.append({"t": "l", "h": TOC_LINE_H, "sec": s_, "bant": bn})
+            items.append({"t": "l", "h": line_h or TOC_LINE_H, "sec": s_, "bant": bn})
     return items
 
 
@@ -2980,12 +2988,27 @@ def paginate(ctx, plain=False):
     secs = ctx.yapi["bolumler"]
     groups = bant_gruplari(secs)
     toc_avail = BODY_H
-    toc_pages = kolonla(toc_ogeleri(groups), toc_avail - TOC_TITLE_H, toc_avail)
-    last_used = max([sum(it["h"] for it in c) for c in toc_pages[-1]] + [0.0])
-    how_ayri = (TOC_TITLE_H if len(toc_pages) == 1 else 0.0) + last_used + HOW_H > toc_avail
+    bas_h = TOC_TITLE_H + TOC_NOT_H
+    li_h = None
+    if bayrak("v3"):
+        # T6: şerit sayfanın altında ayrılmış yüksekliğiyle; liste kalan yere tek sayfada sığan en büyük satır boyuyla akar
+        liste_h = toc_avail - bas_h - TOC_Z_H - HOW_S_ARA - HOW_S_H - HOW_S_ALT
+        h = TOC_LINE_H_MAX
+        while h >= TOC_LINE_H_MIN - 1e-6:
+            tp = kolonla(toc_ogeleri(groups, h), liste_h, liste_h)
+            if len(tp) == 1:
+                li_h, toc_pages = round(h, 2), tp
+                break
+            h -= 0.1
+    if li_h is not None:
+        how_ayri = False
+    else:
+        toc_pages = kolonla(toc_ogeleri(groups), toc_avail - bas_h, toc_avail)
+        last_used = max([sum(it["h"] for it in c) for c in toc_pages[-1]] + [0.0])
+        how_ayri = (bas_h if len(toc_pages) == 1 else 0.0) + last_used + TOC_Z_H + HOW_H > toc_avail
     pages = [dict(kind="cover")]
     for k, cols in enumerate(toc_pages):
-        pages.append(dict(kind="toc", cols=cols, ilk=(k == 0), how=(not how_ayri and k == len(toc_pages) - 1)))
+        pages.append(dict(kind="toc", cols=cols, ilk=(k == 0), how=(not how_ayri and k == len(toc_pages) - 1), li_h=li_h))
     if how_ayri:
         pages.append(dict(kind="how"))
     band_info = []
@@ -4650,6 +4673,8 @@ def how_to_read_v2(ctx, R, fams):
             if any(cdn_base(f.segs[0].photo.img_of.get(id(u["row"])) or "") in temiz for u in us):
                 ex = (f, us)
                 break
+    if bayrak("v3"):
+        return how_serit(ex, R)
     if ex is None:
         return ""
     fam, us = ex
@@ -4711,6 +4736,44 @@ def how_to_read_v2(ctx, R, fams):
             '</div></div><ol class="lgd">' + lg + '</ol></section>')
 
 
+HOW_S_LEGEND = [
+    ("1", "Stok kodu", "Siparişte ve aramada kullanılan kod. Kodu olmayan satırda “—” görünür."),
+    ("2", "Ürün", "Her satır ürünün görseliyle başlar. Satıra (ya da sondaki küçük işarete) dokunun: ürün sayfası açılır."),
+    ("3", "Ölçü ve ambalaj", "Hacim, koli içi, barkod. Bütün satırlarda aynı olan değer ailenin başında yazar."),
+    ("4", "Öne çıkan ürün, QR", "Solunda renkli çizgi olan satırın ürünü sayfanın sağında büyük görselle. Türün bandındaki QR: "
+                                "türün mağaza sayfası."),
+]
+
+
+def how_serit(ex, R):
+    """Atmosfer v3 (T6): içindekilerin altında sabit yükseklikli (HOW_S_H) şerit: solda gerçek bir ailenin iki satırı (1–4 işaretli),
+    sağda 2 × 2 açıklama. ex: (aile, satır birimleri) ya da None (yalnız açıklama)."""
+    tbl = fam_ad = ""
+    if ex is not None:
+        fam, us = ex
+        us = us[:2]
+        ad = sorted([(r, _aday_gorseli(r, fam, R)) for r in (u["row"] for u in us)], key=lambda t: (not t[1][1], -temiz_puan(t[1][0] or "")))
+        eski = R.vurgu_satir
+        R.vurgu_satir = {id(ad[0][0])}
+        try:
+            tbl = table_html(fam, fam.segs[0], us, R)
+        finally:
+            R.vurgu_satir = eski
+        th = re.search(r"<thead>.*?</thead>", tbl, re.S)
+        if th:
+            t = th.group(0)
+            t = t.replace('>Stok kodu</th>', '><b class="mk">1</b> Stok kodu</th>', 1)
+            t = re.sub(r'(<th class="nm[^"]*">)', r'\1<b class="mk">2</b> ', t, count=1)
+            t = re.sub(r'(<th class="(?:n|tx)">)', r'\1<b class="mk">3</b> ', t, count=1)
+            tbl = tbl.replace(th.group(0), t)
+        tbl = re.sub(r'(<tr class="[^"]*\bvr\b[^"]*"><td class="[^"]*\bim\b[^"]*">)', r'\1<b class="mk mk--vr">4</b>', tbl, count=1)
+        fam_ad = '<p class="hs-f">' + e(fam.title) + '</p>'
+    lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b_) + '</strong> ' + e(c) + '</div></li>' for a, b_, c in HOW_S_LEGEND)
+    return ('<section class="how how-s" style="height:' + fmt_mm(HOW_S_H) + ';margin-bottom:' + fmt_mm(HOW_S_ALT) + '">'
+            '<h2>Bu katalog nasıl okunur</h2><div class="hs-g"><div class="hs-x fam">' + fam_ad + tbl + '</div><ol class="lgd hs-l">' + lg +
+            '</ol></div></section>')
+
+
 def how_to_read(ctx, R, fams):
     """Örnek: stok kodlu ve teknik sütunlu gerçek bir liste ailesinden iki satır."""
     if bayrak("dar"):
@@ -4719,7 +4782,9 @@ def how_to_read(ctx, R, fams):
             if h:
                 return h
         except Exception:
-            pass
+            if bayrak("v3"):
+                return how_serit(None, R)     # şeridin yeri ayrılmış: büyük örnek oraya sığmaz
+
     ex = None
     for f in fams:
         if f.layout == "liste" and getattr(f, "cols", None) and "tabak-kapagi-16-17" in (f.f.get("id") or ""):
@@ -4789,15 +4854,21 @@ def toc_page(p, starts, order_no, index_no, ctx, R, fams):
                     str(a) + ("–" + str(z) if z != a else "") + '</i></a></li>')
         sec = it["sec"]
         n = starts.get(("t", sec["no"]), starts.get(("bant", it["bant"]), 1))
-        return '<li><a href="#s' + str(n) + '"><span>' + e(sec["ad"]) + '</span><i>' + str(n) + '</i></a></li>'
+        return ('<li><a href="#s' + str(n) + '"><span>' + e(sec["ad"]) + '</span><small>' + str(sec_sayilari(sec)[0]) + '</small><i>' +
+                str(n) + '</i></a></li>')
     son = ""
     if p.get("how") or p.get("son"):
         son = ('<p class="toc-z"><a href="#s' + str(index_no) + '">Marka dizini <i>' + str(index_no) + '</i></a>'
                '<a href="#s' + str(order_no) + '">Nasıl sipariş verilir · iletişim <i>' + str(order_no) + '</i></a></p>')
     how = how_to_read(ctx, R, fams) if p.get("how") else ""
+    kolon = _kolon_html(p["cols"], satir)
+    if p.get("li_h"):
+        kolon = kolon.replace('<div class="tc">', '<div class="tc tc--v" style="--li-h:' + fmt_mm(p["li_h"]) + '">', 1)
     return page_wrap(p["no"], "pg--in pg--toc", running_head("İçindekiler", "Ürün Kataloğu 2027", p["no"]) +
-                     '<div class="body body--toc">' + ('<h2 class="toc-h">İçindekiler</h2>' if p.get("ilk") else "") +
-                     _kolon_html(p["cols"], satir) + son + how + '</div>' + footer(p["no"]), "_icindekiler")
+                     '<div class="body body--toc">' + ('<h2 class="toc-h">İçindekiler</h2><p class="toc-not">Her türün yanında '
+                                                       '<small>ürün sayısı</small> ve başladığı sayfa. Bir türe dokunun: o sayfa açılır.</p>'
+                                                       if p.get("ilk") else "") +
+                     kolon + son + how + '</div>' + footer(p["no"]), "_icindekiler")
 
 
 def how_page(p, order_no, index_no, ctx, R, fams):
@@ -5391,7 +5462,15 @@ def css():
 /* içindekiler sayfası */
 .body--toc{display:flex;flex-direction:column}
 .pg--toc .toc-h{font-weight:700;font-size:9mm;line-height:1;height:10mm;margin-bottom:4mm;flex:none}
-.how{margin-top:auto;padding-top:4mm}
+.toc-not{flex:none;height:3mm;margin:-2.4mm 0 3mm;font-size:2.3mm;line-height:3mm;color:#5F646E;white-space:nowrap;overflow:hidden}
+.toc-not small{font-size:inherit;color:#8a8f98}
+.pg--toc:not(.pg--idx) .tc li:not(.tb) a{gap:0}
+.pg--toc:not(.pg--idx) .tc li:not(.tb) span{flex:1}
+.pg--toc:not(.pg--idx) .tc li small{flex:none;width:7mm;padding-right:2mm;box-sizing:content-box;text-align:right;font-size:1.95mm;font-weight:400;
+  color:#8a8f98;font-variant-numeric:tabular-nums}
+.pg--toc:not(.pg--idx) .tc li:not(.tb) i{min-width:6mm;text-align:right}
+.tc--v li:not(.tb){height:var(--li-h)}
+.how{margin-top:auto;padding-top:4mm;margin-bottom:3mm}   /* Rubikap alt bilgisi (.fs--r) gövdenin altına 0,4 mm biner */
 .how>h2{font-weight:700;font-size:4.8mm;margin-bottom:3mm!important}
 .how-ex{padding:1.4mm 0 0;border-top:.6mm solid var(--cizgi,var(--bolum))}
 .how-ex .fx{margin-bottom:1mm}
@@ -6250,6 +6329,21 @@ ATMOSFER_V3_CSS = r"""
 .tc li.mb b{font-weight:600}
 .mk{background:var(--m1)}
 .lgd--4{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* T6: "Bu katalog nasıl okunur" şeridi (yüksekliği sayfalamada ayrılmış: HOW_S_H; içerik kutudan taşmaz) */
+.how-s{flex:none;margin-top:auto;padding-top:3.4mm;border-top:.2mm solid var(--kil);box-sizing:border-box}
+.how-s>h2{font-family:var(--fh);font-weight:600;font-size:3.6mm!important;line-height:1.2;margin:0 0 2.6mm!important;color:var(--m1)}
+.hs-g{display:grid;grid-template-columns:92mm minmax(0,1fr);column-gap:8mm;align-items:start}
+.hs-f{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:3mm;line-height:1.2;color:var(--m1);margin:0 0 1mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hs-x{--b-ana:#FEC61F}
+.hs-x .lt{width:100%}
+.hs-x .lt th{color:var(--m2);overflow:visible}
+.hs-x .lt th .mk{margin-right:.6mm}
+.hs-x .lt tr.rs,.hs-x .lt tr.rs td{height:7mm}
+.hs-x td.im{position:relative;overflow:visible}
+.hs-x .tim{width:6mm!important;height:6mm!important}
+.mk--vr{position:absolute;left:-6.4mm;top:50%;transform:translateY(-50%)}
+.hs-l{margin:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.6mm 5mm;font-size:2.15mm;line-height:1.32;color:var(--m2)}
+.hs-l strong{color:var(--m1);display:block;font-weight:600}
 /* bant açılışı: alt panel bandın ailesinde (sarı ailede açık sarı, mürekkep yazı) */
 .pg--open-atmosfer{background:var(--b-acilis);color:var(--b-acilis-yazi)}
 .opa-ic{background:var(--kum-1)}
@@ -6407,7 +6501,7 @@ JS = r"""
   }
   function audit(){
     var out = {pages: 0, overflow: [], blockOverflow: [], wideTables: [], heightMismatch: [], imgFailed: [], qrEmpty: [],
-               openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [],
+               openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [], footerOverlap: [],
                v3: {sayfa: 0, agirlik: [], renk: [], kenar: [], gorselsiz: [], rowspan: 0, objpos: [], merkez: [], satir: 0, yerTutucu: 0, gorselli: 0,
                    zemin: [], isaret: [], zebra: [], zm: {}}};
     var pgs = document.querySelectorAll('.pg');
@@ -6461,6 +6555,26 @@ JS = r"""
             if (el.scrollWidth > el.clientWidth + 1) out.darEllipsis.push({page: +no, cls: el.className || el.tagName.toLowerCase(), text: txt(el)});
           });
         });
+        // T6: içindekiler, nasıl okunur ve marka dizini sayfalarında hiçbir öğe alt bilgiyle kesişmez; şerit kendi kutusundan taşmaz
+        if (/^_(icindekiler|nasil|markalar)$/.test(p.getAttribute('data-bolum') || '')) {
+          var alt = [].slice.call(p.querySelectorAll(':scope > .fs, :scope > .fb-r')).map(function(f){ return f.getBoundingClientRect(); });
+          body.querySelectorAll('*').forEach(function(el){
+            if (el.closest('svg')) return;
+            var r = el.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            alt.forEach(function(f){
+              if (r.left < f.right && r.right > f.left && r.top < f.bottom && r.bottom > f.top) out.footerOverlap.push({page: +no, el: el.tagName.toLowerCase() + '.' + el.className, over: mm(r.bottom - f.top), text: txt(el)});
+            });
+          });
+          body.querySelectorAll('.how-s').forEach(function(hs){
+            var hr = hs.getBoundingClientRect();
+            hs.querySelectorAll('*').forEach(function(el){
+              if (el.closest('svg')) return;
+              var r = el.getBoundingClientRect();
+              if ((r.width || r.height) && r.bottom > hr.bottom + 0.5) out.overflow.push({page: +no, el: 'how-s ' + el.tagName.toLowerCase(), below: mm(r.bottom - hr.bottom), right: 0, text: txt(el)});
+            });
+          });
+        }
         if (body.getAttribute('data-bos') !== null) out.unused.push({page: +no, mm: last ? mm(br.bottom - last.getBoundingClientRect().bottom) : mm(br.height)});
       } else {
         p.querySelectorAll('*').forEach(function(el){

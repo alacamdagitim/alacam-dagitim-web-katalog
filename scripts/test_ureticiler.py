@@ -727,8 +727,9 @@ def tarayici_denetimi(out):
                     d = json.loads(H.unescape(m.group(1)))
                     if d["pages"] != r["sayfa_sayisi"]:
                         hatalar.append("sayfa %d != %d" % (d["pages"], r["sayfa_sayisi"]))
-                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "darEllipsis"):
-                        if d[k]:
+                    # footerOverlap (T6): içindekiler / nasıl okunur / marka dizini sayfasında alt bilgiyle kesişen öğe
+                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "darEllipsis", "footerOverlap"):
+                        if d.get(k):
                             hatalar.append("%s %d: %s" % (k, len(d[k]), json.dumps(d[k][0], ensure_ascii=False)[:160]))
                     if tm == "atmosfer":
                         v3 = d.get("v3")
