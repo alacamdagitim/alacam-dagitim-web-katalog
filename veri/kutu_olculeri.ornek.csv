@@ -1,0 +1,3 @@
+handle;urun;marka;tur;varyant;stok_kodu;barkod;koli_barkodu;paket_ici;koli_ici;koli_birim;koli_ebati_cm;koli_brut_kg;palet_ici;url;gorsel
+ornek-urun;ÖRNEK SATIR (uydurma ölçüler, gerçek dosyada silin);Örnek Marka;Örnek Tür;8 oz;ORNEK-001;;;1;1000;Adet;40 x 30 x 25;6,5;80;;
+ornek-urun;ÖRNEK SATIR (uydurma ölçüler, gerçek dosyada silin);Örnek Marka;Örnek Tür;12 oz;ORNEK-002;;;1;1000;Adet;45 x 35 x 30;8,2;60;;

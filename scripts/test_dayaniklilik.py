@@ -27,10 +27,8 @@ TUHAF = ["", " ", "​", "İıIi̇", "🍵☕️ Çay", "ﷺ عربي", "á̂̃
 
 
 def _urunler():
-    p = ROOT / "veri" / "yedek" / "urunler.json"
-    if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))["urunler"]
-    return json.loads((ROOT / "veri" / "katalog.json").read_text(encoding="utf-8"))["products"]
+    """Gerçek veri: canlı Shopify verisinin depodaki kopyası (veri/yedek/urunler.json)."""
+    return json.loads((ROOT / "veri" / "yedek" / "urunler.json").read_text(encoding="utf-8"))["urunler"]
 
 
 TABAN = _urunler()

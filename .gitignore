@@ -21,3 +21,6 @@ web/
 # Fiyat içeren ham veri dökümleri (yalnızca yerelde tutulur)
 veri/kaynak/products.json
 veri/kaynak/snapshot.json
+
+# yapi_kur.py komut satırının raporu (yeniden üretilebilir)
+veri/yapi_raporu.md

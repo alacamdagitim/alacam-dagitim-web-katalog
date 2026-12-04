@@ -20,9 +20,11 @@ var API=de.getAttribute("data-api")||"/api/katalog";
 var PDF_DOSYA="/katalog.pdf",PDF_AD="alacam-dagitim-katalog.pdf";
 var MM=96/25.4,PW=210*MM,PH=297*MM;
 var SURE=520;
-/* Harf bantları (scripts/bant.py ile aynı): katalog Shopify ürün türüne göre bölümlenir, türler baş harfine göre bantlanır */
-var BANT={1:{etiket:"A–B",renk:"#2F5BD3"},2:{etiket:"C–J",renk:"#7357C9"},3:{etiket:"K",renk:"#E0782F"},4:{etiket:"L–P",renk:"#2E8B57"},
-  5:{etiket:"R–S",renk:"#1597A8"},6:{etiket:"Ş",renk:"#C2334D"},7:{etiket:"T–Z",renk:"#D0368A"},8:{etiket:"Türü girilmemiş",renk:"#3F4A59"}};
+/* Harf bantları (etiketler scripts/bant.py ile aynı): katalog Shopify ürün türüne göre bölümlenir, türler baş harfine göre bantlanır.
+   renk yalnız yedek: asıl renk yanıttaki bantlar / sayfa verisinden gelir; yedek, varsayılan "uclu" paletin --b-koyu değerleridir
+   (katalog_uret.PALETLER["uclu"]["renk"]: sarı ailesi #16181D, petrol #1D5C63, kiremit #9A4A2A, nötr #4A4F59). */
+var BANT={1:{etiket:"A–B",renk:"#16181D"},2:{etiket:"C–J",renk:"#1D5C63"},3:{etiket:"K",renk:"#9A4A2A"},4:{etiket:"L–P",renk:"#16181D"},
+  5:{etiket:"R–S",renk:"#1D5C63"},6:{etiket:"Ş",renk:"#9A4A2A"},7:{etiket:"T–Z",renk:"#16181D"},8:{etiket:"Türü girilmemiş",renk:"#4A4F59"}};
 /* özel sayfalar: data-bolum "_" ile başlar (tür anahtarları yalnız a-z, 0-9 ve - içerir) */
 var OZEL={_kapak:"Kapak",_icindekiler:"İçindekiler",_nasil:"Bu katalog nasıl okunur",_markalar:"Marka dizini",_siparis:"Nasıl sipariş verilir"};
 function turSayfasi(p){return!!(p&&p.bolum&&p.bolum.charAt(0)!=="_")}

@@ -54,4 +54,4 @@ python3 -I scripts/test_esitleme.py
 `veri/yedek/urunler.json` yalnızca canlı Shopify verisinin kopyasıdır: `python3 -I scripts/yedek_guncelle.py` yayındaki `/api/katalog?p=veri`'yi indirir (tam okuması bitmiş Shopify verisi değilse dosyaya dokunmaz).
 
 ## Kutu ölçüleri
-`veri/kutu_olculeri.csv` dosyası eklenirse (sütunlar `veri/katalog_satirlar.csv` ile aynı) koli ebatı, brüt ağırlık ve palet içi değerleri kataloğa kendiliğinden girer.
+`veri/kutu_olculeri.csv` dosyası eklenirse koli ebatı, brüt ağırlık ve palet içi değerleri kataloğa kendiliğinden girer. Biçim: `veri/kutu_olculeri.ornek.csv` (`;` ayraçlı; başlık + iki uydurma örnek satır). Eşleme sırasıyla `stok_kodu`, `barkod`, (`handle`, `varyant`); okunan değerler `koli_ebati_cm`, `koli_brut_kg` (ondalık virgül olabilir), `palet_ici`. Örnek satırları silip gerçek değerleri yazın ve dosyayı `kutu_olculeri.csv` adıyla kaydedin.

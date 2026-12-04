@@ -87,7 +87,7 @@ Varsayılan tema `veri/kaynak/tasarim.json` > `"varsayilan"` (yoksa `VARSAYILAN_
 **Fotoğraf dolgusu:** sayfalama bittikten sonra, `DOLGU_MIN` (30 mm) ya da daha çok boşlukla biten içerik sayfasına sayfadaki türlerin o sayfada görünmeyen görsellerinden ızgaraya oturan bir şerit / kolaj (2+ satırda ilk kare 2 × 2) eklenir; her görsel `.foto` + `data-galeri`/`data-url` taşır. İçeriği asla itmez (yalnız boş alana yerleşir). Kitap yanıtında `dolgu` dolgu alan sayfaların listesidir.
 
 ## Düzen: tür → marka, harf bantları
-- **Bölümler** ACTIVE ürünlerin `productType` değerleridir, Türkçe alfabeyle A–Z (büyük/küçük harf duyarsız; Ç C'den, Ğ G'den, İ I'dan, Ö O'dan, Ş S'den, Ü U'dan sonra). Türü boş ürünler en sonda tek bölümde: "Türü girilmemiş ürünler". Shopify'da yazımı farklı iki tür (ör. "Kapak" ve "KAPAK") iki ayrı bölümdür; birleştirme Shopify'da yapılır (`veri/yapi_raporu.md` > 4 yakın adları listeler).
+- **Bölümler** ACTIVE ürünlerin `productType` değerleridir, Türkçe alfabeyle A–Z (büyük/küçük harf duyarsız; Ç C'den, Ğ G'den, İ I'dan, Ö O'dan, Ş S'den, Ü U'dan sonra). Türü boş ürünler en sonda tek bölümde: "Türü girilmemiş ürünler". Shopify'da yazımı farklı iki tür (ör. "Kapak" ve "KAPAK") iki ayrı bölümdür; birleştirme Shopify'da yapılır (`python3 -I scripts/yapi_kur.py` yerelde `veri/yapi_raporu.md` yazar; > 4 yakın adları listeler).
 - **Gruplar** bir türdeki markalardır, Türkçe A–Z; markası boş ürünler en sonda "Markasız". Her grupta tek yaprak (aynı ad).
 - **Aileler** (değişmedi): çok varyantlı ürün kendi ailesi; tek varyantlı kardeşler marka + tür + ölçüyle; marka koleksiyonları (alt gruplu), matrisler. Ayarlar `veri/kaynak/aile_kurallari.json` (alt türler, seriler, çoğul adlar, kaplama kelimeleri, marka koleksiyonu bölme anahtarları — türe göre) ve `baslik_kelimeleri.json` (yalnız yazım).
 - **Şablon** yalnız ailenin verisinden: teknik satırlı tablo (güç, kapasite, sigorta, gaz…, su girişi ya da ebat + ağırlık) → `teknik`; ayrı görselli tek varyantlı kardeşler → `vitrin`; diğerleri `liste`. Başlığında ya da türünde "baskılı" geçen ailede "Mağazada gör" yerine "Teklif al" (WhatsApp).
@@ -139,7 +139,7 @@ Her renkten `--bolum-yazi`, `--bolum-ust`, `--bolum-no` kontrast değişkenleri 
 
 ## Arayüz sözleşmesi
 
-### Normalleştirilmiş ürün (A üretir; bugünkü `veri/katalog.json` ile aynı biçim)
+### Normalleştirilmiş ürün (A üretir; `veri/yedek/urunler.json` > `urunler` ile aynı biçim)
 `{handle, title, brand, type, tags[], collections[{handle,title}] ya da başlık listesi, url, image, images[], description, bullets[], specs{columns,rows}|null, options[], rows[{id, traits, sku, barcode, caseBarcode, packSize, caseSize, caseUnit, image, gramsPerUnit, box{dims_cm,gross_kg,pallet_qty}}]}`
 
 ### Yapı (A üretir; `veri/katalog_yapi.json` ile aynı biçim)
