@@ -6746,6 +6746,10 @@ JS = r"""
         rk = parseFloat(cs.getPropertyValue('--rh-kil')), rka = parseFloat(cs.getPropertyValue('--rh-kil-ara')),
         dk = parseFloat(cs.getPropertyValue('--dk')), dka = parseFloat(cs.getPropertyValue('--dk-ara'));
     function hata(tur, el, s){ o.cizgi.push({page: no, tur: tur, text: txt(el).slice(0, 40), sorun: s}); }
+    // yazıya göre hizalar (büyük harf üstü, x ortası) işletim sistemine göre ~1 px oynar: Chrome satır kutusundaki taban çizgisini
+    // macOS'ta ve Linux'ta farklı yuvarlar (GitHub'daki Linux Chrome'da aile çizgisi arası 2,75 yerine 2,53 mm ölçüldü). Pay 0,3 mm;
+    // eksik boşluk ya da yanlış hizalama (≥ 0,5 mm) yine yakalanır
+    var YAZI_PAY = 0.3;
     p.querySelectorAll('.blk.fam:not(.fam--d):not(.fam--y), .blk.tf, .how-l').forEach(function(b){
       var k = b.firstElementChild;
       if (!k || !k.classList.contains('fk') || b.querySelectorAll('.fk').length !== 1) { hata('aile', b, 'çizgi yok ya da ilk öğe değil'); return; }
@@ -6764,7 +6768,7 @@ JS = r"""
       if (Math.abs(mm(r.left - hd.left)) > 0.3 || Math.abs(mm(r.right - hd.right)) > 0.3) sorun.push('genişlik ' + mm(r.width) + ' != tablo ' + mm(hd.width));
       var ad = b.querySelector('.fh h3, .sxn');
       if (!ad) sorun.push('ad yok');
-      else { var g = mm(harf(ad).cap - r.bottom); if (Math.abs(g - fka) > 0.15) sorun.push('ara ' + g); }
+      else { var g = mm(harf(ad).cap - r.bottom); if (Math.abs(g - fka) > YAZI_PAY) sorun.push('ara ' + g); }
       if (mm(b.getBoundingClientRect().top - r.top) > 0.1) sorun.push('çizgi bloğun üstünde');
       if (sorun.length) hata('aile', b, sorun.join('; '));
     });
@@ -6783,7 +6787,7 @@ JS = r"""
       if (getComputedStyle(c).backgroundColor !== 'rgb(230, 227, 218)') sorun.push('renk ' + getComputedStyle(c).backgroundColor);
       if (Math.abs(mm(r.height) - rk) > 0.05) sorun.push('kalınlık ' + mm(r.height));
       if (Math.abs(mm(r.left - ra.right) - rka) > 0.1 || Math.abs(mm(rw.left - r.right) - rka) > 0.1) sorun.push('boşluk ' + mm(r.left - ra.right) + ' / ' + mm(rw.left - r.right));
-      if (Math.abs(mm((r.top + r.bottom) / 2 - (hm.cap + hm.taban) / 2)) > 0.15) sorun.push('ortalama ' + mm((r.top + r.bottom) / 2 - (hm.cap + hm.taban) / 2));
+      if (Math.abs(mm((r.top + r.bottom) / 2 - (hm.cap + hm.taban) / 2)) > YAZI_PAY) sorun.push('ortalama ' + mm((r.top + r.bottom) / 2 - (hm.cap + hm.taban) / 2));
       if (sorun.length) hata('şerit', ts, sorun.join('; '));
     });
     p.querySelectorAll('.blk.fam--d').forEach(function(b){
@@ -6796,7 +6800,7 @@ JS = r"""
       if (Math.abs(mm(r.height) - dk) > 0.05) sorun.push('kalınlık ' + mm(r.height));
       if (Math.abs(mm(rb.right - r.right)) > 0.3) sorun.push('sağ kenar ' + mm(rb.right - r.right));
       if (Math.abs(mm(r.left - rh.right) - dka) > 0.15) sorun.push('boşluk ' + mm(r.left - rh.right));
-      if (Math.abs(mm((r.top + r.bottom) / 2 - hm.x)) > 0.15) sorun.push('x ortası ' + mm((r.top + r.bottom) / 2 - hm.x));
+      if (Math.abs(mm((r.top + r.bottom) / 2 - hm.x)) > YAZI_PAY) sorun.push('x ortası ' + mm((r.top + r.bottom) / 2 - hm.x));
       if (sorun.length) hata('devam', b, sorun.join('; '));
     });
     p.querySelectorAll('.vp-g').forEach(function(g){
