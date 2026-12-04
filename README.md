@@ -1,6 +1,6 @@
 # Alaçam Dağıtım canlı ürün kataloğu
 
-Shopify mağazasındaki güncel üründen kendiliğinden üretilen, sayfa çevirmeli web kataloğu. Mağazada yayında olan her ürün katalogda görünür; elle yeniden üretme gerekmez.
+Shopify mağazasındaki güncel üründen kendiliğinden üretilen, sayfa çevirmeli web kataloğu. Shopify'da durumu ACTIVE olan her ürün (ve yalnızca onlar) katalogda görünür; elle yeniden üretme gerekmez.
 
 - Kitap görünümü: `/`
 - Liste görünümü: `/liste.html`
@@ -15,7 +15,7 @@ Shopify mağazasındaki güncel üründen kendiliğinden üretilen, sayfa çevir
    `SHOPIFY_SHOP`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`
 4. Deploy.
 
-Değişkenler eksikse ya da Shopify'a ulaşılamazsa katalog depodaki son kayıtla (`veri/yedek/urunler.json`) çalışır ve bunu ekranda belirtir.
+Değişkenler eksikse ya da Shopify'a ulaşılamazsa katalog depodaki son canlı kopyayla (`veri/yedek/urunler.json`) çalışır ve bunu ekranda belirtir.
 
 ## Yerelde çalıştırma
 ```bash
@@ -27,7 +27,11 @@ python3 -I scripts/yerel_sunucu.py
 ```bash
 python3 -I scripts/test_dayaniklilik.py
 python3 -I scripts/test_ureticiler.py
+python3 -I scripts/test_esitleme.py
 ```
+
+## Acil durum kopyası
+`veri/yedek/urunler.json` yalnızca canlı Shopify verisinin kopyasıdır: `python3 -I scripts/yedek_guncelle.py` yayındaki `/api/katalog?p=veri`'yi indirir (tam okuması bitmiş Shopify verisi değilse dosyaya dokunmaz).
 
 ## Kutu ölçüleri
 `veri/kutu_olculeri.csv` dosyası eklenirse (sütunlar `veri/katalog_satirlar.csv` ile aynı) koli ebatı, brüt ağırlık ve palet içi değerleri kataloğa kendiliğinden girer.

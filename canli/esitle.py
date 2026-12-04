@@ -3,12 +3,13 @@
 Her ?p=veri yenilemesi bir "adım"dır ve bir önceki sağlam veriyi (taban) temel alır:
 
   1. Koleksiyon listesi   collections(first:250){id handle title updatedAt}                ~1 istek
-  2. Kimlik taraması      products(first:250, sortKey:ID, query:"status:active"){id handle updatedAt status
-                          onlineStoreUrl} (mağazada ~4 500 ürünün ~1 400'ü etkin)            ~6 istek
+  2. Kimlik taraması      products(first:250, sortKey:ID, query:"status:active"){id handle updatedAt status}
+                          (mağazada ~4 500 ürünün ~1 300'ü ACTIVE)                          ~6 istek
                           Arama dizini birkaç saniye gecikebilir: yeni etkinleşen ürün bir sonraki adımda gelir;
-                          düğümdeki status / onlineStoreUrl / updatedAt her zaman günceldir.
-  3. Fark                 tabanda olmayan / updatedAt'i değişen ürün -> getirilecek; taramada olmayan,
-                          ACTIVE olmayan ya da çevrimiçi mağazada yayında olmayan ürün -> çıkarılır
+                          düğümdeki status / updatedAt her zaman günceldir.
+  3. Fark                 Katalog = status'u ACTIVE olan ürünlerin TAMAMI (başka süzgeç yok). Tabanda olmayan /
+                          updatedAt'i değişen ürün -> getirilir; Shopify'da silinmiş ya da ACTIVE olmaktan
+                          çıkmış ürün -> katalogdan çıkar. Ürün eklenmez, uydurulmaz, birleştirilmez.
   4. Koleksiyonlar        updatedAt'i değişen / yeni koleksiyonun (adımda en çok KOL_TEK) yalnız üye kimlikleri
                           okunur (~1 istek/koleksiyon); silinen koleksiyon ürünlerden düşer. Ayrıca her adımda
                           dönen bir dilim (KOL_SAYFA x KOL_DILIM etkin ürün, ~2 istek) ürünlerin bütün koleksiyon
@@ -36,6 +37,7 @@ KOL_DILIM = 85           # koleksiyon dilimi sayfası (2 + 85 x 11 = 937 puan < 
 KOL_SAYFA = 2            # adım başına en çok dilim sayfası (boyut maliyet kovasına göre; ~8-16 adımda bir tur)
 TOPLU_ESIK = 300         # bu kadar çok ürün getirilecekse toplu işlem de başlatılır
 TOPLU_TAZE = 900.0       # sn: bu kadar yeni biten toplu işlemin sonucu kullanılır
+VARYANT_ILK = 25         # nodes(ids) ile ürün başına ilk varyant sayısı (fazlası 100erli ayrı okunur)
 SAYFA_GETIR = 14         # nodes(ids) başına ilk ürün sayısı (gerçek maliyete göre ayarlanır)
 TOPLU_RED_SURE = 21600.0  # sn: toplu işlem yetki hatası verdiyse bu süre yeniden denenmez
 _toplu_red = {"an": None}
@@ -44,7 +46,7 @@ KOL_URUN = 8             # ürün başına okunan koleksiyon sayısı (fazlası 
 TARAMA = """query KatalogTarama($after: String) {
   products(first: 250, after: $after, sortKey: ID, query: "status:active") {
     pageInfo { hasNextPage endCursor }
-    nodes { id handle updatedAt status onlineStoreUrl }
+    nodes { id handle updatedAt status }
   }
 }"""
 KOL_TARAMA = """query KatalogKoleksiyonDilimi($n: Int!, $q: String!) {
@@ -151,9 +153,9 @@ def koleksiyonlari_oku(ist):
 
 
 def tara(ist):
-    """-> [{pid, handle, u, status, url}] (bütün ürünler, durumdan bağımsız)."""
-    return [{"pid": _kisa(x.get("id")), "handle": x.get("handle"), "u": x.get("updatedAt"), "status": x.get("status"),
-             "url": x.get("onlineStoreUrl")} for x in _sayfalar(ist, TARAMA, ("products",))]
+    """-> [{pid, handle, u, status}] (arama "status:active"; düğümdeki status yine denetlenir)."""
+    return [{"pid": _kisa(x.get("id")), "handle": x.get("handle"), "u": x.get("updatedAt"), "status": x.get("status")}
+            for x in _sayfalar(ist, TARAMA, ("products",))]
 
 
 def _kova(ist):
@@ -215,7 +217,7 @@ def urunleri_getir(ist, pids, son, tani):
     while i < len(pids) and ist.kalan() > son:
         grup = pids[i:i + n]
         try:
-            data = ist.sorgu(URUN_GETIR, {"ids": [_gid("Product", p) for p in grup], "v": 10}, tahmini=2 + n * 70)
+            data = ist.sorgu(URUN_GETIR, {"ids": [_gid("Product", p) for p in grup], "v": VARYANT_ILK}, tahmini=2 + n * 90)
         except shopify.ShopifyHatasi as e:
             if e.kod == "max_cost_exceeded" and n > 1:
                 n = max(1, n // 2)
@@ -334,11 +336,8 @@ def _toplu_indir(ist, url):
 # Adım
 # ------------------------------------------------------------------------------------------------
 def _dahil(tarama):
-    """ACTIVE ve çevrimiçi mağazada yayında olanlar. Hiçbir etkin üründe onlineStoreUrl yoksa (yayın bilgisi
-    okunamıyor) ürünleri gizlemek yerine bütün etkin ürünler alınır (eski davranış)."""
-    etkin = [t for t in tarama if (t.get("status") or "ACTIVE") == "ACTIVE"]
-    yayinda = [t for t in etkin if t.get("url")]
-    return yayinda if (yayinda or not etkin) else etkin
+    """Katalogdaki ürün kümesi = Shopify'da status'u ACTIVE olan ürünlerin tamamı (başka hiçbir süzgeç yok)."""
+    return [t for t in tarama if t.get("status") == "ACTIVE"]
 
 
 def _kol_listesi(cids, kollar):
@@ -509,9 +508,8 @@ def _adim(taban, ist, pay, toplu_izin, tani):
     # 5. birleştir
     hamlar, ham_pid = [], []
     for pid, (ham, u, cids, kbilgi) in getirilen.items():
-        if ham is None or (ham.get("status") or "ACTIVE") != "ACTIVE" or (not ham.get("onlineStoreUrl")
-                                                                            and any(t.get("url") for t in dahil)):
-            yeni.pop(pid, None)       # bu arada silinmiş / yayından kalkmış
+        if ham is None or ham.get("status") != "ACTIVE":
+            yeni.pop(pid, None)       # bu arada silinmiş ya da ACTIVE olmaktan çıkmış
             continue
         for c, (h, ti) in kbilgi.items():
             if c not in kollar:

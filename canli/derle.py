@@ -113,8 +113,11 @@ def yedek_oku():
         meta = d.get("meta", {}) if isinstance(d, dict) else {}
         if not isinstance(urunler, list):
             raise ValueError
-        return {"urunler": urunler, "kaynak": "yedek", "zaman": meta.get("zaman"),
-                "menu_metni": meta.get("menu_metni"), "yedek_kaynagi": meta.get("kaynak")}
+        v = {"urunler": urunler, "kaynak": "yedek", "zaman": meta.get("zaman"),
+             "menu_metni": meta.get("menu_metni"), "yedek_kaynagi": meta.get("kaynak")}
+        if isinstance(d, dict) and isinstance(d.get("esitleme"), dict):
+            v["esitleme"] = d["esitleme"]   # canlı veriden alınmış kopya: artımlı eşitlemenin tabanı olabilir
+        return v
     except (OSError, ValueError):
         return {"urunler": [], "kaynak": "yedek", "zaman": None, "menu_metni": None, "hata_kodu": "yedek_okunamadi"}
 
@@ -248,6 +251,8 @@ def veri_dogrula(d):
         v["hata_kodu"] = str(d["hata_kodu"])[:60]
     if isinstance(d.get("tani"), dict):
         v["tani"] = {k: d["tani"].get(k) for k in TANI_ALANLARI}
+    if isinstance(d.get("yapi_ozeti"), dict):
+        v["yapi_ozeti"] = d["yapi_ozeti"]
     if isinstance(d.get("esitleme"), dict):
         # kırpılmış (4 MB) gövde de taban olabilir: kırpma her yanıtta yeniden uygulandığı için sonuç aynıdır
         v["esitleme"] = d["esitleme"]
@@ -275,6 +280,16 @@ def _onbellekli(tur, veri, fn):
 def yapi(veri):
     import yapi_kur
     return _onbellekli("yapi", veri, lambda: yapi_kur.yapi_kur(veri["urunler"], menu_metni=veri.get("menu_metni")))
+
+
+def yapi_ozeti(veri):
+    """Kurulan yapıdaki ürün / satır sayıları (katalogdaki ürün sayısıyla karşılaştırmak için)."""
+    try:
+        k = (yapi(veri).get("meta") or {}).get("kontrol") or {}
+        return {"urun_girdi": k.get("urun_girdi"), "urun_yerlesen": k.get("urun_yerlesen"),
+                "satir_girdi": k.get("satir_girdi"), "satir_cikti": k.get("satir_cikti"), "tamam": k.get("tamam")}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _meta(veri, y=None):

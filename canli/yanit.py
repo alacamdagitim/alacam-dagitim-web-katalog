@@ -72,6 +72,8 @@ def veri_govdesi(veri):
         d["tani"] = veri["tani"]
     if veri.get("esitleme"):
         d["esitleme"] = veri["esitleme"]
+    if veri.get("yapi_ozeti"):
+        d["yapi_ozeti"] = veri["yapi_ozeti"]
     d.update(menu_metni=veri.get("menu_metni"), urun=len(urunler), satir=sum(len(p.get("rows") or []) for p in urunler),
              urunler=urunler)
     b = _json(d)
@@ -197,6 +199,8 @@ def katalog_get(h):
             veri = derle.veri_al(son_tarih=t0 + derle.SURE,
                                  taban_fn=lambda: kendi_verisi(h, min(3.0, max(0.0, 8 - (time.monotonic() - t0))), taban=True))
             gecici = derle.gecici_mi(veri)
+            if not veri.get("yapi_ozeti") and time.monotonic() - t0 < 40:
+                veri["yapi_ozeti"] = derle.yapi_ozeti(veri)   # sürüm başına bir kez (yapı süreç içinde önbellekli)
             durum, govde, tur = 200, veri_govdesi(veri), JSON_T
         else:
             veri, gecici = hazir_veri(h)
@@ -270,8 +274,13 @@ def durum_get(h):
         pass
 
     def yetki_oku():
-        ist = shopify.Istemci(shopify.ayarlar(), son_tarih=time.monotonic() + 2.2)
-        return shopify.yetkiler(ist)
+        ist = shopify.Istemci(shopify.ayarlar(), son_tarih=time.monotonic() + 2.4)
+        sonuc = shopify.yetkiler(ist)
+        try:
+            yetki_kutu["aktif"] = shopify.aktif_sayisi(ist)
+        except shopify.ShopifyHatasi as e:
+            yetki_kutu["aktif_hata"] = shopify.deneme_kaydi("productsCount", e)
+        return sonuc
     import threading
     yetki_kutu = {}
 
@@ -295,8 +304,10 @@ def durum_get(h):
                  shopify_okumasi=veri.get("tani"), esitleme=derle.esitleme_ozeti_tam(veri),
                  sayilar={"urun": len(veri["urunler"]), "satir": sum(len(p.get("rows") or []) for p in veri["urunler"])},
                  menu_kaynagi="shopify" if veri.get("menu_metni") else "dosya")
+        d["_yapi_ozeti"] = veri.get("yapi_ozeti")
         bitti, y = _arka(lambda: derle.yapi(veri), 2.6 - (time.monotonic() - t0))
         if bitti and y:
+            d["_yapi_ozeti"] = derle.yapi_ozeti(veri)
             ym = y.get("meta", {})
             d["sayilar"].update(bolum=ym.get("bolum"), yaprak=ym.get("yaprak"), aile=ym.get("aile"),
                                 sayfa_tahmini=ym.get("sayfa_tahmini"))
@@ -319,6 +330,21 @@ def durum_get(h):
                       menu_yetkisi=any(s.endswith("online_store_navigation") for s in scopes))
         else:
             sh["hata_kodu"] = yetki_kutu.get("kod") or "yanit_gecikti"
+    # Ürün kümesi kanıtı: Shopify'daki ACTIVE ürün sayısı = katalogdaki ürün = yapıya yerleşen ürün
+    try:
+        aktif = yetki_kutu.get("aktif") or (None, None)
+        yo = d.pop("_yapi_ozeti", None) or {}
+        us = {"shopify_aktif": aktif[0], "shopify_sayim_kesinligi": aktif[1],
+              "tarama_aktif": (d.get("shopify_okumasi") or {}).get("dahil_urun"),
+              "katalog_urun": (d.get("sayilar") or {}).get("urun"), "yapi_urun": yo.get("urun_yerlesen"),
+              "yapi_satir_tamam": yo.get("tamam")}
+        if yetki_kutu.get("aktif_hata"):
+            us["shopify_sayim_hatasi"] = yetki_kutu["aktif_hata"]
+        sayilar = [us["shopify_aktif"], us["katalog_urun"], us["yapi_urun"]]
+        us["esit"] = None if None in sayilar else len(set(sayilar)) == 1
+        d["urun_sayilari"] = us
+    except Exception:  # noqa: BLE001
+        pass
     sh.update({k: v for k, v in derle.son_durum().items() if k not in sh or sh[k] is None})
     d["shopify"] = sh
     d["sure_sn"] = round(time.monotonic() - t0, 2)

@@ -1,6 +1,6 @@
 """Shopify ürünlerini katalogun normalleştirilmiş ürün biçimine çevirir (veri/katalog.json ile aynı biçim).
 
-Girdi ("ham ürün", canli/shopify.py ve fixturden() aynı biçimi üretir):
+Girdi ("ham ürün", canli/shopify._ham üretir; yalnızca canlı Shopify verisi):
   {id, handle, title, vendor, productType, tags[], descriptionHtml, onlineStoreUrl, images[url],
    options[{name, position}], variants[{id, sku, barcode, title, options[değer1, değer2, ...], image, grams}],
    collections[{handle, title}]}
@@ -10,7 +10,8 @@ Satır kuralları eski alacam-katalog uygulamasının lib/catalog.cjs > parsePro
     (caseSize) olur. Koli varyantı açıklamadaki koli içi miktarıyla ya da "1 Koli (150 Adet)" değeriyle tanınır.
   - Koli içi, birim ve koli barkodu açıklamadaki tablolardan / metinden okunur.
   - Ürünün varyantı yoksa tek satır üretilir. Hiçbir ürün atlanmaz.
-Teknik tablo, madde işaretleri ve açıklama scripts/veri_birlestir.py > parse_body() kurallarıdır.
+Teknik tablo, madde işaretleri ve açıklama parse_body() kurallarıdır.
+Hiçbir ürün eklenmez, atlanmaz, birleştirilmez ya da yeniden adlandırılmaz: girdi kadar ürün çıkar.
 
 Yalnızca standart kütüphane; ağ ve dosya yazımı yok (kutu ölçüleri CSV'si varsa okunur).
 """
@@ -36,7 +37,7 @@ def fold(s):
 
 
 def _fold_b(s):
-    """veri_birlestir.fold: büyük/küçük ve Türkçe harfleri sadeleştirir."""
+    """Büyük/küçük ve Türkçe harfleri sadeleştirir."""
     s = (s or "").replace("İ", "i").replace("I", "ı").lower()
     return s.translate(str.maketrans("çğıöşü", "cgiosu")).strip()
 
@@ -62,7 +63,7 @@ def _str(v):
 
 
 # ------------------------------------------------------------------------------------------------
-# Açıklama: metin, madde işaretleri, teknik tablo (veri_birlestir.parse_body)
+# Açıklama: metin, madde işaretleri, teknik tablo
 # ------------------------------------------------------------------------------------------------
 def parse_body(body):
     body = body if isinstance(body, str) else ""
@@ -329,8 +330,9 @@ def _box_for(p_handle, r, olcu):
 # Ürün
 # ------------------------------------------------------------------------------------------------
 def _url(p, handle):
+    """"Mağazada gör" bağlantısı: Shopify'ın onlineStoreUrl'i varsa o, yoksa {STORE}/products/<handle>."""
     u = p.get("onlineStoreUrl")
-    if isinstance(u, str) and u.startswith(STORE + "/"):
+    if isinstance(u, str) and u.startswith("https://"):
         return u.split("?")[0]
     return "%s/products/%s" % (STORE, handle)
 
@@ -399,84 +401,3 @@ def normallestir(admin_urunleri, kaynak="shopify"):
                                   "box": {"dims_cm": None, "gross_kg": None, "pallet_qty": None}}],
                         "_hata": "normalleştirme"})
     return out
-
-
-# ------------------------------------------------------------------------------------------------
-# Mağazanın herkese açık /products.json biçimi (yerel çalışma ve yedek)
-# ------------------------------------------------------------------------------------------------
-def storefront_to_ham(sp, barkodlar=None, eksik_kodlar=None, koleksiyonlar=None):
-    """Storefront ürünü -> ham ürün. barkodlar: varyant id -> barkod (storefront barkod vermez);
-    eksik_kodlar: handle -> "SKU|..;Barkod|.." (sayfadan okunmuş); koleksiyonlar: handle -> [{handle,title}]."""
-    barkodlar = barkodlar or {}
-    opts = [{"name": o.get("name"), "position": o.get("position")} for o in sp.get("options") or [] if isinstance(o, dict)]
-    variants = []
-    for v in sp.get("variants") or []:
-        vid = str(v.get("id"))
-        variants.append({
-            "id": vid, "sku": v.get("sku"), "barcode": v.get("barcode") or barkodlar.get(vid),
-            "title": v.get("title"), "options": [v.get("option1"), v.get("option2"), v.get("option3")][:max(1, len(opts))],
-            "image": (v.get("featured_image") or {}).get("src"), "grams": v.get("grams"),
-        })
-    codes = {}
-    for part in ((eksik_kodlar or {}).get(sp.get("handle")) or "").split(";"):
-        if "|" in part:
-            k, val = part.split("|", 1)
-            codes[k.strip()] = val.strip()
-    if codes:
-        qty = next((i for i, o in enumerate(opts) if QTY_RE.match(fold(o.get("name")))), -1)
-        keys = {tuple(x for i, x in enumerate(v["options"]) if i != qty and x not in (None, "Default Title"))
-                for v in variants}
-        for v in variants:
-            if not v["sku"] and codes.get("SKU"):
-                v["sku"] = codes["SKU"]
-            unit_variant = qty < 0 or (option_amount(v["options"][qty] if qty < len(v["options"]) else None) or 1) <= 1
-            if not v["barcode"] and codes.get("Barkod") and len(keys) == 1 and unit_variant:
-                v["barcode"] = codes["Barkod"]
-    tags = sp.get("tags") or []
-    if isinstance(tags, str):
-        tags = [t.strip() for t in tags.split(",")]
-    return {
-        "id": str(sp.get("id")), "handle": sp.get("handle"), "title": sp.get("title"),
-        "vendor": sp.get("vendor"), "productType": sp.get("product_type"), "tags": tags,
-        "descriptionHtml": sp.get("body_html"),
-        "onlineStoreUrl": "%s/products/%s" % (STORE, sp.get("handle")),
-        "images": [i.get("src") for i in sp.get("images") or [] if isinstance(i, dict) and i.get("src")],
-        "options": opts, "variants": variants,
-        "collections": (koleksiyonlar or {}).get(sp.get("handle"), []),
-    }
-
-
-def fixturden(storefront_products, barkodlar=None, eksik_kodlar=None, koleksiyonlar=None):
-    ham = [storefront_to_ham(sp, barkodlar, eksik_kodlar, koleksiyonlar)
-           for sp in storefront_products or [] if isinstance(sp, dict)]
-    return normallestir(ham, kaynak="fixtur")
-
-
-def fixtur_ekleri(kaynak_dir=None):
-    """Yerel fixtur dosyalarından ekler: snapshot barkodları, sayfadan okunmuş kodlar, koleksiyon üyelikleri.
-    Dosya yoksa boş döner (yalnızca yerelde kullanılır)."""
-    import json
-    d = Path(kaynak_dir or (ROOT / "veri" / "kaynak"))
-    barkodlar, eksik, koll = {}, {}, {}
-    try:
-        snap = json.load(open(d / "snapshot.json", encoding="utf-8"))
-        for r in snap.get("rows", []):
-            if r.get("barcode"):
-                barkodlar.setdefault(str(r["id"]), r["barcode"])
-            for v in r.get("variants") or []:
-                if v.get("barcode"):
-                    barkodlar[str(v["id"])] = v["barcode"]
-    except (OSError, ValueError):
-        pass
-    try:
-        eksik = json.load(open(d / "missing_codes.json", encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
-    try:
-        members = json.load(open(d / "collection_members.json", encoding="utf-8"))
-        for ch, c in members.items():
-            for h in c.get("handles", []):
-                koll.setdefault(h, []).append({"handle": ch, "title": c.get("title") or ch})
-    except (OSError, ValueError):
-        pass
-    return {"barkodlar": barkodlar, "eksik_kodlar": eksik, "koleksiyonlar": koll}

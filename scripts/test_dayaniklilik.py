@@ -32,6 +32,24 @@ def _urunler():
 TABAN = _urunler()
 
 
+def _sentetik_ham(i, rnd):
+    """Testin kendi sentetik ham ürünü (canli/shopify._ham biçimi)."""
+    opts = [{"name": "Boyut", "position": 1}, {"name": "Adet", "position": 2}] if i % 3 == 0 else [{"name": "Title", "position": 1}]
+    if i % 3 == 0:
+        vs = [{"id": "v%d-%d" % (i, k), "sku": "S%d-%d" % (i, k), "barcode": "86900%05d%d" % (i, k), "title": None,
+               "options": ["%d cm" % (10 + k // 2), ["1", "1 Koli (150 Adet)"][k % 2]], "image": None, "grams": None}
+              for k in range(4)]
+    else:
+        vs = [{"id": "v%d" % i, "sku": "S%d" % i, "barcode": None, "title": "Default Title", "options": ["Default Title"],
+               "image": None, "grams": None}]
+    return {"id": str(1000 + i), "handle": "urun-%d" % i, "title": "Ürün %d" % i, "vendor": "Marka %d" % (i % 4),
+            "productType": rnd.choice(["Kapak", "Şurup", "Karton Bardak", ""]), "tags": ["a", "b"],
+            "descriptionHtml": "<p>Açıklama</p><ul><li>Madde</li></ul><p>Koli içi: 150 adet</p>",
+            "onlineStoreUrl": None if i % 5 == 0 else "https://alacamdagitim.com/products/urun-%d" % i, "status": "ACTIVE",
+            "images": ["https://cdn.shopify.com/x%d.jpg" % i], "options": opts, "variants": vs,
+            "collections": [{"handle": "kol-%d" % (i % 7), "title": "Kol %d" % (i % 7)}]}
+
+
 def beklenen_satir(urunler):
     return sum(max(1, sum(1 for r in (p.get("rows") or []) if isinstance(r, dict)) if isinstance(p.get("rows"), list) else 1)
                for p in urunler if isinstance(p, dict))
@@ -116,13 +134,10 @@ class Dayaniklilik(unittest.TestCase):
                     for r in p.get("rows") or []:
                         r["traits"] = rnd.choice([None, "", " · ", "a · b · c · d", rnd.choice(TUHAF)])
                         r["id"] = rnd.choice([r.get("id"), None, 7, "dup"])
-            # yinelenen başlık ve handle
+            # yinelenen başlık (handle'lar Shopify'da tekildir)
             for _ in range(10):
                 a, b = rnd.sample(urunler, 2)
                 b["title"] = a.get("title")
-            for _ in range(5):
-                a, b = rnd.sample(urunler, 2)
-                b["handle"] = a.get("handle")
             urunler.append({"handle": None, "title": None, "rows": None})
             urunler.append({})
             self.kontrol(urunler, ad="karışık #%d" % tur)
@@ -140,6 +155,7 @@ class Dayaniklilik(unittest.TestCase):
 
     def test_300_varyantli_urun(self):
         p = copy.deepcopy(next(x for x in TABAN if len(x["rows"]) >= 2))
+        p["handle"] += "-300-varyant"   # Shopify'da handle tekildir: test ürünü de kendi handle'ını alır
         base = p["rows"][0]
         p["rows"] = []
         p["options"] = ["Renk", "Boy", "Adet"]
@@ -222,9 +238,7 @@ class Dayaniklilik(unittest.TestCase):
     # --- normalleştirme
     def test_normallestirme_bozuk_ham(self):
         rnd = random.Random(7)
-        st = json.loads((ROOT / "veri" / "kaynak" / "products.json").read_text(encoding="utf-8"))[:150] \
-            if (ROOT / "veri" / "kaynak" / "products.json").exists() else []
-        ham = [U.storefront_to_ham(sp) for sp in st]
+        ham = [_sentetik_ham(i, rnd) for i in range(150)]
         for h in ham:
             z = rnd.random()
             if z < 0.1:
@@ -246,6 +260,9 @@ class Dayaniklilik(unittest.TestCase):
         out = U.normallestir(ham)
         self.assertEqual(len(out), len([h for h in ham if isinstance(h, dict)]))
         self.assertTrue(all(p["rows"] for p in out))
+        by = {p["handle"]: p for p in out}
+        self.assertEqual(by["urun-0"]["url"], "https://alacamdagitim.com/products/urun-0")   # onlineStoreUrl yok
+        self.assertEqual(len(by), len([h for h in ham if isinstance(h, dict)]))              # ürün kaybı / ekleme yok
         cv = next(p for p in out if p["handle"] == "cok-varyant")
         self.assertEqual(len(cv["rows"]), 60)  # Adet satır üretmez
         self.kontrol(out, ad="normalleştirilmiş bozuk ham")

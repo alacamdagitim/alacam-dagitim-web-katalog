@@ -4,7 +4,8 @@
 
 Sahte mağaza GraphQL sorgularını işlem adına göre yanıtlar, saati her istekte 0,4 sn ilerletir.
 Denenenler: soğuk başlangıç (taban yok / eski şema) birkaç adımda tamamlanır ve tam okumayla aynı sonucu verir;
-değişiklik yokken az istek; değişen, yeni, silinen, yayından kalkan, taslağa alınan ürün; koleksiyon üyeliği
+değişiklik yokken az istek; değişen, yeni, silinen, taslağa alınan (çıkar), çevrimiçi mağazada yayında olmayan
+(ACTIVE olduğu için kalır) ürün; koleksiyon üyeliği
 (koleksiyon updatedAt değişince hemen, değişmezse koleksiyon geçişinde), koleksiyon adı; hata sırasında taban korunur.
 """
 import copy
@@ -41,7 +42,7 @@ class Magaza:
         self.urunler = {}
         for i in range(1, n + 1):
             pid = str(100000 + i)
-            nv = 1 if i % 7 else (3 if i % 21 else 14)    # birkaç çok varyantlı ürün (taşma yolu)
+            nv = 1 if i % 7 else (3 if i % 21 else (14 if i % 42 else 30))    # birkaç çok varyantlı ürün (30: taşma yolu)
             self.urunler[pid] = {
                 "handle": "urun-%d" % i, "title": "Ürün %d" % i, "vendor": "Marka %d" % (i % 5), "productType": "Tür %d" % (i % 9),
                 "tags": ["t%d" % (i % 4)], "descriptionHtml": "<p>Açıklama %d</p>" % i, "status": "ACTIVE",
@@ -156,7 +157,7 @@ class Magaza:
         hamlar = []
         for pid in self._sirali():
             p = self.urunler[pid]
-            if p["status"] != "ACTIVE" or not p["url"]:
+            if p["status"] != "ACTIVE":
                 continue
             n = self._dugum(pid, 10 ** 6)
             n["collections"]["nodes"] = [{"handle": self.kollar[c]["handle"], "title": self.kollar[c]["title"]}
@@ -263,21 +264,24 @@ class Esitleme(unittest.TestCase):
         self.m.urunler["100999"] = copy.deepcopy(self.m.urunler["100011"])
         self.m.dokun("100999", handle="yepyeni", url=STORE + "/products/yepyeni")
         del self.m.urunler["100020"]
-        self.m.dokun("100030", url=None)            # çevrimiçi mağazadan kaldırıldı
+        self.m.dokun("100030", url=None)            # çevrimiçi mağazada yayında değil: ACTIVE olduğu için KALIR
         self.m.dokun("100040", status="DRAFT")      # taslağa alındı
         r2 = self.adim(r)
         self.assertEqual(_anahtar(r2["urunler"]), _anahtar(self.m.beklenen()))
         h = {p["handle"]: p for p in r2["urunler"]}
         self.assertEqual(h["urun-10"]["title"], "Yeni Başlık")
         self.assertIn("yepyeni", h)
-        for yok in ("urun-20", "urun-30", "urun-40"):
+        for yok in ("urun-20", "urun-40"):           # silinen ve taslağa alınan çıkar
             self.assertNotIn(yok, h)
-        self.assertEqual(r2["tani"]["getirilen"], 2)
+        self.assertEqual(h["urun-30"]["url"], STORE + "/products/urun-30")   # onlineStoreUrl yok -> handle adresi
+        self.assertEqual(len(r2["urunler"]), sum(1 for p in self.m.urunler.values() if p["status"] == "ACTIVE"))
+        self.assertEqual(r2["tani"]["getirilen"], 3)
         self.assertLessEqual(self.m.istek, 10)
-        # yeniden yayına alınan ürün geri gelir
-        self.m.dokun("100030", url=STORE + "/products/urun-30")
+        # yeniden ACTIVE yapılan ürün geri gelir
+        self.m.dokun("100040", status="ACTIVE")
         r3 = self.adim(r2)
-        self.assertIn("urun-30", {p["handle"] for p in r3["urunler"]})
+        self.assertIn("urun-40", {p["handle"] for p in r3["urunler"]})
+        self.assertEqual(_anahtar(r3["urunler"]), _anahtar(self.m.beklenen()))
 
     def test_koleksiyon_degisince_hemen(self):
         r = self.sicak()
@@ -328,6 +332,7 @@ class Esitleme(unittest.TestCase):
         self.assertEqual(len(h["urun-5"]["collections"]), len(set(self.m.urunler["100005"]["cids"])))
         self.assertGreater(len(self.m.urunler["100005"]["cids"]), esitle.KOL_URUN)
         self.assertEqual(len(h["urun-21"]["rows"]), 14)
+        self.assertEqual(len(h["urun-42"]["rows"]), 30)   # 25'ten fazla varyant: ayrı sayfadan okundu
 
     # --- derle.veri_al ile
     def test_veri_al_hata_olursa_taban_korunur_istisna_yok(self):
@@ -379,6 +384,21 @@ class Esitleme(unittest.TestCase):
             self.assertEqual(v2["tani"]["taban"], "kendi-onbellek")
             self.assertEqual(v2["tani"]["getirilen"], 0)
             self.assertEqual(v2["surum"], v["surum"])
+            # canlı veriden alınmış acil durum kopyası (esitleme ile) soğuk başlangıçta artımlı taban olur
+            import tempfile
+            eski_yedek = derle.YEDEK
+            with tempfile.TemporaryDirectory() as td:
+                derle.YEDEK = Path(td) / "urunler.json"
+                derle.YEDEK.write_text(json.dumps({"meta": {"kaynak": "shopify", "zaman": v["zaman"]},
+                                                   "esitleme": v["esitleme"], "urunler": v["urunler"]}), encoding="utf-8")
+                derle._son_shopify.update(veri=None, an=0.0)
+                derle._veri_onbellek.update(veri=None, an=0.0)
+                self.m.dokun("100011", title="Kopyadan sonra değişti")
+                v3 = derle.veri_al(taban_fn=lambda: None)
+                derle.YEDEK = eski_yedek
+            self.assertEqual(v3["tani"]["taban"], "yedek")
+            self.assertEqual(v3["tani"]["getirilen"], 1)
+            self.assertEqual(_anahtar(v3["urunler"]), _anahtar(self.m.beklenen()))
         finally:
             derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci = eski
             derle._son_shopify.update(veri=None, an=0.0)

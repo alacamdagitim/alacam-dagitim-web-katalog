@@ -1609,20 +1609,14 @@ def _s(v):
 
 
 def _hazirla(urunler, uyarilar):
-    """Girdiyi kopyalar ve alanları güvenli türlere çevirir. Hiçbir ürün atlanmaz.
-    Yinelenen handle'a "-2" … eklenir; boş başlık handle'dan türetilir; satırı olmayan ürüne bir satır verilir."""
-    prods, handles = [], set()
+    """Girdiyi kopyalar ve alanları güvenli türlere çevirir. Hiçbir ürün eklenmez, atlanmaz, birleştirilmez ve
+    handle'ı değiştirilmez (Shopify handle'ları tekildir). Yalnız görünüm yedekleri: boş başlık handle'dan
+    türetilir; satırı olmayan ürüne bir görüntü satırı verilir."""
+    prods = []
     items = [p for p in (urunler or []) if isinstance(p, dict)]
     for i, src in enumerate(items):
         p = dict(src)
         h = _s(p.get("handle")).strip() or slug(_s(p.get("title")))[:60] or "urun-%d" % (i + 1)
-        if h in handles:
-            n = 2
-            while "%s-%d" % (h, n) in handles:
-                n += 1
-            _uyari(uyarilar, h, "yinelenen handle; '%s-%d' olarak işlendi" % (h, n))
-            h = "%s-%d" % (h, n)
-        handles.add(h)
         p["handle"] = h
         title = re.sub(r"\s+", " ", _s(p.get("title"))).strip()
         if not title:
@@ -1990,21 +1984,9 @@ def _acil_yapi(urunler, neden):
 
 
 def _cli_urunleri():
-    """Komut satırı: veri/katalog.json; ürünlerde koleksiyon handle'ı yoksa collection_members.json'dan eklenir."""
-    data = json.load(open(VERI / "katalog.json", encoding="utf-8"))
-    products = data["products"]
-    if any(c and not isinstance(c, dict) for p in products for c in p.get("collections") or []) \
-            or not any(p.get("collections") for p in products):
-        mpath = KAYNAK / "collection_members.json"
-        if mpath.exists():
-            members = json.load(open(mpath, encoding="utf-8"))
-            coll_of = defaultdict(list)
-            for ch, c in members.items():
-                for h in c.get("handles", []):
-                    coll_of[h].append({"handle": ch, "title": c.get("title") or ch})
-            for p in products:
-                p["collections"] = coll_of.get(p["handle"], [])
-    return products
+    """Komut satırı: canlı Shopify verisinin acil durum kopyası (veri/yedek/urunler.json)."""
+    data = json.load(open(VERI / "yedek" / "urunler.json", encoding="utf-8"))
+    return data["urunler"] if isinstance(data, dict) else data
 
 
 def main(show_examples=False):
