@@ -11,6 +11,7 @@
      · hazır işareti süresinde gelmezse (yüklenmeyen görsel, bitmeyen zemin kararı, boş QR),
      · PDF'in sayfa sayısı görüntüleyicinin bildirdiğinden (AlacamKitap.durum().N ve sayfa öğeleri) farklıysa,
      · sayfada JS hatası olduysa (Runtime.exceptionThrown ya da window.__hatalar),
+     · kitabı üretirken bir parça sessizce yedeğe döndüyse (?p=kitap > meta.yedek_cizim > 0; alan yoksa 0 sayılır),
      · gezinme eklenemediyse: PDF'te yer imi (outline) yoksa ya da iç bağlantı sayısı 0 ise (scripts/pdf_gezinme.py, PyMuPDF).
 
    Gezinme: yazdırmadan sonra scripts/pdf_gezinme.py PDF'e kitabın kendi dizininden (AlacamKitap.gezinme(): ?p=kitap > dizin, bantlar,
@@ -232,6 +233,9 @@ async function main() {
   if (d.bozukSayi) log("UYARI: yüklenemeyen görsel", d.bozukSayi, d.bozuk.slice(0, 5).join(" "));
   const gez = (await S("Runtime.evaluate", { expression: GEZINME, returnByValue: true })).result.value;
   if (!gez || !(gez.bantlar || []).length) dur("görüntüleyici kitabın dizinini vermedi (AlacamKitap.gezinme)", 10);
+  /* S2: üretici bir parçayı çizemeyip sessizce yedeğe döndüyse (?p=kitap > meta.yedek_cizim; alan yoksa 0) yayımlama */
+  const yedekCizim = +((gez.meta || {}).yedek_cizim || 0) || 0;
+  if (yedekCizim > 0) dur("kitapta " + yedekCizim + " yedek çizim var (?p=kitap > meta.yedek_cizim): bir blok, sayfa ya da aile çizilemedi; /api/durum > uretim", 12);
   log("gezinme: bant", gez.bantlar.length, "tür", (gez.dizin || []).length, "iç bağlantı kutusu", gez.baglantilar.length, "hedefsiz", gez.hedefsiz);
 
   /* 5. yazdır (CSS sayfa boyu: @page{size:A4;margin:0}) */
@@ -272,7 +276,7 @@ async function main() {
   const rapor = {
     adres: BASKI, zaman: new Date().toISOString(), sure_sn: +((Date.now() - t0) / 1000).toFixed(1), surum: durum.surum, kaynak: durum.kaynak,
     urun_sayilari: us, sayfa: d.N, boyut, gorsel: d.gorsel, bozuk_gorsel: d.bozukSayi, zemin: d.zmSayac, qr: d.qr,
-    konsol_hatasi: konsolHatalari.length, ag_hatasi: agHatalari.length, gezinme,
+    konsol_hatasi: konsolHatalari.length, ag_hatasi: agHatalari.length, yedek_cizim: yedekCizim, gezinme,
   };
   writeFileSync(CIKTI.replace(/\.pdf$/i, "") + ".json", JSON.stringify(rapor, null, 2));
   log("yazıldı:", CIKTI, JSON.stringify({ sayfa: rapor.sayfa, MB: +(boyut / 1048576).toFixed(1), zemin: rapor.zemin, bozuk: rapor.bozuk_gorsel }));

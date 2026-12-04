@@ -948,12 +948,57 @@ def kapsama_kontrolu(out):
             hatalar.append("yerleşmeyen ürün %d: %s" % (len(eksik), eksik[:5]))
         if yetim:
             hatalar.append("devam ile başlayan aile %d: %s" % (len(yetim), yetim[:5]))
+        yc = r.get("yedek_cizim")
+        if not isinstance(yc, dict) or yc.get("toplam") != 0:
+            hatalar.append("yedek çizim (S2): %s" % json.dumps(yc, ensure_ascii=False)[:200])
         out.append(("kapsama [" + tema + "]", "kitap", r["sayfa_sayisi"], round(time.time() - t0, 2),
                     "%d/%d" % (len(bulunan & beklenen), len(beklenen)), hatalar))
 
 
+def yedek_sayaci_testi(out):
+    """S2: bir blok çizicisi istisna fırlatınca kitap yine çizilir (aynı sayfa sayısı, blok yerinde sade yedek) ve yedek_cizim sayar:
+    tür "blok", kimlik ailenin id'si, istisna türü; istisnanın iletisi yazılmaz. Sayaç üretim başına sıfırlanır."""
+    t0 = time.time()
+    hatalar = []
+    temel = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn")
+    hedef = {}
+    asil = ku.seg_block
+
+    def bozuk(b, R):
+        fam = b.get("fam")
+        fid = (getattr(fam, "f", None) or {}).get("id")
+        if not hedef:
+            hedef["id"] = fid
+        if fid == hedef["id"]:
+            raise KeyError("GIZLI-ILETI")
+        return asil(b, R)
+    ku.seg_block = bozuk
+    try:
+        r = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn")
+    finally:
+        ku.seg_block = asil
+    yc = r.get("yedek_cizim") or {}
+    if not (yc.get("toplam", 0) >= 1 and (yc.get("tur") or {}).get("blok", 0) == yc.get("toplam")):
+        hatalar.append("sayaç artmadı: %s" % json.dumps(yc, ensure_ascii=False)[:200])
+    if yc.get("ornek") and (yc["ornek"][0].get("kimlik") != hedef.get("id") or yc["ornek"][0].get("istisna") != "KeyError"):
+        hatalar.append("örnek kaydı yanlış: %s" % yc["ornek"][0])
+    if "GIZLI-ILETI" in json.dumps(yc, ensure_ascii=False):
+        hatalar.append("istisna iletisi yazılmış")
+    if len(yc.get("ornek") or []) > ku.YEDEK_ORNEK:
+        hatalar.append("örnek sayısı > %d" % ku.YEDEK_ORNEK)
+    if r["sayfa_sayisi"] != temel["sayfa_sayisi"] or r["html"].count(' yedek"') < 1:
+        hatalar.append("kitap çizilmedi: sayfa %s/%s" % (r["sayfa_sayisi"], temel["sayfa_sayisi"]))
+    if (temel.get("yedek_cizim") or {}).get("toplam") != 0 or (ku.kitap_uret(YAPI, URUNLER).get("yedek_cizim") or {}).get("toplam") != 0:
+        hatalar.append("sayaç sıfırlanmıyor")
+    sys.path.insert(0, str(ROOT))
+    from canli import derle
+    if derle._yedek_toplam(r) != yc.get("toplam") or derle._yedek_toplam({}) != 0 or derle._yedek_toplam({}, "kitap_uret: X") != 1:
+        hatalar.append("derle._yedek_toplam")
+    out.append(("yedek çizim sayacı (S2)", "kitap", r["sayfa_sayisi"], round(time.time() - t0, 2), "%s" % yc.get("toplam"), hatalar))
+
+
 def main():
-    before = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
+    before ={p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     out = []
     for ad, yf, ur in VAKALAR:
         y = yf()
@@ -976,6 +1021,10 @@ def main():
         kapsama_kontrolu(out)
     except Exception as ex:
         out.append(("kapsama", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        yedek_sayaci_testi(out)
+    except Exception as ex:
+        out.append(("yedek çizim sayacı", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         atmosfer_v2_kontrolleri(out)
     except Exception as ex:

@@ -326,6 +326,11 @@ def durum_get(h):
         k = derle._onbellek.get(("kitap", veri.get("surum")))
         if k:
             d["sayilar"]["kitap_sayfa"] = k.get("sayfa_sayisi")
+        # S2: varsayılan tasarımın kitabı süreç önbelleğindeyse yedek çizim sayısı (üretmez; yoksa alan yok)
+        kv = derle.kitap_onbellekte(veri)
+        if kv:
+            d["sayilar"].setdefault("kitap_sayfa", kv.get("sayfa_sayisi"))
+            d["uretim"] = {"yedek_cizim": derle._yedek_toplam(kv, kv.get("_uyari"))}
     except Exception:  # noqa: BLE001
         d["veri_hatasi"] = True
     if yt is not None:

@@ -431,8 +431,28 @@ def kitap(veri, tema=None, kapak=None, renk=None):
     m["renk"] = sonuc.get("renk") or c["renk"]
     if uyari:
         m["uretici_uyarisi"] = uyari
+    m["yedek_cizim"] = _yedek_toplam(sonuc, uyari)
     sonuc["meta"] = m
     return sonuc
+
+
+def _yedek_toplam(sonuc, uyari=None):
+    """Üretimde sessizce yedeğe dönülen çizim sayısı (kitap_uret > yedek_cizim > toplam); üretici hiç çalışmadıysa en az 1."""
+    try:
+        n = int(((sonuc or {}).get("yedek_cizim") or {}).get("toplam") or 0)
+    except Exception:  # noqa: BLE001
+        n = 0
+    return max(n, 1 if uyari else 0)
+
+
+def kitap_onbellekte(veri, tema=None, kapak=None, renk=None):
+    """Süreç önbelleğindeki kitap (varsayılan tasarım); yoksa None. Üretmez (/api/durum için)."""
+    try:
+        c = tasarim(tema, kapak, renk)
+        with _kilit:
+            return _onbellek.get(("kitap:%s|%s|%s" % (c["tema"], c["kapak"], c["renk"]), veri.get("surum") or _surum(veri["urunler"])))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def ornek(veri, tema=None, kapak=None, renk=None):

@@ -67,6 +67,43 @@ DASH = "—"
 ILETISIM_DOSYA = ROOT / "veri" / "kaynak" / "iletisim.json"
 TASARIM_DOSYA = ROOT / "veri" / "kaynak" / "tasarim.json"
 
+
+# --------------------------------------------------------------------------
+# Yedek çizim sayacı (S2): üretici hiçbir veri durumunda istisna fırlatmaz; bir parça çizilemezse sessizce sade bir yedeğe döner
+# (blok -> fallback_block, sayfa -> boş gövde, aile -> düz aile, bant -> plain sayfalama, panel / dolgu -> boş …). Her yedeğe dönüş
+# burada sayılır: (tür, sayfa / aile kimliği, istisna türü). İstisnanın iletisi asla yazılmaz. Sayaç üretim başına (iş parçacığına göre).
+# --------------------------------------------------------------------------
+_YEDEK = threading.local()
+YEDEK_ORNEK = 10
+
+
+def yedek_say(tur, kimlik, ex):
+    """Bir yedek yola düşüldü: kaydet (etkin sayaç yoksa hiçbir şey yapmaz)."""
+    k = getattr(_YEDEK, "kayit", None)
+    if k is not None:
+        k.append((str(tur), str(kimlik if kimlik is not None else "")[:120], type(ex).__name__ if ex is not None else ""))
+
+
+@contextlib.contextmanager
+def yedek_sayaci():
+    """with yedek_sayaci() as kayit: … -> kayit [(tür, kimlik, istisna türü)]; iç içe kullanılabilir (iç sayım dışa da eklenir)."""
+    dis = getattr(_YEDEK, "kayit", None)
+    kayit = []
+    _YEDEK.kayit = kayit
+    try:
+        yield kayit
+    finally:
+        _YEDEK.kayit = dis
+        if dis is not None:
+            dis.extend(kayit)
+
+
+def yedek_ozeti(kayit):
+    tur = {}
+    for t, _k, _x in kayit:
+        tur[t] = tur.get(t, 0) + 1
+    return {"toplam": len(kayit), "tur": tur, "ornek": [{"tur": t, "kimlik": k, "istisna": x} for t, k, x in kayit[:YEDEK_ORNEK]]}
+
 # ==========================================================================
 # Ölçüler (mm). Sayfalama yalnızca bu sabitlerle hesaplanır; CSS aynı değerleri
 # kullanır (css() içinde bu sabitlerden yazılır).
@@ -1765,8 +1802,9 @@ class Family:
         if bayrak("dar") and not ctx.web:
             try:
                 self.dar = self._dar_mi()
-            except Exception:
+            except Exception as ex:
                 self.dar = False
+                yedek_say("dar", fam.get("id") if isinstance(fam, dict) else "", ex)
 
     def href(self, row):
         return quote_link(self.title) if self.quote else with_utm(row.get("url") or SITE, "pdf")
@@ -2635,7 +2673,8 @@ def plain_family(f):
 def make_family(ctx, sec, grp, leaf, f):
     try:
         return Family(ctx, sec, grp, leaf, f)
-    except Exception:
+    except Exception as ex:
+        yedek_say("aile", f.get("id") if isinstance(f, dict) else "", ex)
         fam = Family(ctx, sec, grp, leaf, plain_family(f))
         fam.yedek = True
         return fam
@@ -2979,8 +3018,8 @@ def atm_plani(ctx, groups):
                     if x:
                         used.add(cdn_base(x[0]))
                         break
-    except Exception:
-        pass
+    except Exception as ex:
+        yedek_say("atm_plani", "", ex)
     return used
 
 
@@ -3020,7 +3059,8 @@ def paginate(ctx, plain=False):
         pages.append(opener)
         try:
             content, fams = paginate_bant(ctx, bn, bsecs, plain=plain)
-        except Exception:
+        except Exception as ex:
+            yedek_say("bant", "bant-%s" % bn, ex)
             content, fams = paginate_bant(ctx, bn, bsecs, plain=True)
         all_fams += fams
         pages += content
@@ -3720,8 +3760,17 @@ def _render_block(b, R):
         if t == "cont":
             return cont_head(b)
         return seg_block(b, R)
-    except Exception:
+    except Exception as ex:
+        yedek_say("blok", _blok_kimligi(b), ex)
         return fallback_block(b)
+
+
+def _blok_kimligi(b):
+    try:
+        fam = b.get("fam")
+        return (getattr(fam, "f", None) or {}).get("id") or b.get("type") or ""
+    except Exception:
+        return ""
 
 
 def fallback_block(b):
@@ -3744,7 +3793,8 @@ def fallback_block(b):
                 '">' + e(label_of(r) or DASH) + '</a></td></tr>' for r in rows) + '</tbody></table>'
             cls = "tb"
         return blk(cls + " yedek", b.get("gap", 0), b.get("h", 0), inner, aile_attr(fam) if fam is not None else "")
-    except Exception:
+    except Exception as ex:
+        yedek_say("blok_bos", _blok_kimligi(b), ex)
         return blk("tb yedek", b.get("gap", 0), b.get("h", 0), "")
 
 
@@ -3778,7 +3828,8 @@ def content_page(p, R):
                 R.bant_sayfa |= {hd for _u, hd in x["_kare"][1]}      # v3 (D.1): aynı sayfanın vurgu paneli bunları seçmez
         try:
             vz = vurgu_kolonu3(p, R) if bayrak("v3") else vurgu_kolonu(p, R)
-        except Exception:
+        except Exception as ex:
+            yedek_say("vurgu", "s%s" % p.get("no"), ex)
             vz = ""
             R.vurgu_satir = set()
     body = "".join(render_block(x, R) for x in p["blocks"])
@@ -3787,14 +3838,15 @@ def content_page(p, R):
     if bayrak("kenar") == "tek":
         try:
             body += kenar_tek(p, R, unused) if not vz else ""
-        except Exception:
-            pass
+        except Exception as ex:
+            yedek_say("kenar", "s%s" % p.get("no"), ex)
         body += vz
     elif bayrak("kenar"):
         cls += " pg--sag" if p["no"] % 2 else " pg--sol"
         try:
             panel = kenar_kumesi(p, R, unused)
-        except Exception:
+        except Exception as ex:
+            yedek_say("kenar", "s%s" % p.get("no"), ex)
             panel = ""
     else:
         body += vz                                    # v3 (H.6): kenar görseli yok; vurgu kolonu yine çizilir
@@ -3802,11 +3854,13 @@ def content_page(p, R):
         cls += " pg--sag" if p["no"] % 2 else " pg--sol"
         try:
             panel = yatay_panel(p, R)       # dolgudan önce: panel sayfanın görsellerinden önce seçer
-        except Exception:
+        except Exception as ex:
+            yedek_say("panel", "s%s" % p.get("no"), ex)
             panel = ""
     try:
         dl = dolgu_blok(p, R, unused)
-    except Exception:
+    except Exception as ex:
+        yedek_say("dolgu", "s%s" % p.get("no"), ex)
         dl = None
     if dl:
         body += dl[0]
@@ -4781,7 +4835,8 @@ def how_to_read(ctx, R, fams):
             h = how_to_read_v2(ctx, R, fams)
             if h:
                 return h
-        except Exception:
+        except Exception as ex:
+            yedek_say("nasil", "", ex)
             if bayrak("v3"):
                 return how_serit(None, R)     # şeridin yeri ayrılmış: büyük örnek oraya sığmaz
 
@@ -6647,7 +6702,8 @@ def render_pages(pages, band_info, starts, ctx, R, fams, only_bant=None):
                 out.append(index_page(p, starts, R))
             else:
                 out.append(order_page(p, ctx, R))
-        except Exception:
+        except Exception as ex:
+            yedek_say("sayfa", "s%s %s" % (p.get("no"), k), ex)
             b = tbant(p["bant"]) if p.get("bant") in BT.BANT else None
             sec = p.get("sec") or {}
             bol = sec.get("no") or {"cover": "_kapak", "toc": "_icindekiler", "how": "_nasil", "opener": "_bant",
@@ -6895,16 +6951,27 @@ def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None, kapak=None, renk=None)
     kapak: KAPAKLAR'dan biri (sade, serit, kartlar, …); renk: PALETLER'den biri (sakin, gecis, marka, canli, …); verilmezse temanın
     kendi seçimi (Seçki için tasarim.json > "secki").
     döner: {"html", "css", "sayfa_sayisi", "dizin", "bantlar", "ozel", "aileler", "tema", "kapak", "renk", "temalar", "iletisim", "ornek",
-    "dolgu"}"""
+    "dolgu", "yedek_cizim"}
+    yedek_cizim: {"toplam": N, "tur": {tür: n}, "ornek": [ilk 10: {tür, kimlik, istisna türü}]}: bu üretimde sessizce yedeğe dönülen
+    çizimler (blok, sayfa, aile, bant, panel, dolgu …; bkz. yedek_say). Gerçek veriyle 0 olmalı."""
+    with yedek_sayaci() as kayit:
+        r = _kitap_dene(yapi, urunler, gorsel, tema, kapak, renk)
+    r["yedek_cizim"] = yedek_ozeti(kayit)
+    return r
+
+
+def _kitap_dene(yapi, urunler, gorsel, tema, kapak, renk):
     for plain in (False, True):
         try:
             return _kitap(yapi, urunler, gorsel, plain, tema, kapak, renk)
-        except Exception:
+        except Exception as ex:
+            yedek_say("kitap", "plain" if plain else "tam", ex)
             continue
     # son çare: kapak ve sipariş sayfası
     try:
         return _kitap({"bolumler": []}, [], gorsel, True, tema, kapak, renk)
-    except Exception:
+    except Exception as ex:
+        yedek_say("kitap", "bos", ex)
         c = tasarim_coz(tema, kapak, renk)
         return {"html": "", "css": "", "sayfa_sayisi": 0, "dizin": [], "bantlar": [], "ozel": {}, "aileler": {}, "tema": c["tema"],
                 "kapak": c["kapak"], "renk": c["renk"], "temalar": temalar(), "iletisim": iletisim(), "ornek": {}, "dolgu": []}
