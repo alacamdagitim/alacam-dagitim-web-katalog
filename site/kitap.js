@@ -16,7 +16,8 @@ function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
 function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 var IKON_OK='<svg class="k-ok-i" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 var API=de.getAttribute("data-api")||"/api/katalog";
-var PDF_DOSYA="/alacam-katalog.pdf";
+/* hazır PDF (GitHub Actions saatte bir üretir; vercel.json /katalog.pdf'i GitHub sürüm dosyasına yönlendirir). Yalnız varsayılan tasarımın dosyası var. */
+var PDF_DOSYA="/katalog.pdf",PDF_AD="alacam-dagitim-katalog.pdf";
 var MM=96/25.4,PW=210*MM,PH=297*MM;
 var SURE=520;
 /* Harf bantları (scripts/bant.py ile aynı): katalog Shopify ürün türüne göre bölümlenir, türler baş harfine göre bantlanır */
@@ -921,15 +922,18 @@ function onizleme(){
   });
 }
 
-/* ---------- PDF düğmesi ---------- */
+/* ---------- PDF düğmesi ----------
+   varsayılan tasarım: doğrudan hazır dosya (/katalog.pdf, indirilir); gömülü kipte yeni sekmede (iframe indirmeyi engellemesin).
+   ?tema= / ?kapak= / ?renk= verilmişse o tasarımın baskı sayfası (index.html?yazdir=1&…, tarayıcıda yazdır / PDF kaydet). */
 function pdfKur(){
-  var a=$("k-pdf");
-  var u=new URL("index.html",location.href);u.searchParams.set("yazdir","1");if(TEMA)u.searchParams.set("tema",TEMA);if(KAPAK)u.searchParams.set("kapak",KAPAK);if(RENK)u.searchParams.set("renk",RENK);a.href=u.pathname+u.search;
-  if(TEST)return;
-  fetch(PDF_DOSYA,{method:"HEAD",cache:"no-store"}).then(function(r){
-    var t=(r.headers.get("content-type")||"").toLowerCase();
-    if(r.ok&&t.indexOf("pdf")>=0){a.href=PDF_DOSYA;a.setAttribute("download","alacam-katalog.pdf");a.removeAttribute("target")}
-  }).catch(function(){});
+  var a=$("k-pdf");if(!a)return;
+  if(tpar().length){
+    var u=new URL("index.html",location.href);u.searchParams.set("yazdir","1");if(TEMA)u.searchParams.set("tema",TEMA);if(KAPAK)u.searchParams.set("kapak",KAPAK);if(RENK)u.searchParams.set("renk",RENK);
+    a.href=u.pathname+u.search;a.removeAttribute("download");a.target="_blank";a.rel="noopener";
+    return;
+  }
+  a.href=PDF_DOSYA;a.setAttribute("download",PDF_AD);
+  if(GM){a.target="_blank";a.rel="noopener"}else{a.removeAttribute("target");a.removeAttribute("rel")}
 }
 
 /* ---------- gömülü kip: tercih edilen yükseklik ---------- */
@@ -1182,6 +1186,6 @@ function baslat(){
   }
   yukle();
 }
-W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom}},kapsamla:kapsamla};
+W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom}},kapsamla:kapsamla};
 d.readyState==="loading"?d.addEventListener("DOMContentLoaded",baslat):baslat();
 })();

@@ -843,6 +843,60 @@ def zemin_testi(out):
     out.append(("zemin.js · a/b/c/saydam/CORS'suz + önbellek", "chrome", 5, round(time.time() - t0, 2), "-", hatalar))
 
 
+# PDF düğmesi (CANLI-MIMARI.md > "İndirilebilir PDF"): varsayılan tasarımda hazır dosya /katalog.pdf (indirilir), gömülü kipte yeni sekmede;
+# ?tema= / ?kapak= / ?renk= ile o tasarımın baskı sayfası. /katalog.pdf ve /alacam-katalog.pdf GitHub sürüm dosyasına geçici yönlendirme.
+PDF_SURUM_ADRESI = "https://github.com/alacamdagitim/alacam-dagitim-web-katalog/releases/download/katalog-pdf/alacam-dagitim-katalog.pdf"
+
+
+def pdf_dugmesi_testi(out, tarayici=False):
+    import shutil
+    import subprocess
+    import tempfile
+    t0, hatalar = time.time(), []
+    vc = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+    yon = {r.get("source"): r for r in vc.get("redirects") or []}
+    for kaynak in ("/katalog.pdf", "/alacam-katalog.pdf"):
+        r = yon.get(kaynak)
+        if not r or r.get("destination") != PDF_SURUM_ADRESI or r.get("permanent") is not False or r.get("statusCode") in (301, 308):
+            hatalar.append("vercel.json: %s geçici yönlendirme değil" % kaynak)
+    for f in ("site/kitap.js", "site/liste.js"):
+        if re.search(r'method\s*:\s*["\']HEAD', (ROOT / f).read_text(encoding="utf-8")):
+            hatalar.append(f + ": PDF için HEAD denemesi kaldı")
+    n = 0
+    if tarayici and Path(ku.CHROME).exists():
+        tmp = Path(tempfile.mkdtemp(prefix="katalog-pdf-dugme-"))
+        try:
+            shutil.copy(ROOT / "canli" / "sablon_kitap.html", tmp / "index.html")
+            for f in ("liste.html", "kitap.js", "liste.js", "galeri.js", "zemin.js"):
+                shutil.copy(ROOT / "site" / f, tmp / f)
+            # (sayfa, sorgu, düğmeler, beklenen href parçası, yeni sekme, download)
+            vakalar = [("index.html", "?test=iskelet", ("k-pdf",), "/katalog.pdf", False, True),
+                       ("index.html", "?test=iskelet&gomulu=1", ("k-pdf",), "/katalog.pdf", True, True),
+                       ("index.html", "?test=iskelet&tema=klasik&renk=sakin", ("k-pdf",), "index.html?yazdir=1&tema=klasik&renk=sakin", True, False),
+                       ("liste.html", "", ("l-pdf", "l-pb"), "/katalog.pdf", False, True),
+                       ("liste.html", "?gomulu=1", ("l-pdf", "l-pb"), "/katalog.pdf", True, True),
+                       ("liste.html", "?kapak=sade", ("l-pdf", "l-pb"), "index.html?yazdir=1&kapak=sade", True, False)]
+            for sayfa, sorgu, dugmeler, href, yeni, indir in vakalar:
+                res = subprocess.run([ku.CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),
+                                      "--virtual-time-budget=3000", "--dump-dom", (tmp / sayfa).as_uri() + sorgu], capture_output=True, timeout=120)
+                dom = res.stdout.decode("utf-8", "replace")
+                for dg in dugmeler:
+                    n += 1
+                    m = re.search(r'<a [^>]*id="%s"[^>]*>' % dg, dom)
+                    if not m:
+                        hatalar.append("%s%s: #%s yok" % (sayfa, sorgu, dg))
+                        continue
+                    a = m.group(0)
+                    h = re.search(r'href="([^"]*)"', a)
+                    h = h.group(1).replace("&amp;", "&") if h else ""
+                    ok = (h == href if href.startswith("/") else h.endswith(href)) and ('target="_blank"' in a) == yeni and (" download=" in a) == indir
+                    if not ok:
+                        hatalar.append("%s%s: #%s %s" % (sayfa, sorgu, dg, a[:200]))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    out.append(("PDF düğmesi · yönlendirme", "pdf", n, round(time.time() - t0, 2), "-", hatalar))
+
+
 def main():
     before = {p: p.stat().st_mtime for p in (ROOT / "cikti").glob("*") if p.is_file()}
     out = []
@@ -867,6 +921,10 @@ def main():
         atmosfer_v2_kontrolleri(out)
     except Exception as ex:
         out.append(("atmosfer v3", "v3", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        pdf_dugmesi_testi(out, "--tarayici" in sys.argv)
+    except Exception as ex:
+        out.append(("PDF düğmesi", "pdf", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     if "--tarayici" in sys.argv:
         try:
             zemin_testi(out)

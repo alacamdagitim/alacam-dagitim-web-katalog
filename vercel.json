@@ -41,6 +41,18 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/katalog.pdf",
+      "destination": "https://github.com/alacamdagitim/alacam-dagitim-web-katalog/releases/download/katalog-pdf/alacam-dagitim-katalog.pdf",
+      "permanent": false
+    },
+    {
+      "source": "/alacam-katalog.pdf",
+      "destination": "https://github.com/alacamdagitim/alacam-dagitim-web-katalog/releases/download/katalog-pdf/alacam-dagitim-katalog.pdf",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/",

@@ -14,7 +14,8 @@ var TEMA=tp("tema"),KAPAK=tp("kapak"),RENK=tp("renk");
 function tpar(){var a=[];if(TEMA)a.push("tema="+TEMA);if(KAPAK)a.push("kapak="+KAPAK);if(RENK)a.push("renk="+RENK);return a}
 function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
 function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
-var PDF_DOSYA="/alacam-katalog.pdf";
+/* hazır PDF (GitHub Actions saatte bir üretir; vercel.json /katalog.pdf'i GitHub sürüm dosyasına yönlendirir). Yalnız varsayılan tasarımın dosyası var. */
+var PDF_DOSYA="/katalog.pdf",PDF_AD="alacam-dagitim-katalog.pdf";
 var icerik,parcaBellek={},simdiki=null,TUR_BANT=null;
 var BANT_AD={1:"A–B",2:"C–J",3:"K",4:"L–P",5:"R–S",6:"Ş",7:"T–Z",8:"Türü girilmemiş"};
 
@@ -77,7 +78,7 @@ function parcaHazirla(p){
     var b=bantDosyasi(h);
     if(b){a.setAttribute("href",rotaAdresi(b.bant,b.kimlik));return}
     if(/^(\.\/)?index\.html(#.*)?$/.test(h)){a.setAttribute("href","#/");return}
-    if(/\.pdf(\?|#|$)/i.test(h)&&!/^https?:/i.test(h)){a.setAttribute("href",pdfAdresi());a.removeAttribute("download");a.target="_blank";a.rel="noopener";return}
+    if(/\.pdf(\?|#|$)/i.test(h)&&!/^https?:/i.test(h)){pdfBagla(a);return}
     if(/^https?:/i.test(h)){a.target="_blank";if(!/noopener/.test(a.rel||""))a.rel=((a.rel||"")+" noopener").trim()}
   });
   [].forEach.call(kap.querySelectorAll("img"),function(im){if(!im.hasAttribute("loading"))im.setAttribute("loading","lazy")});
@@ -279,24 +280,24 @@ function tik(e){
   }
 }
 
-/* ---------- PDF ---------- */
-var pdfHazir=false;
-function pdfAdresi(){return pdfHazir?PDF_DOSYA:"index.html?yazdir=1"+tq()}
+/* ---------- PDF ----------
+   varsayılan tasarım: doğrudan hazır dosya (/katalog.pdf, indirilir); gömülü kipte yeni sekmede (iframe indirmeyi engellemesin).
+   ?tema= / ?kapak= / ?renk= verilmişse o tasarımın baskı sayfası (index.html?yazdir=1&…). */
+function pdfAdresi(){return tpar().length?"index.html?yazdir=1"+tq():PDF_DOSYA}
+function pdfBagla(a){
+  if(!a)return;
+  a.setAttribute("href",pdfAdresi());
+  if(tpar().length){a.removeAttribute("download");a.target="_blank";a.rel="noopener";return}
+  a.setAttribute("download",PDF_AD);
+  if(GM){a.target="_blank";a.rel="noopener"}else{a.removeAttribute("target");a.removeAttribute("rel")}
+}
 /* iletişim bloğu: sunucudan (?p=iletisim, kaynağı veri/kaynak/iletisim.json); gelmezse sayfadaki kopya kalır */
 function iletisimYukle(){
   fetch(API+"?p=iletisim",{credentials:"same-origin"}).then(function(r){return r.ok?r.text():""}).then(function(h){
     if(h&&/<dl/.test(h)){var k=d.getElementById("l-iletisim");if(k)k.innerHTML=h}
   }).catch(function(){});
 }
-function pdfKur(){
-  [d.getElementById("l-pdf"),d.getElementById("l-pb")].forEach(function(a){if(a)a.href=pdfAdresi()});
-  fetch(PDF_DOSYA,{method:"HEAD",cache:"no-store"}).then(function(r){
-    if(r.ok&&/pdf/i.test(r.headers.get("content-type")||"")){
-      pdfHazir=true;
-      [d.getElementById("l-pdf"),d.getElementById("l-pb")].forEach(function(a){a.href=PDF_DOSYA;a.setAttribute("download","alacam-katalog.pdf");a.removeAttribute("target")});
-    }
-  }).catch(function(){});
-}
+function pdfKur(){pdfBagla(d.getElementById("l-pdf"));pdfBagla(d.getElementById("l-pb"))}
 
 /* ---------- başlat ---------- */
 function init(){

@@ -1,5 +1,5 @@
 # İndirilebilir katalog PDF'i: yayındaki baskı sayfasından (index.html?yazdir=1) üretilir ve
-# "katalog-pdf" sürümüne alacam-dagitim-katalog.pdf olarak yüklenir. Site /katalog.pdf adresini oraya yönlendirir.
+# "katalog-pdf" sürümüne alacam-dagitim-katalog.pdf olarak yüklenir (ön sürüm: deponun "en son sürümü" sayılmaz). Site /katalog.pdf adresini oraya yönlendirir.
 # Ayrıntı: CANLI-MIMARI.md > "İndirilebilir PDF".
 name: katalog-pdf
 
@@ -28,16 +28,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: scripts
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -86,14 +86,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$ETIKET" >/dev/null 2>&1 || \
-            gh release create "$ETIKET" --title "Katalog PDF" --latest=false \
+            gh release create "$ETIKET" --title "Katalog PDF" --prerelease --latest=false \
               --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml). Kalıcı adres: $ADRES/katalog.pdf"
           gh release upload "$ETIKET" "cikti/$DOSYA" --clobber
           sayfa=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['sayfa'])")
           surum=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['surum'])")
           mb=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/$DOSYA')/1048576))")
           ham=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/katalog-ham.pdf')/1048576))")
-          gh release edit "$ETIKET" --latest=false --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml).
+          gh release edit "$ETIKET" --prerelease --latest=false --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml).
           Kalıcı adres: $ADRES/katalog.pdf
 
           Son üretim: $(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M') (İstanbul) · $sayfa sayfa · $mb MB (ham $ham MB) · veri sürümü $surum"
