@@ -62,8 +62,14 @@ jobs:
           done
           echo "::warning::Vercel durumu 15 dakikada gelmedi; PDF yayındaki sürümden üretilecek"
 
+      # üretici reddederse (veri eşit değil, hazır olmadı, JS hatası, sayfa sayısı tutmadı) bir kez daha dener; yine olmazsa iş başarısız, eski PDF yerinde kalır
       - name: PDF üret (headless Chrome)
-        run: node scripts/pdf_uret.mjs --adres "$ADRES" --cikti cikti/katalog-ham.pdf --chrome "$(command -v google-chrome || command -v chromium)"
+        run: |
+          CHROME="$(command -v google-chrome || command -v chromium)"
+          node scripts/pdf_uret.mjs --adres "$ADRES" --cikti cikti/katalog-ham.pdf --chrome "$CHROME" || {
+            echo "::warning::ilk deneme reddedildi; 90 sn sonra yeniden"; sleep 90
+            node scripts/pdf_uret.mjs --adres "$ADRES" --cikti cikti/katalog-ham.pdf --chrome "$CHROME"
+          }
 
       - name: Sıkıştır (20 MB üstündeyse)
         run: |

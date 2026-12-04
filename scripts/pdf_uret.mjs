@@ -6,7 +6,8 @@
    (Node 22+, Node 20.10+ için --experimental-websocket) ve fetch.
 
    Yayımlamayı reddeder (çıkış kodu ≠ 0):
-     · /api/durum > urun_sayilari.esit true değilse,
+     · /api/durum > urun_sayilari.esit true ve kaynak "shopify" değilse (yeni yayından sonra 8 dk'ya dek yeniden sorar),
+     · görüntüleyicinin kitabı Shopify dışı (yedek) veriden kurulmuşsa,
      · hazır işareti süresinde gelmezse (yüklenmeyen görsel, bitmeyen zemin kararı, boş QR),
      · PDF'in sayfa sayısı görüntüleyicinin bildirdiğinden (AlacamKitap.durum().N ve sayfa öğeleri) farklıysa,
      · sayfada JS hatası olduysa (Runtime.exceptionThrown ya da window.__hatalar).
@@ -22,6 +23,7 @@ const arg = (ad, vars) => { const i = process.argv.indexOf("--" + ad); return i 
 const ADRES = arg("adres", process.env.KATALOG_ADRES || "https://alacam-dagitim-web-katalog.vercel.app").replace(/\/+$/, "");
 const CIKTI = arg("cikti", "cikti/katalog-ham.pdf");
 const SURE = +arg("sure", "600") * 1000;          // hazır işareti için en uzun bekleme
+const DURUM_SURE = +arg("durum-sure", "480") * 1000;   // /api/durum eşit olana dek en uzun bekleme
 const BASKI = ADRES + "/index.html?yazdir=1&otomatik=0";
 const t0 = Date.now();
 const sn = () => ((Date.now() - t0) / 1000).toFixed(1) + " sn";
@@ -111,10 +113,10 @@ const DURUM = `(()=>{
   const de=document.documentElement,kap=document.querySelector(".k-baski");
   const im=kap?[...kap.querySelectorAll("img")]:[];
   const zm=im.filter(i=>i.hasAttribute("data-zm"));
-  let N=null;try{N=window.AlacamKitap&&window.AlacamKitap.durum().N}catch(e){}
+  let N=null,kaynak=null;try{const k=window.AlacamKitap&&window.AlacamKitap.durum();N=k.N;kaynak=k.kaynak||null}catch(e){}
   return {
     hazir:de.getAttribute("data-baski-hazir")||"",
-    N, bolum:kap?kap.querySelectorAll(":scope > section.sayfa, :scope > .sayfa").length:0,
+    N, kaynak, bolum:kap?kap.querySelectorAll(":scope > section.sayfa, :scope > .sayfa").length:0,
     durumYazi:(document.getElementById("k-baski-durum")||{}).textContent||"",
     gorsel:im.length, yuklenmeyen:im.filter(i=>!i.complete).length, bozuk:im.filter(i=>i.complete&&!i.naturalWidth).map(i=>i.currentSrc||i.src).slice(0,30),
     bozukSayi:im.filter(i=>i.complete&&!i.naturalWidth).length,
@@ -141,11 +143,18 @@ function pdfSayfaSayisi(buf) {
 
 async function main() {
   log("adres:", BASKI);
-  /* 1. Shopify ile katalog eşit mi */
-  const durum = await jsonAl(ADRES + "/api/durum").catch((e) => dur("/api/durum okunamadı: " + e.message));
-  const us = durum.urun_sayilari || {};
-  log("durum: shopify_aktif", us.shopify_aktif, "katalog_urun", us.katalog_urun, "esit", us.esit, "sürüm", durum.surum, "kaynak", durum.kaynak);
-  if (us.esit !== true) dur("/api/durum esit: true değil (" + JSON.stringify(us) + ")");
+  /* 1. Shopify ile katalog eşit mi. Yeni yayından hemen sonra işlev soğuk başlar ve bir süre yedek veriyle yanıt verir
+        (kaynak "yedek", esit null); her /api/durum isteği eşitlemeyi ilerletir, DURUM_SURE boyunca 20 sn arayla yeniden sorulur. */
+  let durum, us = {};
+  const durumSon = Date.now() + DURUM_SURE;
+  while (true) {
+    durum = await jsonAl(ADRES + "/api/durum").catch((e) => dur("/api/durum okunamadı: " + e.message));
+    us = durum.urun_sayilari || {};
+    log("durum: shopify_aktif", us.shopify_aktif, "katalog_urun", us.katalog_urun, "esit", us.esit, "sürüm", durum.surum, "kaynak", durum.kaynak);
+    if (us.esit === true && durum.kaynak === "shopify") break;
+    if (Date.now() > durumSon) dur("/api/durum esit: true / kaynak: shopify değil (" + JSON.stringify(us) + ", kaynak " + durum.kaynak + ")");
+    await bekle(20000);
+  }
 
   /* 2. Chrome ve sayfa */
   const wsUrl = await chromeAc();
@@ -195,6 +204,7 @@ async function main() {
   const hatalar = [...new Set([...jsHatalari, ...(d.hatalar || [])])];
   if (hatalar.length) dur("sayfada JS hatası: " + hatalar.slice(0, 5).join(" | "), 6);
   if (!(d.N > 0) || d.N !== d.bolum) dur("görüntüleyicinin sayfa sayısı (" + d.N + ") ile sayfa öğeleri (" + d.bolum + ") farklı", 7);
+  if (d.kaynak && d.kaynak !== "shopify") dur("görüntüleyicinin kitabı " + d.kaynak + " verisinden kurulmuş (Shopify değil)", 8);
   if (d.bozukSayi) log("UYARI: yüklenemeyen görsel", d.bozukSayi, d.bozuk.slice(0, 5).join(" "));
 
   /* 5. yazdır (CSS sayfa boyu: @page{size:A4;margin:0}) */
