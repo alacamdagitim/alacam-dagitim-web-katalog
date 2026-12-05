@@ -1,7 +1,7 @@
 # Görsel ölçüm listeleri: hangi ürün fotoğrafının "beyaz zeminde temiz kesik" (büyük panel, kapak) ya da "ortam fotoğrafı"
 # (bant açılışı, fotoğraf yuvası) olduğu ölçülüp veri/kaynak altına yazılır. Katalog bu listeleri yalnız okur.
 # Bu iş günde bir kez yayındaki ürün listesine bakar, yalnız daha önce ölçülmemiş görselleri indirip ölçer ve liste
-# değiştiyse main'e commit eder (Vercel yeni sürümü yayına alır; PDF en geç bir saat içinde yenilenir).
+# değiştiyse main'e commit eder (Vercel yeni sürümü yayına alır; PDF sonraki yoklamada yenilenir: katalog-pdf.yml kod sürümünü de karşılaştırır).
 # Ürün eklemez, çıkarmaz, değiştirmez; Shopify'a bağlanmaz (yalnız yayındaki /api/katalog?p=veri ve cdn.shopify.com).
 # Aynı iş acil durum kopyasını da (veri/yedek/urunler.json) yayındaki veriden yeniler: katalog soğuk başlangıçta ve
 # Shopify'a ulaşılamadığında bu kopyaya döner; günde bir yenilenince en çok bir günlük kalır (yenilenmezse süresiz eskir).

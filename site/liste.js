@@ -14,7 +14,7 @@ var TEMA=tp("tema"),KAPAK=tp("kapak"),RENK=tp("renk");
 function tpar(){var a=[];if(TEMA)a.push("tema="+TEMA);if(KAPAK)a.push("kapak="+KAPAK);if(RENK)a.push("renk="+RENK);return a}
 function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
 function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
-/* hazır PDF (GitHub Actions saatte bir üretir; vercel.json /katalog.pdf'i GitHub sürüm dosyasına yönlendirir). Yalnız varsayılan tasarımın dosyası var. */
+/* hazır PDF (GitHub Actions veri ya da kod değişince üretir, 5 dakikada bir yoklar; vercel.json /katalog.pdf'i GitHub sürüm dosyasına yönlendirir). Yalnız varsayılan tasarımın dosyası var. */
 var PDF_DOSYA="/katalog.pdf",PDF_AD="alacam-dagitim-katalog.pdf";
 var icerik,parcaBellek={},simdiki=null,TUR_BANT=null;
 var BANT_AD={1:"A–B",2:"C–J",3:"K",4:"L–P",5:"R–S",6:"Ş",7:"T–Z",8:"Türü girilmemiş"};

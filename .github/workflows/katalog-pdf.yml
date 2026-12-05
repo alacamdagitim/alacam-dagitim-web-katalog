@@ -5,7 +5,10 @@ name: katalog-pdf
 
 on:
   schedule:
-    - cron: "37 * * * *"        # saatte bir (Shopify'daki değişiklikler PDF'e en geç bir saatte girer)
+    # 5 dakikada bir YOKLAMA (PDF üretimi değil): yayındaki verinin sürümü, yayımlanmış PDF'inkiyle aynıysa iş ~15 sn'de biter;
+    # farklıysa (Shopify'da bir şey değişmiş) PDF yeniden üretilir. GitHub zamanlayıcısı gecikir ve tık atlar (bu depoda
+    # saatlik iş 14 saatte 2 kez çalıştı); sık tık, gerçekleşen çalışma sayısını artırır. Her yoklama kataloğu da uyanık tutar.
+    - cron: "*/5 * * * *"
   workflow_dispatch:
   # main'e push: önce "test" iş akışı çalışır; PDF yalnız o commit'in testleri geçerse üretilir
   workflow_run:
@@ -19,7 +22,8 @@ permissions:
 
 concurrency:
   group: katalog-pdf
-  cancel-in-progress: true
+  # zamanlanmış yoklama süren üretimi iptal etmez (sıraya girer); push ve elle çalıştırma eskisini iptal eder
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 env:
   ADRES: https://alacam-dagitim-web-katalog.vercel.app
@@ -27,13 +31,50 @@ env:
   DOSYA: alacam-dagitim-katalog.pdf
 
 jobs:
-  pdf:
+  # Üretmeye gerek var mı: push sonrası ve elle çalıştırmada her zaman; zamanlanmış yoklamada yalnız yayındaki veri sürümü ya da
+  # kod sürümü yayımlanmış PDF'inkinden farklıysa. Yoklama hiçbir koşulda işi başarısız yapmaz (okuyamazsa üretmez, uyarı yazar).
+  gerek:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # zamanlanmış ve elle çalıştırma etkilenmez; test sonrası tetiklemede yalnız push'un başarılı testi
+    timeout-minutes: 5
+    # test sonrası tetiklemede yalnız push'un başarılı testi
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    outputs:
+      var: ${{ steps.bak.outputs.var }}
+    steps:
+      - name: Yayındaki sürüm ile PDF'in sürümünü karşılaştır
+        id: bak
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "var=1" >> "$GITHUB_OUTPUT"; echo "push sonrası / elle: üretilecek"; exit 0
+          fi
+          bas=$(curl -sS -m 90 -o /dev/null -D - "$ADRES/api/katalog?p=kitap" | tr -d '\r' || true)
+          veri=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-surum:"{print $2}' | tail -1)
+          kaynak=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-kaynak:"{print $2}' | tail -1)
+          kod=$(curl -sS -m 60 "$ADRES/api/durum" | python3 -c "import json,sys; print((json.load(sys.stdin).get('ortam') or {}).get('surum_kaydi') or '')" 2>/dev/null || true)
+          not=$(gh release view "$ETIKET" --repo "${{ github.repository }}" --json body --jq .body 2>/dev/null || true)
+          pdf_veri=$(printf '%s\n' "$not" | sed -n 's/.*veri sürümü \([0-9a-f]\{8,\}\).*/\1/p' | tail -1)
+          pdf_kod=$(printf '%s\n' "$not" | sed -n 's/.*kod sürümü \([0-9a-f]\{7,\}\).*/\1/p' | tail -1)
+          echo "yayın: veri=$veri kaynak=$kaynak kod=$kod · PDF: veri=$pdf_veri kod=$pdf_kod"
+          if [ -z "$veri" ] || [ "$kaynak" != "shopify" ]; then
+            echo "::warning::yayındaki veri okunamadı ya da Shopify'dan değil; bu yoklamada PDF üretilmiyor"
+            echo "var=0" >> "$GITHUB_OUTPUT"
+          elif [ "$veri" = "$pdf_veri" ] && { [ -z "$kod" ] || [ -z "$pdf_kod" ] || [ "$kod" = "$pdf_kod" ]; }; then
+            echo "PDF güncel."
+            echo "var=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "PDF geride: yeniden üretilecek."
+            echo "var=1" >> "$GITHUB_OUTPUT"
+          fi
+
+  pdf:
+    needs: gerek
+    if: needs.gerek.outputs.var == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
@@ -99,12 +140,13 @@ jobs:
           gh release upload "$ETIKET" "cikti/$DOSYA" --clobber
           sayfa=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['sayfa'])")
           surum=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['surum'])")
+          kod=$(curl -sS -m 60 "$ADRES/api/durum" | python -c "import json,sys; print((json.load(sys.stdin).get('ortam') or {}).get('surum_kaydi') or '')" 2>/dev/null || true)
           mb=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/$DOSYA')/1048576))")
           ham=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/katalog-ham.pdf')/1048576))")
           gh release edit "$ETIKET" --prerelease --latest=false --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml).
           Kalıcı adres: $ADRES/katalog.pdf
 
-          Son üretim: $(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M') (İstanbul) · $sayfa sayfa · $mb MB (ham $ham MB) · veri sürümü $surum"
+          Son üretim: $(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M') (İstanbul) · $sayfa sayfa · $mb MB (ham $ham MB) · veri sürümü $surum · kod sürümü ${kod:-bilinmiyor}"
           {
             echo "### Katalog PDF"
             echo "- $sayfa sayfa, $mb MB (ham $ham MB), veri sürümü \`$surum\`"
