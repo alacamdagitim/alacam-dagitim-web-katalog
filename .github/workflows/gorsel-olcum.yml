@@ -3,7 +3,9 @@
 # Bu iş günde bir kez yayındaki ürün listesine bakar, yalnız daha önce ölçülmemiş görselleri indirip ölçer ve liste
 # değiştiyse main'e commit eder (Vercel yeni sürümü yayına alır; PDF en geç bir saat içinde yenilenir).
 # Ürün eklemez, çıkarmaz, değiştirmez; Shopify'a bağlanmaz (yalnız yayındaki /api/katalog?p=veri ve cdn.shopify.com).
-# Ayrıntı: CANLI-MIMARI.md > "Görsel ölçüm listeleri".
+# Aynı iş acil durum kopyasını da (veri/yedek/urunler.json) yayındaki veriden yeniler: katalog soğuk başlangıçta ve
+# Shopify'a ulaşılamadığında bu kopyaya döner; günde bir yenilenince en çok bir günlük kalır (yenilenmezse süresiz eskir).
+# Ayrıntı: CANLI-MIMARI.md > "Görsel ölçüm listeleri" ve "Güncellik ve açılış hızı".
 name: gorsel-olcum
 
 on:
@@ -38,31 +40,36 @@ jobs:
       - name: Ortam fotoğrafları
         run: python3 scripts/atmosfer_gorselleri.py --canli --artimli
 
+      # yalnız Shopify'dan okunmuş, tam ve hatasız veri yazılır; değilse dosyaya dokunulmaz (iş sürer, eski kopya kalır)
+      - name: Acil durum kopyası
+        run: python3 -I scripts/yedek_guncelle.py || echo "::warning::acil durum kopyası yenilenmedi; eskisi yerinde"
+
       - name: Değişiklik var mı
         id: fark
         run: |
           git add -N veri/kaynak/atmosfer_olcum.json
-          if git diff --quiet -- veri/kaynak/kapak_gorselleri.json veri/kaynak/atmosfer_gorselleri.json veri/kaynak/atmosfer_olcum.json; then
-            echo "Listeler değişmedi."
+          if git diff --quiet -- veri/kaynak/kapak_gorselleri.json veri/kaynak/atmosfer_gorselleri.json veri/kaynak/atmosfer_olcum.json veri/yedek/urunler.json; then
+            echo "Listeler ve acil durum kopyası değişmedi."
             echo "var=0" >> "$GITHUB_OUTPUT"
           else
-            git diff --stat -- veri/kaynak
+            git diff --stat -- veri/kaynak veri/yedek
             echo "var=1" >> "$GITHUB_OUTPUT"
           fi
 
-      # yeni listelerle katalog hâlâ eksiksiz kuruluyor mu (bütün ürünler, bütün satırlar); geçmezse commit yok
-      - name: Testler (yeni listelerle)
+      # yeni listeler ve yeni kopyayla katalog hâlâ eksiksiz kuruluyor mu (bütün ürünler, bütün satırlar); geçmezse commit yok
+      - name: Testler (yeni listeler ve kopyayla)
         if: steps.fark.outputs.var == '1'
         run: |
           python3 -I scripts/test_dayaniklilik.py
           python3 -I scripts/test_ureticiler.py
+          python3 -I scripts/test_esitleme.py
 
       - name: Commit
         if: steps.fark.outputs.var == '1'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add veri/kaynak/kapak_gorselleri.json veri/kaynak/atmosfer_gorselleri.json veri/kaynak/atmosfer_olcum.json
-          git commit -m "Görsel ölçüm listeleri yenilendi (otomatik, yalnız yeni görseller ölçüldü)"
+          git add veri/kaynak/kapak_gorselleri.json veri/kaynak/atmosfer_gorselleri.json veri/kaynak/atmosfer_olcum.json veri/yedek/urunler.json
+          git commit -m "Günlük yenileme: acil durum kopyası ve görsel ölçüm listeleri (otomatik)"
           git pull --rebase origin main
           git push origin HEAD:main

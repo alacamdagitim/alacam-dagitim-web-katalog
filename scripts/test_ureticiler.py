@@ -935,7 +935,8 @@ def pdf_dugmesi_testi(out, tarayici=False):
         if not r or r.get("destination") != PDF_SURUM_ADRESI or r.get("permanent") is not False or r.get("statusCode") in (301, 308):
             hatalar.append("vercel.json: %s geçici yönlendirme değil" % kaynak)
     for f in ("site/kitap.js", "site/liste.js"):
-        if re.search(r'method\s*:\s*["\']HEAD', (ROOT / f).read_text(encoding="utf-8")):
+        # PDF dosyası fetch ile yoklanmaz (HEAD denemesi indirmeyi geciktiriyordu); kitabın sürüm başlığını soran HEAD ayrı iştir
+        if re.search(r'fetch\(\s*[^,)]*(?:PDF|pdf)', (ROOT / f).read_text(encoding="utf-8")):
             hatalar.append(f + ": PDF için HEAD denemesi kaldı")
     n = 0
     if tarayici and Path(ku.CHROME).exists():

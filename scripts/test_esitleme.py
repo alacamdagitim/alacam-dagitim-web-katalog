@@ -453,5 +453,111 @@ class Esitleme(unittest.TestCase):
             derle._veri_onbellek.update(veri=None, an=0.0)
 
 
+class SahteZaman:
+    """canli/yanit.py'nin saati: uyku ve istekler gerçek zaman harcamaz."""
+    def __init__(self):
+        import time as _t
+        self.t, self.time, self.strptime = 1000.0, _t.time, _t.strptime
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, sn):
+        self.t += sn
+
+
+class SayfaVerisi(unittest.TestCase):
+    """canli/yanit.hazir_veri: sayfa isteği eski veriyle yetinmez, canlı veriyi sınırlı süre bekler (ağ yok)."""
+
+    def setUp(self):
+        import time as _t
+        from canli import yanit
+        self.yanit, self.saat, self.istekler = yanit, SahteZaman(), []
+        self._eski = (yanit.time, yanit.kendi_verisi, derle.surec_verisi, derle.gorulen_kaydet)
+        yanit.time = self.saat
+        derle.gorulen_kaydet = lambda v: None
+        self.simdi = _t.time()
+
+    def tearDown(self):
+        self.yanit.time, self.yanit.kendi_verisi, derle.surec_verisi, derle.gorulen_kaydet = self._eski
+
+    def veri(self, kaynak="shopify", yas=0.0, **ek):
+        import time as _t
+        z = _t.strftime("%Y-%m-%dT%H:%M:%SZ", _t.gmtime(self.simdi - yas))
+        return dict({"urunler": [{"handle": "a"}], "kaynak": kaynak, "zaman": z, "surum": "s%d" % yas}, **ek)
+
+    def kur(self, surec, yanitlar, sure=0.5):
+        """surec: (veri, yaş sn) ya da None; yanitlar: kendi ?p=veri isteğinin sırayla döndürdükleri (son değer yinelenir)."""
+        derle.surec_verisi = lambda: surec if surec else (None, float("inf"))
+        kalan = list(yanitlar)
+
+        def kendi(h, zaman_asimi, taban=False):
+            self.istekler.append(zaman_asimi)
+            self.saat.t += sure
+            return kalan.pop(0) if len(kalan) > 1 else kalan[0]
+        self.yanit.kendi_verisi = kendi
+
+    def test_soguk_baslangic_canli_veriyi_bekler(self):
+        taze = self.veri()
+        self.kur(None, [taze])
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertIs(v, taze)
+        self.assertFalse(gecici)
+        self.assertEqual(self.istekler, [self.yanit.SABIR])          # 3 sn değil: acil durum kopyasına erken dönülmez
+
+    def test_durum_ucu_beklemez(self):
+        self.kur(None, [None])
+        v, gecici = self.yanit.hazir_veri(None, 2.0)
+        self.assertEqual(self.istekler, [2.0])
+        self.assertEqual(v.get("kaynak"), "yedek")
+        self.assertTrue(gecici)
+
+    def test_bayat_kopya_yenisi_gelene_dek_yeniden_sorulur(self):
+        bayat, taze = self.veri(yas=5 * 3600), self.veri()
+        self.kur(None, [bayat, bayat, taze])
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertIs(v, taze)
+        self.assertFalse(gecici)
+        self.assertEqual(len(self.istekler), 3)
+
+    def test_bayat_kopya_suresi_dolunca_kisa_omurlu(self):
+        bayat = self.veri(yas=5 * 3600)
+        self.kur(None, [bayat])
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertIs(v, bayat)
+        self.assertTrue(gecici)                                       # 60 sn + 7 gün değil, 15 sn önbellek
+        self.assertLessEqual(self.saat.t - 1000.0, self.yanit.SABIR + 1.0)
+        self.assertGreater(len(self.istekler), 1)
+
+    def test_sureçteki_bayat_veri_taze_sayilmaz(self):
+        bayat, taze = self.veri(yas=5 * 3600), self.veri()
+        self.kur((bayat, 5.0), [taze])                                # 5 sn önce görüldü ama eşitlemesi 5 saat önce
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertIs(v, taze)
+        self.assertFalse(gecici)
+
+    def test_surecteki_taze_veri_istek_yapmaz(self):
+        taze = self.veri(yas=90)
+        self.kur((taze, 30.0), [None])
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertIs(v, taze)
+        self.assertFalse(gecici)
+        self.assertEqual(self.istekler, [])
+
+    def test_magaza_yaniti_yedekse_dongu_yok(self):
+        yedek = self.veri("yedek", yas=30 * 3600)
+        self.kur(None, [yedek])                                       # Shopify ayarı yok / ulaşılamıyor
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertIs(v, yedek)
+        self.assertEqual(len(self.istekler), 1)
+
+    def test_hata_kodlu_bayat_veri_beklemez(self):
+        bayat = self.veri(yas=5 * 3600, hata_kodu="ag")
+        self.kur(None, [bayat])
+        v, gecici = self.yanit.hazir_veri(None, sabir=self.yanit.SABIR)
+        self.assertEqual(len(self.istekler), 1)
+        self.assertTrue(gecici)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -4,6 +4,7 @@ Yanıt biçimleri CANLI-MIMARI.md > "Yanıt biçimleri" bölümünde yazılıdı
 Katalog sayfası hiçbir koşulda 500 dönmez: hata olursa bu süreçteki son sağlam yanıt, o da yoksa yedek veriyle
 kurulan yanıt, o da olmazsa en sade bir yanıt döner.
 """
+import calendar
 import gzip
 import json
 import re
@@ -23,6 +24,8 @@ CSS_T = "text/css; charset=utf-8"
 SINIR = 4_000_000            # Vercel yanıt sınırı 4,5 MB; her yanıt 4 MB altında tutulur
 PARCA = 3_000_000            # sıkıştırma kabul etmeyen istemci için kitap HTML parçası
 TOPLAM = 55.0                # işlev süresi 60 sn
+SABIR = 9.0                  # sayfa isteği: eldeki veri eskiyse canlı veri en çok bu kadar beklenir (sn)
+ESKI_VERI = 600.0            # son eşitlemesi bundan eski veri "eski" sayılır (sn): uzun süre kimse girmemiş
 
 _son_saglam = {}             # p -> (gövde, tür, kaynak)
 
@@ -120,19 +123,54 @@ def kendi_verisi(h, zaman_asimi, taban=False):
         return None
 
 
-def hazir_veri(h, zaman_asimi=3.0):
-    """Sayfalar ve /api/durum için: Shopify'ı HİÇ beklemeden eldeki en iyi veri.
-    Sıra: süreç içi taze veri (<120 sn) -> kendi ?p=veri önbelleği (kısa süre) -> süreç içi eski veri -> yedek dosya.
-    -> (veri, gecici): gecici=True ise yanıt kısa ömürlü önbelleklenmeli (yedek veriyle kuruldu)."""
+def veri_yasi(v):
+    """Verinin son eşitlemesinden bu yana geçen süre (sn); okunamazsa None."""
+    try:
+        return time.time() - calendar.timegm(time.strptime(str(v.get("zaman"))[:19], "%Y-%m-%dT%H:%M:%S"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def veri_bayat(v):
+    """Shopify'dan okunmuş ama son eşitlemesi ESKI_VERI'den eski veri: uzun süre kimse girmeyince önbellekte kalan kopya."""
+    if v is None or v.get("kaynak") != "shopify":
+        return False
+    y = veri_yasi(v)
+    return y is not None and y > ESKI_VERI
+
+
+def hazir_veri(h, zaman_asimi=3.0, sabir=0.0):
+    """Sayfalar ve /api/durum için eldeki en iyi veri.
+    Sıra: süreç içi taze veri (<120 sn) -> kendi ?p=veri önbelleği -> süreç içi eski veri -> yedek dosya.
+    sabir = 0 (/api/durum): Shopify HİÇ beklenmez, yanıt ~zaman_asimi içinde döner.
+    sabir > 0 (sayfalar): eldeki veri canlı mağazanın gerisindeyse canlı veri toplam `sabir` sn'ye dek beklenir:
+      - soğuk başlangıç (süreçte veri yok ya da yalnız acil durum kopyası var): kendi ?p=veri isteği `sabir` kadar beklenir;
+      - bayat kopya (uzun süre kimse girmemiş, önbellekteki veri saatler öncesinin): CDN o kopyayı verirken arka planda
+        yeniler; kısa aralıkla yeniden sorulur. Süre dolarsa bayat veriyle kurulan yanıt kısa ömürlü önbelleklenir.
+    -> (veri, gecici): gecici=True ise yanıt kısa ömürlü önbelleklenmeli (yedek ya da bayat veriyle kuruldu)."""
+    t0 = time.monotonic()
+    sabirli = sabir > 0
+
+    def gecici(x):
+        return derle.gecici_mi(x) or (sabirli and veri_bayat(x))
+
     v, yas = derle.surec_verisi()
-    if v is not None and yas < (20 if derle.gecici_mi(v) else 120):
+    if v is not None and yas < (20 if derle.gecici_mi(v) else 120) and not (sabirli and veri_bayat(v)):
         return v, derle.gecici_mi(v)
-    k = kendi_verisi(h, zaman_asimi)
+    geride = v is None or v.get("kaynak") != "shopify" or veri_bayat(v)
+    son = t0 + (sabir if sabirli and geride else 0.0)
+    k = kendi_verisi(h, max(zaman_asimi, son - time.monotonic()))
+    while k is not None and veri_bayat(k) and not k.get("hata_kodu") and son - time.monotonic() > 3.0:
+        time.sleep(1.5)
+        k2 = kendi_verisi(h, max(2.0, son - time.monotonic()))
+        if k2 is None:
+            break
+        k = k2
     if k is not None:
         derle.gorulen_kaydet(k)
-        return k, derle.gecici_mi(k)
+        return k, gecici(k)
     if v is not None:
-        return v, derle.gecici_mi(v)
+        return v, gecici(v)
     return derle.veri_al(yedek_zorla=True), True
 
 
@@ -212,9 +250,11 @@ def katalog_get(h):
                 veri["yapi_ozeti"] = derle.yapi_ozeti(veri)   # sürüm başına bir kez (yapı süreç içinde önbellekli)
             durum, govde, tur = 200, veri_govdesi(veri), JSON_T
         else:
-            veri, gecici = hazir_veri(h)
+            veri, gecici = hazir_veri(h, sabir=SABIR)
             durum, govde, tur = _katalog_uret(h, p, q, veri)
         ek = {"X-Katalog-Surum": str(veri.get("surum") or "")}
+        if veri.get("zaman"):
+            ek["X-Katalog-Zaman"] = str(veri["zaman"])[:32]
         if veri.get("hata_kodu"):
             ek["X-Katalog-Hata"] = str(veri["hata_kodu"])
         if durum == 200 and not gecici:

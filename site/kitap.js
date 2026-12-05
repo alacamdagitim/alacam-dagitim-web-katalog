@@ -688,6 +688,9 @@ function dizinCiz(){
   ozel("_siparis","Nasıl sipariş verilir · iletişim");
   E.dz.innerHTML=h;
   iletisimCiz();
+  tazelikYaz();
+}
+function tazelikYaz(){
   var g=goreli(S.zaman);
   $("k-guncel").textContent=g?"Güncellendi: "+g:"";
   var yedek=S.kaynak==="yedek";
@@ -969,8 +972,8 @@ function durumGoster(tur,mesaj){
     $("k-tekrar").focus();
   }
 }
-function istek(url,ctl){
-  return fetch(url,{credentials:"same-origin",signal:ctl?ctl.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}}).then(function(r){
+function istek(url,ctl,taze){
+  return fetch(url,{credentials:"same-origin",cache:taze?"no-store":"default",signal:ctl?ctl.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}}).then(function(r){
     if(!r.ok)throw new Error("Sunucu yanıtı: "+r.status);
     var t=(r.headers.get("content-type")||"").toLowerCase(),kb=r.headers.get("x-katalog-kaynak")||"";
     return r.text().then(function(m){
@@ -981,33 +984,100 @@ function istek(url,ctl){
     });
   });
 }
-function getir(){
+function getir(taze){
   var ctl=W.AbortController?new AbortController():null;
   var zm=setTimeout(function(){if(ctl)ctl.abort()},45000);
-  return istek(API+"?p=kitap"+tq(),ctl).then(function(v){
+  return istek(API+"?p=kitap"+tq(),ctl,taze).then(function(v){
     // büyük kitap parçalı gelirse (parca_sayisi > 1) kalan parçaları sırayla ekle
     var K=v&&typeof v==="object"?parseInt(v.parca_sayisi,10):0;
     if(!(K>1)||typeof v.html!=="string")return v;
-    var ps=[];for(var k=2;k<=K;k++)ps.push(istek(API+"?p=kitap&parca="+k+tq(),ctl));
+    var ps=[];for(var k=2;k<=K;k++)ps.push(istek(API+"?p=kitap&parca="+k+tq(),ctl,taze));
     return Promise.all(ps).then(function(r){r.forEach(function(x){v.html+=(x&&typeof x==="object"?x.html:x)||""});return v});
   }).then(function(v){clearTimeout(zm);return v},function(e){clearTimeout(zm);throw e});
+}
+function uygula(c){   // çözümlenmiş kitap yanıtını duruma yaz (ilk yükleme ve kendini yenileme aynı yoldan)
+  S.sayfalar=c.sayfalar;S.N=c.sayfalar.length;S.dizin=c.dizin;S.bantlar=c.bantlar;S.aileler=c.aileler;S.kaynak=c.kaynak;S.zaman=c.zaman;S.metin=null;
+  S.iletisim=c.iletisim;S.tema=c.tema;S.ozel=c.ozel;S.meta=c.meta;if(c.tema)de.setAttribute("data-tema",c.tema);
+  sayfaBoyu(c.boyut);
+  var st=$("k-sayfa-css")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-css"}));
+  st.textContent=kapsamla(c.css,".kk");
+  bolumleriTamamla();
 }
 function yukle(){
   if(TEST==="iskelet")return;
   getir().then(function(veri){
     var c=cozumle(veri);
     if(!c.sayfalar.length)throw new Error("Yanıtta sayfa bulunamadı");
-    S.sayfalar=c.sayfalar;S.N=c.sayfalar.length;S.dizin=c.dizin;S.bantlar=c.bantlar;S.aileler=c.aileler;S.kaynak=c.kaynak;S.zaman=c.zaman;S.metin=null;
-    S.iletisim=c.iletisim;S.tema=c.tema;S.ozel=c.ozel;S.meta=c.meta;if(c.tema)de.setAttribute("data-tema",c.tema);
-    sayfaBoyu(c.boyut);
-    var st=$("k-sayfa-css")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-css"}));
-    st.textContent=kapsamla(c.css,".kk");
-    bolumleriTamamla();
-    if(YAZDIR)baskiKur();else kitapKur();
+    uygula(c);
+    if(YAZDIR)baskiKur();else{kitapKur();tazeleKur()}
   }).catch(function(e){
     durumGoster("hata",(e&&e.name==="AbortError")?"Zaman aşımı":(e&&e.message)||"");
   });
 }
+/* ---------- kendini yenileme ----------
+   Açık duran katalog mağazanın gerisinde kalmasın. Görüntüleyici arada bir kitabın yalnız başlıklarını sorar (HEAD: veri
+   sürümü, kaynağı, eşitleme zamanı); sürüm değiştiyse kitabı indirir ve sayfaları yerinde değiştirir, okur aynı sayfada kalır.
+   Açılan kitap eski veriyle kurulmuşsa (acil durum kopyası ya da TAZE_SN'den eski eşitleme: uzun süre kimse girmeyince
+   önbellekte kalan kopya) sunucu yenisini o sırada hazırlar: ilk sorular sık (TAZE_ARA), sonrası seyrek (TAZE_UZUN).
+   Sekme arka plandayken sorulmaz; okur sayfa çevirir, yakınlaştırır, arar ya da dizine bakarken değiştirme bekler.
+   Baskı kipinde (?yazdir=1, PDF) ve test kiplerinde çalışmaz. */
+var TAZE_SN=300,TAZE_ARA=[15,45,120],TAZE_UZUN=600,tazeZm=null,tazeN=0,tazeSuruyor=false,tazeBekleyen=null;
+function veriEski(){
+  if(S.kaynak==="yedek")return true;
+  var z=S.zaman,t=typeof z==="number"?(z<1e12?z*1000:z):Date.parse(z||"");
+  return isFinite(t)&&Date.now()-t>TAZE_SN*1000;
+}
+function tazelePlanla(){
+  clearTimeout(tazeZm);
+  var sn=veriEski()&&tazeN<TAZE_ARA.length?TAZE_ARA[tazeN]:TAZE_UZUN;
+  tazeZm=setTimeout(tazele,sn*1000);
+}
+function tazeleKur(){
+  if(YAZDIR||(TEST&&TEST!=="tazele"))return;
+  d.addEventListener("visibilitychange",function(){if(!d.hidden&&tazeZm===0)tazele()});
+  tazelePlanla();
+}
+function tazele(zorla){
+  if(tazeSuruyor)return;
+  if(d.hidden&&!zorla){tazeZm=0;return}   // görünür olunca (visibilitychange) sorulur
+  tazeSuruyor=true;
+  var bitti=function(){tazeSuruyor=false;tazeN++;tazelePlanla()};
+  return fetch(API+"?p=kitap"+tq(),{method:"HEAD",credentials:"same-origin",cache:"no-store"}).then(function(r){
+    if(!r.ok)return;
+    var sur=r.headers.get("x-katalog-surum")||"",kay=r.headers.get("x-katalog-kaynak")||"",zam=r.headers.get("x-katalog-zaman")||"";
+    if(kay==="yedek"&&S.kaynak!=="yedek")return;          // canlı veriden acil durum kopyasına dönülmez
+    if(!zorla&&sur&&S.meta&&sur===S.meta.surum){           // ürünler aynı: yalnız kaynak / zaman etiketi
+      if(kay)S.kaynak=kay;if(zam)S.zaman=zam;tazelikYaz();return;
+    }
+    if(!sur&&!zorla)return;
+    return getir(true).then(function(v){
+      var c=cozumle(v);
+      if(!c.sayfalar.length||(c.kaynak==="yedek"&&S.kaynak!=="yedek"))return;
+      tazeBekleyen=c;degistirDene();
+    });
+  }).catch(function(){}).then(bitti);
+}
+function okurMesgul(){
+  return!!S.anim||S.zoom!==1||d.hidden||!E.sahneKap.clientWidth||E.cekmece.open||!E.sonuc.hidden||
+    d.activeElement===E.q||d.activeElement===E.no||!!d.querySelector("dialog[open]");
+}
+function degistirDene(){
+  var c=tazeBekleyen;if(!c)return;
+  if(okurMesgul()){setTimeout(degistirDene,3000);return}
+  tazeBekleyen=null;
+  var ilk=gorunenler()[0]||1;
+  Object.keys(S.tutucu).forEach(function(n){var t=S.tutucu[n];if(t.parentNode)t.parentNode.removeChild(t)});
+  S.tutucu={};S.arama=null;
+  uygula(c);
+  S.baslangic=Math.min(ilk,S.N);
+  E.toplam.textContent=String(S.N);
+  S.yayilar=[];
+  olc();
+  seritCiz();dizinCiz();
+  yerlestir();guncelle();
+  S.yenilendi=(S.yenilendi||0)+1;
+}
+
 function baslangicSayfasi(){
   var m=/^#(?:s|p-)(\d+)$/.exec(location.hash);
   var n=m?+m[1]:parseInt(qs.get("s")||"",10);
@@ -1189,7 +1259,8 @@ function baslat(){
   }
   yukle();
 }
-W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom}},kapsamla:kapsamla,
+W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom,zaman:S.zaman,surum:S.meta&&S.meta.surum,yenilendi:S.yenilendi||0,eski:veriEski()}},kapsamla:kapsamla,
+  tazele:function(zorla){return tazele(zorla)},
   /* PDF üreticisi (scripts/pdf_uret.mjs): içindekiler ağacı ve kitap yanıtının meta'sı */
   gezinme:function(){return{N:S.N,ozel:S.ozel||{},meta:S.meta||{},
     bantlar:(S.bantlar||[]).map(function(b){return{no:b.no,etiket:b.etiket,sayfa:b.sayfa,turler:(b.turler||[]).map(function(t){return{no:t.no,ad:t.ad,sayfa:t.sayfa}})}}),
