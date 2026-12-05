@@ -559,5 +559,105 @@ class SayfaVerisi(unittest.TestCase):
         self.assertTrue(gecici)
 
 
+class PdfTetik(unittest.TestCase):
+    """canli/pdf_tetik: katalog Shopify'da değişiklik görünce PDF iş akışını başlatır (ağ yok, sahte anahtar)."""
+
+    def setUp(self):
+        import os
+        from canli import pdf_tetik
+        self.pt, self.os = pdf_tetik, os
+        self._ortam = {k: os.environ.get(k) for k in (pdf_tetik.ENV, "VERCEL_ENV")}
+        os.environ[pdf_tetik.ENV] = "test-degeri"
+        os.environ["VERCEL_ENV"] = "production"
+        pdf_tetik._son.update(surum=None, an=None, kod=None)
+        pdf_tetik._yedek_surum.update(okundu=False, surum=None)
+        self.istekler, self.t = [], 1000.0
+        self._tetikle = pdf_tetik.tetikle
+
+        def sahte(surum, **kw):
+            return self._tetikle(surum, saat=lambda: self.t, ac=self.ac)
+        pdf_tetik.tetikle = sahte
+        self.yanit_kodu = 204
+
+    def tearDown(self):
+        self.pt.tetikle = self._tetikle
+        for k, v in self._ortam.items():
+            if v is None:
+                self.os.environ.pop(k, None)
+            else:
+                self.os.environ[k] = v
+
+    def ac(self, req, timeout=None):
+        self.istekler.append(req)
+        if self.yanit_kodu == "ag":
+            raise OSError("ağ yok")
+
+        class R:
+            status = self.yanit_kodu
+
+            def __enter__(s):
+                return s
+
+            def __exit__(s, *a):
+                return False
+        return R()
+
+    def veri(self, surum, **ek):
+        return dict({"kaynak": "shopify", "surum": surum, "urunler": [{"handle": "a"}]}, **ek)
+
+    def test_degisiklik_bir_kez_tetikler(self):
+        a, b = "a" * 16, "b" * 16
+        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), 204)
+        req = self.istekler[0]
+        self.assertTrue(req.full_url.endswith("/actions/workflows/katalog-pdf.yml/dispatches"))
+        self.assertEqual(json.loads(req.data.decode("utf-8")), {"ref": "main", "inputs": {"yokla": "true", "surum": b}})
+        self.t += 600
+        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), b, lambda: a))     # aynı sürüm yeniden tetiklenmez
+        self.assertEqual(len(self.istekler), 1)
+
+    def test_degisiklik_yoksa_tetik_yok(self):
+        a = "a" * 16
+        self.assertIsNone(self.pt.veri_goruldu(self.veri(a), a, lambda: a))
+        self.assertEqual(self.istekler, [])
+
+    def test_soguk_baslangic_gunluk_kopyayla_ayniysa_tetik_yok_farkliysa_var(self):
+        a, b = "a" * 16, "b" * 16
+        self.assertIsNone(self.pt.veri_goruldu(self.veri(a), None, lambda: a))
+        self.assertEqual(self.pt.veri_goruldu(self.veri(b), None, lambda: a), 204)
+
+    def test_anahtar_yoksa_ya_da_uretim_degilse_hicbir_sey_yapmaz(self):
+        a, b = "a" * 16, "b" * 16
+        self.os.environ.pop(self.pt.ENV)
+        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), a, lambda: a))
+        self.os.environ[self.pt.ENV] = "test-degeri"
+        self.os.environ["VERCEL_ENV"] = "preview"
+        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), a, lambda: a))
+        self.assertEqual(self.istekler, [])
+
+    def test_saglam_olmayan_veri_tetiklemez(self):
+        a, b = "a" * 16, "b" * 16
+        for v in (self.veri(b, kaynak="yedek"), self.veri(b, hata_kodu="ag"),
+                  self.veri(b, esitleme={"yenileme_suruyor": True}), self.veri(b, esitleme={"bekleyen": 3}),
+                  self.veri("'; rm -rf"), None):
+            self.assertIsNone(self.pt.veri_goruldu(v, a, lambda: a))
+        self.assertEqual(self.istekler, [])
+
+    def test_ag_hatasi_istisna_vermez_sonra_yeniden_denenir_yetki_hatasi_denenmez(self):
+        a, b = "a" * 16, "b" * 16
+        self.yanit_kodu = "ag"
+        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), "ag")
+        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), a, lambda: a))      # ARALIK dolmadan yeniden denenmez
+        self.t += self.pt.ARALIK + 1
+        self.yanit_kodu = 204
+        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), 204)
+        self.assertEqual(len(self.istekler), 2)
+
+    def test_anahtar_yanita_ve_duruma_girmez(self):
+        a, b = "a" * 16, "b" * 16
+        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), 204)
+        self.assertEqual(self.istekler[0].get_header("Authorization"), "Bearer test-degeri")
+        self.assertNotIn("test-degeri", json.dumps(self.pt._son))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

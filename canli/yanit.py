@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-from canli import derle, shopify
+from canli import derle, pdf_tetik, shopify
 
 ONBELLEK = "public, s-maxage=60, stale-while-revalidate=604800"
 KISA = "public, s-maxage=15"   # yedek / geçici veriyle kurulan yanıt: kısa sürede yenisiyle değişir
@@ -174,6 +174,23 @@ def hazir_veri(h, zaman_asimi=3.0, sabir=0.0):
     return derle.veri_al(yedek_zorla=True), True
 
 
+def _onceki_surum():
+    """Bu süreçte daha önce görülen Shopify verisinin sürümü (yoksa None)."""
+    try:
+        v, _ = derle.surec_verisi()
+        return v.get("surum") if v is not None and v.get("kaynak") == "shopify" else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _yedek_surumu():
+    try:
+        y = derle.yedek_oku()
+        return derle._surum(y["urunler"]) if y.get("urunler") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # ------------------------------------------------------------------------------------------------
 # /api/katalog
 # ------------------------------------------------------------------------------------------------
@@ -242,19 +259,25 @@ def katalog_get(h):
             if v is None or v.get("kaynak") != "shopify":
                 return gonder(h, 503, _json({"hata": "taban_yok"}), JSON_T, onbellek="no-store")
             return gonder(h, 200, veri_govdesi(v), JSON_T, v.get("kaynak"), onbellek="no-store")
+        tetik = None
         if p == "veri":
+            onceki = _onceki_surum()
             veri = derle.veri_al(son_tarih=t0 + derle.SURE,
                                  taban_fn=lambda: kendi_verisi(h, min(3.0, max(0.0, 8 - (time.monotonic() - t0))), taban=True))
             gecici = derle.gecici_mi(veri)
             if not veri.get("yapi_ozeti") and time.monotonic() - t0 < 40:
                 veri["yapi_ozeti"] = derle.yapi_ozeti(veri)   # sürüm başına bir kez (yapı süreç içinde önbellekli)
             durum, govde, tur = 200, veri_govdesi(veri), JSON_T
+            # Shopify'da bir şey değiştiyse hazır PDF'in yeniden üretimini başlat (anahtar yoksa hiçbir şey yapmaz)
+            tetik = pdf_tetik.veri_goruldu(veri, onceki, _yedek_surumu)
         else:
             veri, gecici = hazir_veri(h, sabir=SABIR)
             durum, govde, tur = _katalog_uret(h, p, q, veri)
         ek = {"X-Katalog-Surum": str(veri.get("surum") or "")}
         if veri.get("zaman"):
             ek["X-Katalog-Zaman"] = str(veri["zaman"])[:32]
+        if tetik is not None:
+            ek["X-Katalog-Pdf-Tetik"] = str(tetik)[:16]
         if veri.get("hata_kodu"):
             ek["X-Katalog-Hata"] = str(veri["hata_kodu"])
         if durum == 200 and not gecici:
@@ -319,6 +342,7 @@ def durum_get(h):
         d["ortam"] = {"vercel_env": _os.environ.get("VERCEL_ENV"),
                       "surum_kaydi": (_os.environ.get("VERCEL_GIT_COMMIT_SHA") or "")[:7] or None,
                       "yayin_kimligi": (_os.environ.get("VERCEL_DEPLOYMENT_ID") or "")[-8:] or None}
+        d["pdf_tetik"] = {"ayar_var": pdf_tetik.ayar_var(), "degisken": pdf_tetik.ENV}   # yalnız var / yok; değer yazılmaz
     except Exception:  # noqa: BLE001
         pass
 

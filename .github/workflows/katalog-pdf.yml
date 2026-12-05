@@ -9,7 +9,18 @@ on:
     # farklıysa (Shopify'da bir şey değişmiş) PDF yeniden üretilir. GitHub zamanlayıcısı gecikir ve tık atlar (bu depoda
     # saatlik iş 14 saatte 2 kez çalıştı); sık tık, gerçekleşen çalışma sayısını artırır. Her yoklama kataloğu da uyanık tutar.
     - cron: "*/5 * * * *"
+  # elle: her zaman üretir. Katalog işlevi (canli/pdf_tetik.py) Shopify'da değişiklik görünce yokla=true ve yeni veri
+  # sürümüyle çağırır: iş önce karşılaştırır, PDF zaten o sürümdeyse üretmez.
   workflow_dispatch:
+    inputs:
+      yokla:
+        description: "true: yalnız PDF geride kaldıysa üret"
+        required: false
+        default: "false"
+      surum:
+        description: "beklenen veri sürümü (katalog işlevi gönderir)"
+        required: false
+        default: ""
   # main'e push: önce "test" iş akışı çalışır; PDF yalnız o commit'in testleri geçerse üretilir
   workflow_run:
     workflows: [test]
@@ -23,7 +34,7 @@ permissions:
 concurrency:
   group: katalog-pdf
   # zamanlanmış yoklama süren üretimi iptal etmez (sıraya girer); push ve elle çalıştırma eskisini iptal eder
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && inputs.yokla != 'true' }}
 
 env:
   ADRES: https://alacam-dagitim-web-katalog.vercel.app
@@ -47,18 +58,33 @@ jobs:
         id: bak
         env:
           GH_TOKEN: ${{ github.token }}
+          OLAY: ${{ github.event_name }}
+          YOKLA: ${{ inputs.yokla }}
+          BEKLENEN: ${{ inputs.surum }}
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
+          if [ "$OLAY" != "schedule" ] && [ "$YOKLA" != "true" ]; then
             echo "var=1" >> "$GITHUB_OUTPUT"; echo "push sonrası / elle: üretilecek"; exit 0
           fi
-          bas=$(curl -sS -m 90 -o /dev/null -D - "$ADRES/api/katalog?p=kitap" | tr -d '\r' || true)
-          veri=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-surum:"{print $2}' | tail -1)
-          kaynak=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-kaynak:"{print $2}' | tail -1)
+          case "$BEKLENEN" in *[!0-9a-f]*) BEKLENEN="";; esac
+          oku() {
+            bas=$(curl -sS -m 90 -o /dev/null -D - "$ADRES/api/katalog?p=kitap" | tr -d '\r' || true)
+            veri=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-surum:"{print $2}' | tail -1)
+            kaynak=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-kaynak:"{print $2}' | tail -1)
+          }
+          # ilk istek önbellekteki eski kopyayı döndürebilir (CDN onu arka planda yeniler); karar ikinci okumayla verilir
+          oku; sleep 20; oku
+          # katalog işlevi yeni bir sürüm bildirdiyse yayındaki kitap o sürüme gelene dek bekle (en çok ~3 dk)
+          if [ -n "$BEKLENEN" ]; then
+            for i in $(seq 1 16); do
+              [ "$veri" = "$BEKLENEN" ] && break
+              sleep 10; oku
+            done
+          fi
           kod=$(curl -sS -m 60 "$ADRES/api/durum" | python3 -c "import json,sys; print((json.load(sys.stdin).get('ortam') or {}).get('surum_kaydi') or '')" 2>/dev/null || true)
           not=$(gh release view "$ETIKET" --repo "${{ github.repository }}" --json body --jq .body 2>/dev/null || true)
           pdf_veri=$(printf '%s\n' "$not" | sed -n 's/.*veri sürümü \([0-9a-f]\{8,\}\).*/\1/p' | tail -1)
           pdf_kod=$(printf '%s\n' "$not" | sed -n 's/.*kod sürümü \([0-9a-f]\{7,\}\).*/\1/p' | tail -1)
-          echo "yayın: veri=$veri kaynak=$kaynak kod=$kod · PDF: veri=$pdf_veri kod=$pdf_kod"
+          echo "olay=$OLAY beklenen=$BEKLENEN · yayın: veri=$veri kaynak=$kaynak kod=$kod · PDF: veri=$pdf_veri kod=$pdf_kod"
           if [ -z "$veri" ] || [ "$kaynak" != "shopify" ]; then
             echo "::warning::yayındaki veri okunamadı ya da Shopify'dan değil; bu yoklamada PDF üretilmiyor"
             echo "var=0" >> "$GITHUB_OUTPUT"
