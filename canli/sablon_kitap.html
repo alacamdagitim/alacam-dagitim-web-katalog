@@ -8,10 +8,13 @@
 <meta name="theme-color" content="#111111">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://cdn.shopify.com" crossorigin>
 <link rel="stylesheet" href="fontlar/fontlar.css">
 <link rel="stylesheet" href="kitap.css">
 <link rel="stylesheet" href="galeri.css">
 <script>(function(){var q=location.search,c=document.documentElement.classList;c.add("k-bekliyor");if(/[?&]gomulu=1(&|$)/.test(q))c.add("gm");if(/[?&]yazdir=1(&|$)/.test(q))c.add("yz");window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})})()</script>
+<script>/* kitap isteği sayfanın başında başlar (betikler inerken o da iner); kitap.js > getir bu yanıtı kullanır */
+(function(){var W=window,q=location.search;if(!W.fetch||/[?&](test|tema|kapak|renk)=/.test(q))return;var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=kitap",c=W.AbortController?new AbortController():null;try{var p=fetch(u,{credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}});p.catch(function(){});W.__kitapOn={url:u,ctl:c,p:p}}catch(e){}})()</script>
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="kitap.js" defer></script>
@@ -20,7 +23,7 @@
 <a class="k-atla" href="#k-sahne">Kataloğa geç</a>
 <header class="k-ust" id="k-ust">
   <a class="k-logo" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=kitap" target="_blank" rel="noopener" aria-label="Alaçam Dağıtım mağazası (yeni sekmede)">
-    <img src="logo.png" width="1200" height="270" alt="Alaçam Dağıtım">
+    <img src="logo-yatay.png" width="1200" height="270" alt="Alaçam Dağıtım">
     <svg class="k-amblem" viewBox="0 0 298 270" aria-hidden="true"><path fill-rule="evenodd" d="M128 0H190L297.5 220.5H231.5L209 191.5L0 270ZM159.5 64.5L206.5 161.5H112.8Z"/></svg>
   </a>
   <button type="button" class="k-btn" id="k-icindekiler" aria-haspopup="dialog" aria-controls="k-cekmece" aria-label="İçindekiler" title="İçindekiler">

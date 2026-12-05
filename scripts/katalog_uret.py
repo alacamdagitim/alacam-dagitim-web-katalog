@@ -7202,7 +7202,9 @@ def _kitap_ic(yapi, urunler, gorsel, plain):
     renk = bolum_renkleri(y["bolumler"])
     cdn = gorsel != "yerel"
     R_ = Cizim(Images(enabled=True, mode="cdn" if cdn else "yerel", ctx=ctx), renk=renk)
-    CUR["logo"], CUR["qr"] = (CANLI_LOGO if cdn else "logo-yatay.png"), True
+    # QR'ı görüntüleyici çizer (data-qr; site/kitap.js > qrCiz, baskıda da): sunucuda çizilmiş 192 QR, sıkıştırılmış kitabın
+    # yarısına yakınıydı (6 Aralık 2026 ölçümü: 552 KB'ın 262 KB'ı). Kitap telefona o kadar küçük iner; kutunun yeri ve boyu aynı.
+    CUR["logo"], CUR["qr"] = (CANLI_LOGO if cdn else "logo-yatay.png"), False
     html_ = "".join(render_pages(pages, band_info, starts, ctx, R_, fams))
     aileler = {}
     for p in pages:

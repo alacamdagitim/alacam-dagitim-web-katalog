@@ -972,8 +972,8 @@ function durumGoster(tur,mesaj){
     $("k-tekrar").focus();
   }
 }
-function istek(url,ctl,taze){
-  return fetch(url,{credentials:"same-origin",cache:taze?"no-store":"default",signal:ctl?ctl.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}}).then(function(r){
+function istek(url,ctl,taze,erken){   // erken: sayfa başında başlatılmış aynı isteğin yanıt sözü (yoksa istek burada yapılır)
+  return(erken||fetch(url,{credentials:"same-origin",cache:taze?"no-store":"default",signal:ctl?ctl.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}})).then(function(r){
     if(!r.ok)throw new Error("Sunucu yanıtı: "+r.status);
     var t=(r.headers.get("content-type")||"").toLowerCase(),kb=r.headers.get("x-katalog-kaynak")||"";
     return r.text().then(function(m){
@@ -984,10 +984,16 @@ function istek(url,ctl,taze){
     });
   });
 }
+/* Kitap isteği sayfanın başında (canli/sablon_kitap.html) başlar: betikler inerken kitap da iner. O yanıt bir kez, yalnız aynı
+   adres için kullanılır; düşerse istek olağan yoldan bir kez yinelenir. Yenileme (taze) ve tema denemeleri hep kendi isteğini yapar. */
 function getir(taze){
-  var ctl=W.AbortController?new AbortController():null;
+  var url=API+"?p=kitap"+tq(),on=W.__kitapOn;W.__kitapOn=null;
+  var erken=!taze&&on&&on.url===url&&on.p?on:null;
+  var ctl=(erken&&erken.ctl)||(W.AbortController?new AbortController():null);
   var zm=setTimeout(function(){if(ctl)ctl.abort()},45000);
-  return istek(API+"?p=kitap"+tq(),ctl,taze).then(function(v){
+  var ilk=istek(url,ctl,taze,erken&&erken.p);
+  if(erken)ilk=ilk.catch(function(e){if(e&&e.name==="AbortError")throw e;return istek(url,ctl,taze)});
+  return ilk.then(function(v){
     // büyük kitap parçalı gelirse (parca_sayisi > 1) kalan parçaları sırayla ekle
     var K=v&&typeof v==="object"?parseInt(v.parca_sayisi,10):0;
     if(!(K>1)||typeof v.html!=="string")return v;
@@ -1097,6 +1103,7 @@ function kitapKur(){
   var ilk=S.baslangic;
   if(location.hash&&!/^#(?:s|p-)\d+$/.test(location.hash)){var t=hedefSayfa(location.hash);if(t&&t.vurgu&&S.N)setTimeout(function(){vurgula(t.vurgu)},100)}
   yukseklikBildir();
+  setTimeout(qrHazir,1500);   // QR'ı görüntüleyici çizer: kitaplığı ilk çizimden sonra hazırla, QR'lı sayfa beklemesin
   testler(ilk);
 }
 
