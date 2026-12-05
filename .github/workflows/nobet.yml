@@ -1,0 +1,103 @@
+# Nöbet: kataloğun ve hazır PDF'in kendiliğinden güncel kalmasını sağlar. Kimsenin bir şey yapması, anahtar ya da hesap gerekmez.
+# Sahip 5 Aralık 2026'da onayladı ("Evet, kur"): bu iş GitHub'ın bir makinesini gün boyu meşgul eder (çoğu zaman bekleyerek).
+#
+# Neden: PDF'i GitHub Actions üretir, ama GitHub'ın zamanlayıcısı (schedule) bu depoda güvenilmez: 5 Aralık 2026'da saatlik iş
+# 14 saatte 2 kez, 5 dakikalık iş 50 dakikada 0 kez çalıştı. Bu iş zamanlayıcıya bağlı değildir: bir "nöbet" yaklaşık 50 dakika
+# sürer, 5 dakikada bir yayındaki kataloğa bakar ve biterken bir sonraki nöbeti kendisi başlatır (workflow_dispatch; GITHUB_TOKEN
+# ile başka iş akışı başlatmaya izin verilen iki olaydan biri).
+#
+# Her bakışta:
+#   1. Yayındaki kitabı ister (X-Katalog-Surum = veri sürümü). Bu istek kataloğu da uyanık tutar: Shopify eşitlemesi çalışır,
+#      ziyaretçi uyumuş bir işlevi beklemez.
+#   2. Veri sürümü ya da yayındaki kod sürümü, yayımlanmış PDF'in sürüm notundakinden farklıysa katalog-pdf iş akışını başlatır
+#      (yokla=true: o iş kendi denetimini yapar, PDF zaten güncelse üretmeden çıkar).
+# Ürün eklemez, çıkarmaz, değiştirmez; Shopify'a bağlanmaz; depoya commit atmaz.
+#
+# Zincir koparsa (iptal, GitHub kesintisi) yeniden başlatanlar: main'e her push'tan sonraki test, günlük gorsel-olcum işi ve
+# zamanlayıcının ara sıra gelen tıkları. Aynı anda tek nöbet çalışır (concurrency): fazladan başlatma sıraya girer.
+# Durdurmak için: Actions > nobet > "Disable workflow". Ayrıntı: CANLI-MIMARI.md > "Güncellik ve açılış hızı".
+name: nobet
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,27,47 * * * *"   # yalnız yeniden başlatıcı: nöbet sürerken gelen tık sıraya girer
+  workflow_run:
+    workflows: [test, gorsel-olcum]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write                # sonraki nöbeti ve katalog-pdf işini başlatmak için (yalnız GITHUB_TOKEN)
+  contents: read                # sürüm notunu okumak için
+
+concurrency:
+  group: nobet
+  cancel-in-progress: false
+
+env:
+  ADRES: https://alacam-dagitim-web-katalog.vercel.app
+  ETIKET: katalog-pdf
+  ARALIK_SN: "285"              # iki bakış arası
+  NOBET_DK: "50"                # bir nöbetin süresi
+  YENIDEN_SN: "1800"            # aynı sürüm için PDF işi en erken bu kadar sonra yeniden başlatılır (üretim başarısız olduysa)
+
+jobs:
+  nobet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - name: Bak, gerekiyorsa PDF işini başlat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPO: ${{ github.repository }}
+        run: |
+          set +e
+          bitis=$(( $(date +%s) + NOBET_DK * 60 ))
+          son_anahtar=""; son_an=0; bakis=0; tetik=0
+          while [ "$(date +%s)" -lt "$bitis" ]; do
+            bakis=$((bakis + 1))
+            bas=$(curl -sS -m 90 -o /dev/null -D - "$ADRES/api/katalog?p=kitap" 2>/dev/null | tr -d '\r')
+            veri=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-surum:"{print $2}' | tail -1)
+            kaynak=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-kaynak:"{print $2}' | tail -1)
+            case "$veri" in *[!0-9a-f]*) veri="";; esac
+            kod=$(curl -sS -m 60 "$ADRES/api/durum" 2>/dev/null | python3 -c "import json,sys; print((json.load(sys.stdin).get('ortam') or {}).get('surum_kaydi') or '')" 2>/dev/null)
+            not=$(gh release view "$ETIKET" --repo "$DEPO" --json body --jq .body 2>/dev/null)
+            pdf_veri=$(printf '%s\n' "$not" | sed -n 's/.*veri sürümü \([0-9a-f]\{8,\}\).*/\1/p' | tail -1)
+            pdf_kod=$(printf '%s\n' "$not" | sed -n 's/.*kod sürümü \([0-9a-f]\{7,\}\).*/\1/p' | tail -1)
+            simdi=$(date +%s)
+            durum="güncel"
+            if [ -z "$veri" ] || [ "$kaynak" != "shopify" ] || [ -z "$not" ]; then
+              durum="okunamadı (veri=$veri kaynak=$kaynak)"
+            elif [ "$veri" != "$pdf_veri" ] || { [ -n "$kod" ] && [ -n "$pdf_kod" ] && [ "$kod" != "$pdf_kod" ]; }; then
+              anahtar="$veri|$kod"
+              if [ "$anahtar" != "$son_anahtar" ] || [ $((simdi - son_an)) -ge "$YENIDEN_SN" ]; then
+                if gh workflow run katalog-pdf.yml --repo "$DEPO" --ref main -f yokla=true -f surum="$veri" >/dev/null 2>&1; then
+                  son_anahtar="$anahtar"; son_an=$simdi; tetik=$((tetik + 1)); durum="PDF geride: üretim başlatıldı"
+                else
+                  durum="PDF geride: üretim BAŞLATILAMADI"
+                fi
+              else
+                durum="PDF geride: üretim bekleniyor"
+              fi
+            fi
+            echo "$(TZ=Europe/Istanbul date '+%H:%M:%S') veri=$veri kod=$kod · PDF veri=$pdf_veri kod=$pdf_kod · $durum"
+            kalan=$(( bitis - $(date +%s) ))
+            [ "$kalan" -le 0 ] && break
+            sleep $(( kalan < ARALIK_SN ? kalan : ARALIK_SN ))
+          done
+          echo "### Nöbet: $bakis bakış, $tetik PDF üretimi başlatıldı" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      # iptal edilmediyse (bakış adımı hata verse bile) zincir sürer; başlatma birkaç kez denenir
+      - name: Sonraki nöbeti başlat
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPO: ${{ github.repository }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if gh workflow run nobet.yml --repo "$DEPO" --ref main; then echo "sonraki nöbet başlatıldı"; exit 0; fi
+            sleep 20
+          done
+          echo "::warning::sonraki nöbet başlatılamadı; push, günlük iş ya da zamanlayıcı tıkı yeniden başlatır"

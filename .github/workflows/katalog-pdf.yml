@@ -5,10 +5,10 @@ name: katalog-pdf
 
 on:
   schedule:
-    # 5 dakikada bir YOKLAMA (PDF üretimi değil): yayındaki verinin sürümü, yayımlanmış PDF'inkiyle aynıysa iş ~15 sn'de biter;
-    # farklıysa (Shopify'da bir şey değişmiş) PDF yeniden üretilir. GitHub zamanlayıcısı gecikir ve tık atlar (bu depoda
-    # saatlik iş 14 saatte 2 kez çalıştı); sık tık, gerçekleşen çalışma sayısını artırır. Her yoklama kataloğu da uyanık tutar.
-    - cron: "*/5 * * * *"
+    # Yedek YOKLAMA (PDF üretimi değil). Asıl yoklamayı 5 dakikada bir .github/workflows/nobet.yml yapar ve bu işi yokla=true ile
+    # başlatır. GitHub zamanlayıcısı bu depoda güvenilmez (tık atlar); gelen tık yayındaki sürümü PDF'inkiyle karşılaştırır,
+    # aynıysa ~40 sn'de biter.
+    - cron: "37 * * * *"
   # elle: her zaman üretir. Katalog işlevi (canli/pdf_tetik.py) Shopify'da değişiklik görünce yokla=true ve yeni veri
   # sürümüyle çağırır: iş önce karşılaştırır, PDF zaten o sürümdeyse üretmez.
   workflow_dispatch:
