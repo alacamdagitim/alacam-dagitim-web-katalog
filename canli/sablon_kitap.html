@@ -13,8 +13,14 @@
 <link rel="stylesheet" href="kitap.css">
 <link rel="stylesheet" href="galeri.css">
 <script>(function(){var q=location.search,c=document.documentElement.classList;c.add("k-bekliyor");if(/[?&]gomulu=1(&|$)/.test(q))c.add("gm");if(/[?&]yazdir=1(&|$)/.test(q))c.add("yz");window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})})()</script>
-<script>/* kitap isteği sayfanın başında başlar (betikler inerken o da iner); kitap.js > getir bu yanıtı kullanır */
-(function(){var W=window,q=location.search;if(!W.fetch||/[?&](test|tema|kapak|renk)=/.test(q))return;var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=kitap",c=W.AbortController?new AbortController():null;try{var p=fetch(u,{credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}});p.catch(function(){});W.__kitapOn={url:u,ctl:c,p:p}}catch(e){}})()</script>
+<script>/* Kitap isteği sayfanın başında başlar (betikler inerken o da iner); kitap.js > yukle, getir bu yanıtları kullanır.
+   Önce küçük ilk parça (?on=6: kapak ve ilk sayfalar), sonra kitabın tamamı (düşük öncelikle). Baskıda (PDF), belirli bir
+   sayfaya açılan bağlantıda ve tema denemelerinde ilk parça istenmez. */
+(function(){var W=window,q=location.search;if(!W.fetch||/[?&](test|tema|kapak|renk)=/.test(q))return;
+var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=kitap",c=W.AbortController?new AbortController():null,
+o={credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}},k={url:u,ctl:c};
+try{if(!/[?&](yazdir|s)=/.test(q)&&location.hash.length<2){k.ilk=fetch(u+"&on=6",o);k.ilk.catch(function(){});o.priority="low"}
+k.p=fetch(u,o);k.p.catch(function(){});W.__kitapOn=k}catch(e){}})()</script>
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="kitap.js" defer></script>

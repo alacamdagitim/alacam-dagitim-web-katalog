@@ -23,6 +23,7 @@ aritmetik olarak yapılır (aşağıdaki MM sabitleri); tarayıcı yalnızca çi
 Python 3.9, yalnızca standart kütüphane.
 """
 import argparse
+import base64
 import concurrent.futures
 import contextlib
 import datetime
@@ -3338,12 +3339,51 @@ def iletisim_blok(cls="", saat=False, tel=True):
         for k, (a, b, u) in enumerate(parca)) + '</address>')
 
 
+_QR_BIT = {}
+
+
+def qr_bit(text):
+    """QR matrisi "n:base64" olarak (satır satır, her baytta soldan sağa 8 kare; 1 = koyu). Sığmazsa None.
+    Görüntüleyici (site/kitap.js > qrMatris) bundan qr_svg ile aynı kareleri çizer; SVG'nin kendisinden çok daha kısadır."""
+    s = _QR_BIT.get(text)
+    if s is not None:
+        return s
+    try:
+        res = qr_matris(text)
+    except Exception:
+        res = None
+    if res is None:
+        return None
+    n, rows, _mk = res
+    buf = bytearray((n * n + 7) // 8)
+    for r, bits in enumerate(rows):
+        for c in range(n):
+            if (bits >> c) & 1:
+                k = r * n + c
+                buf[k >> 3] |= 0x80 >> (k & 7)
+    s = "%d:%s" % (n, base64.b64encode(bytes(buf)).decode("ascii"))
+    if len(_QR_BIT) < 5000:
+        _QR_BIT[text] = s
+    return s
+
+
+def qr_kutu(url):
+    """QR kutusu, o anki kipe göre (CUR["qr"]): True = SVG sayfanın içinde (kendi başına duran belge); "matris" = hesaplanmış
+    matris data-qrm ile (canlı kitap: görüntüleyici çizer); False ya da çizilemezse yalnız data-qr (QR kitaplığı çizer)."""
+    kip = CUR["qr"]
+    if kip is True:
+        svg = qr_svg(url)
+        if svg:
+            return '<span class="qrc">' + svg + '</span>'
+    m = qr_bit(url) if kip == "matris" else None
+    return '<span class="qrc" data-qr="' + e(url) + '"' + (' data-qrm="' + m + '"' if m else '') + '></span>'
+
+
 def qr(url, label="Mağazada gör", cls="", mark=None, etiketsiz=False):
-    """QR Python'da SVG olarak çizilir; çizilemezse data-qr kalır, görüntüleyici (ya da yerel betik) çizer.
+    """QR kutusu qr_kutu ile (kendi başına duran belgede SVG, canlı kitapta matris; çizilemezse data-qr kalır).
     etiketsiz (v3 H.2): altında "Mağazada gör" yazmaz; etiket yalnız aria-label."""
     mk = '<b class="mk mk--qr">' + mark + '</b>' if mark else ""
-    svg = qr_svg(url) if CUR["qr"] else None
-    inner = ('<span class="qrc">' + svg + '</span>') if svg else ('<span class="qrc" data-qr="' + e(url) + '"></span>')
+    inner = qr_kutu(url)
     if etiketsiz:
         return '<a class="qr ' + cls + '" href="' + e(url) + '" aria-label="' + e(label) + '">' + mk + inner + '</a>'
     return ('<a class="qr ' + cls + '" href="' + e(url) + '">' + mk + inner + '<span class="mg">' + e(label) + '</span></a>')
@@ -3464,7 +3504,7 @@ def tur_bant(b, R):
     url = search_url(sec["ad"])
     svg = qr_svg(url) if CUR["qr"] else None
     q = ('<a class="tb3-qr" href="' + e(url) + '" aria-label="' + e(sec["ad"]) + ': mağazada gör">' +
-         ('<span class="qrc">' + svg + '</span>' if svg else '<span class="qrc" data-qr="' + e(url) + '"></span>') +
+         qr_kutu(url) +
          '<span class="mg">Mağazada gör</span></a>')
     inner = (foto + '<div class="tb3"><div class="tb3-t"><h2 class="tb3-ad"' + ('' if boy >= 7.0 else ' style="font-size:' + fmt_mm(boy) + '"') +
              '>' + e(sec["ad"]) + '</h2><p class="tb3-k">' + e(kunye) + '</p></div><div class="tb3-r">' + kareler + q + '</div></div>')
@@ -7202,9 +7242,10 @@ def _kitap_ic(yapi, urunler, gorsel, plain):
     renk = bolum_renkleri(y["bolumler"])
     cdn = gorsel != "yerel"
     R_ = Cizim(Images(enabled=True, mode="cdn" if cdn else "yerel", ctx=ctx), renk=renk)
-    # QR'ı görüntüleyici çizer (data-qr; site/kitap.js > qrCiz, baskıda da): sunucuda çizilmiş 192 QR, sıkıştırılmış kitabın
-    # yarısına yakınıydı (6 Aralık 2026 ölçümü: 552 KB'ın 262 KB'ı). Kitap telefona o kadar küçük iner; kutunun yeri ve boyu aynı.
-    CUR["logo"], CUR["qr"] = (CANLI_LOGO if cdn else "logo-yatay.png"), False
+    # QR'ı görüntüleyici çizer (site/kitap.js > qrCiz, baskıda da): sunucuda çizilmiş 192 QR'ın SVG'si sıkıştırılmış kitabın
+    # yarısına yakınıydı (6 Aralık 2026 ölçümü: 552 KB'ın 262 KB'ı). Hesaplanan matris kısa bir bit dizisi olarak gider
+    # (data-qrm, bkz. qr_bit): kareler sunucudakiyle birebir aynı, kutunun yeri ve boyu aynı, kitap çok daha küçük.
+    CUR["logo"], CUR["qr"] = (CANLI_LOGO if cdn else "logo-yatay.png"), "matris"
     html_ = "".join(render_pages(pages, band_info, starts, ctx, R_, fams))
     aileler = {}
     for p in pages:

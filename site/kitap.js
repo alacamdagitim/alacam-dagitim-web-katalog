@@ -245,12 +245,34 @@ function qrSvg(text){
     qrNesne._oDrawing={draw:function(){},clear:function(){}};qrNesne.makeImage=function(){};
   }
   qrNesne.makeCode(text);
-  var m=qrNesne._oQRCode,n=m.getModuleCount(),p="";
-  for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(m.isDark(r,c))p+="M"+c+" "+r+"h1v1h-1z";
-  return(qrBellek[text]='<svg viewBox="-1 -1 '+(n+2)+" "+(n+2)+'" shape-rendering="crispEdges" aria-hidden="true"><rect x="-1" y="-1" width="'+(n+2)+'" height="'+(n+2)+'" fill="#fff"/><path fill="#111" d="'+p+'"/></svg>');
+  var m=qrNesne._oQRCode,n=m.getModuleCount();
+  return(qrBellek[text]=qrYol(n,function(r,c){return m.isDark(r,c)}));
 }
-function qrCiz(kap){
-  var bos=[].filter.call(kap.querySelectorAll(".qrc[data-qr]"),function(q){return!q.firstElementChild});
+/* QR SVG'si: yan yana koyu kareler tek dikdörtgen (sunucudaki katalog_uret.qr_svg ile aynı çıktı), 1 karelik sessiz bölge */
+function qrYol(n,koyu){
+  var p="";
+  for(var r=0;r<n;r++)for(var c=0;c<n;c++){
+    if(!koyu(r,c))continue;
+    var c0=c;while(c+1<n&&koyu(r,c+1))c++;
+    p+="M"+c0+" "+r+"h"+(c-c0+1)+"v1h-"+(c-c0+1)+"z";
+  }
+  return'<svg viewBox="-1 -1 '+(n+2)+" "+(n+2)+'" shape-rendering="crispEdges" aria-hidden="true"><rect x="-1" y="-1" width="'+(n+2)+'" height="'+(n+2)+'" fill="#fff"/><path fill="#111" d="'+p+'"/></svg>';
+}
+/* sunucunun hesapladığı matris (data-qrm="n:base64", katalog_uret.qr_bit): satır satır, her baytta soldan sağa 8 kare */
+function qrMatris(v){
+  if(qrBellek[v])return qrBellek[v];
+  var i=v.indexOf(":"),n=parseInt(v.slice(0,i),10),b=atob(v.slice(i+1));
+  if(!(n>=21&&n<=177)||b.length<Math.ceil(n*n/8))return"";
+  return(qrBellek[v]=qrYol(n,function(r,c){var k=r*n+c;return(b.charCodeAt(k>>3)>>(7-(k&7)))&1}));
+}
+function qrCiz(kap){   // önce sunucunun matrisi (kitaplık gerekmez); matris yoksa QR kitaplığı adresten üretir
+  var bos=[].filter.call(kap.querySelectorAll(".qrc[data-qr]"),function(q){
+    if(q.firstElementChild)return false;
+    var m=q.getAttribute("data-qrm"),s="";
+    if(m){try{s=qrMatris(m)}catch(e){s=""}}
+    if(s){q.innerHTML=s;return false}
+    return true;
+  });
   if(!bos.length)return Promise.resolve();
   return qrHazir().then(function(ok){
     if(!ok||!W.QRCode)return;
@@ -1009,14 +1031,56 @@ function uygula(c){   // çözümlenmiş kitap yanıtını duruma yaz (ilk yükl
   st.textContent=kapsamla(c.css,".kk");
   bolumleriTamamla();
 }
+/* ---------- iki aşamalı açılış ----------
+   Yavaş bağlantıda kitabın tamamını beklemek kapağı geciktirir. Sayfa başındaki betik (canli/sablon_kitap.html) kitabın yanında
+   küçük bir ilk parça da ister (?on=N: bütün dizin ve stil, yalnız ilk N sayfanın HTML'i). İlk parça önce gelirse kitap onunla
+   kurulur: kalan sayfalar "yükleniyor" yer tutucusudur, sayfa sayısı, şerit ve içindekiler tamdır. Kitabın tamamı inince yer
+   tutucular gerçek sayfalarla değişir; okurun baktığı sayfalar yerinde kalır. Tamamı önce gelirse ilk parça yok sayılır. */
+function kismiDoldur(c,N){   // eksik sayfalar: tür ve bant bilgisi dizinden, içerik yer tutucu
+  var ilk=c.sayfalar[0].el,dz=c.dizin||[];
+  for(var k=c.sayfalar.length+1;k<=N;k++){
+    var el=d.createElement(ilk.tagName),b=null;
+    el.className="sayfa pg k-yukleniyor";el.setAttribute("data-no",k);
+    el.innerHTML='<p>Sayfa yükleniyor…</p>';
+    for(var i=0;i<dz.length;i++){var s=parseInt(dz[i].sayfa,10),son=parseInt(dz[i].son,10)||s;if(k>=s&&k<=son){b=dz[i];break}}
+    c.sayfalar.push({no:k,el:el,bolum:b?String(b.no==null?"":b.no):"",bant:b?parseInt(b.bant,10)||0:0,renk:(b&&b.renk)||"",bos:true});
+  }
+}
+function kismiBirak(){   // ilk parçayla kurulan kitabı sök (tamamı gelmedi): yükleme ekranına dön
+  Object.keys(S.tutucu).forEach(function(n){var t=S.tutucu[n];if(t.parentNode)t.parentNode.removeChild(t)});
+  S.tutucu={};S.kismi=0;S.hazir=false;de.classList.add("k-bekliyor");
+}
+function tamUygula(c){   // ilk parçadan sonra kitabın tamamı geldi
+  if(S.anim){setTimeout(function(){tamUygula(c)},120);return}
+  var K=S.kismi;S.kismi=0;
+  if(!(S.meta&&c.meta&&S.meta.surum&&S.meta.surum===c.meta.surum&&c.sayfalar.length===S.N)){
+    tazeBekleyen=c;degistirDene();return;   // arada veri değişmiş: bütün sayfalar yenilenir (okur meşgulse bekler)
+  }
+  Object.keys(S.tutucu).forEach(function(n){if(+n>K){var t=S.tutucu[n];if(t.parentNode)t.parentNode.removeChild(t);delete S.tutucu[n]}});
+  uygula(c);S.arama=null;
+  yerlestir();guncelle();
+}
 function yukle(){
   if(TEST==="iskelet")return;
+  var on=W.__kitapOn,ilk=on&&on.ilk,tamam=false;
+  if(on)on.ilk=null;
+  if(ilk&&!YAZDIR)istek("",null,false,ilk).then(function(v){
+    if(tamam||S.hazir)return;
+    var N=parseInt(v&&v.sayfa_sayisi,10),c=cozumle(v);
+    if(!c.sayfalar.length||!(N>c.sayfalar.length))return;
+    var K=c.sayfalar.length;
+    kismiDoldur(c,N);uygula(c);S.kismi=K;kitapKur();
+  }).catch(function(){});
   getir().then(function(veri){
     var c=cozumle(veri);
     if(!c.sayfalar.length)throw new Error("Yanıtta sayfa bulunamadı");
+    tamam=true;
+    if(S.kismi){tamUygula(c);tazeleKur();return}
     uygula(c);
     if(YAZDIR)baskiKur();else{kitapKur();tazeleKur()}
   }).catch(function(e){
+    tamam=true;
+    if(S.kismi)kismiBirak();
     durumGoster("hata",(e&&e.name==="AbortError")?"Zaman aşımı":(e&&e.message)||"");
   });
 }
@@ -1103,7 +1167,6 @@ function kitapKur(){
   var ilk=S.baslangic;
   if(location.hash&&!/^#(?:s|p-)\d+$/.test(location.hash)){var t=hedefSayfa(location.hash);if(t&&t.vurgu&&S.N)setTimeout(function(){vurgula(t.vurgu)},100)}
   yukseklikBildir();
-  setTimeout(qrHazir,1500);   // QR'ı görüntüleyici çizer: kitaplığı ilk çizimden sonra hazırla, QR'lı sayfa beklemesin
   testler(ilk);
 }
 
@@ -1266,7 +1329,7 @@ function baslat(){
   }
   yukle();
 }
-W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom,zaman:S.zaman,surum:S.meta&&S.meta.surum,yenilendi:S.yenilendi||0,eski:veriEski()}},kapsamla:kapsamla,
+W.AlacamKitap={git:function(n){git(n)},ileri:function(){ileri()},geri:function(){geri()},durum:function(){return{N:S.N,kaynak:S.kaynak,ikili:S.ikili,gorunen:gorunenler(),bagli:Object.keys(S.tutucu).length,zoom:S.zoom,zaman:S.zaman,surum:S.meta&&S.meta.surum,yenilendi:S.yenilendi||0,eski:veriEski(),kismi:S.kismi||0}},kapsamla:kapsamla,
   tazele:function(zorla){return tazele(zorla)},
   /* PDF üreticisi (scripts/pdf_uret.mjs): içindekiler ağacı ve kitap yanıtının meta'sı */
   gezinme:function(){return{N:S.N,ozel:S.ozel||{},meta:S.meta||{},

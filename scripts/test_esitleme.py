@@ -659,5 +659,104 @@ class PdfTetik(unittest.TestCase):
         self.assertNotIn("test-degeri", json.dumps(self.pt._son))
 
 
+class IlkParca(unittest.TestCase):
+    """?p=kitap&on=N (canli/yanit._on_govdesi): hızlı açılışın ilk parçası. Kitabın bilgisi tam, HTML yalnız ilk N sayfa;
+    sayfalar güvenle ayrılamıyorsa boş döner (görüntüleyici tam yanıtı bekler)."""
+
+    def kitap(self, n=10, ic=""):
+        html = "".join('<section class="sayfa pg pg--in" id="s%d" data-no="%d">%s<p>sayfa %d</p></section>' % (i, i, ic, i)
+                       for i in range(1, n + 1))
+        return {"html": html, "css": ".pg{}", "sayfa_sayisi": n, "dizin": [{"no": "t1", "sayfa": 3, "son": n}],
+                "meta": {"surum": "abc"}}
+
+    def test_ilk_sayfalar(self):
+        from canli import yanit
+        d = json.loads(yanit._on_govdesi(self.kitap(), 3))
+        self.assertEqual(d["on"], 3)
+        self.assertEqual(d["html"].count("<section"), 3)
+        self.assertIn('data-no="3"', d["html"])
+        self.assertNotIn('data-no="4"', d["html"])
+        self.assertEqual((d["sayfa_sayisi"], d["css"], d["meta"]["surum"], len(d["dizin"])), (10, ".pg{}", "abc", 1))
+
+    def test_ic_ice_bolum_sayfa_sayilmaz(self):
+        from canli import yanit
+        d = json.loads(yanit._on_govdesi(self.kitap(8, '<section class="ic"><div class="pg-ic"></div></section>'), 2))
+        self.assertEqual(d["on"], 2)
+        self.assertEqual(d["html"].count('<section class="sayfa'), 2)
+        self.assertTrue(d["html"].endswith("</section>"))
+
+    def test_sayi_tutmazsa_bos(self):
+        from canli import yanit
+        k = self.kitap()
+        k["sayfa_sayisi"] = 11
+        d = json.loads(yanit._on_govdesi(k, 3))
+        self.assertEqual((d["on"], d["html"]), (0, ""))
+        for bozuk in ({}, {"html": None, "sayfa_sayisi": 5}, {"html": "<p>x</p>", "sayfa_sayisi": "üç"}):
+            self.assertEqual(json.loads(yanit._on_govdesi(bozuk, 3))["on"], 0)
+
+    def test_kisa_kitap_bos(self):
+        from canli import yanit
+        self.assertEqual(json.loads(yanit._on_govdesi(self.kitap(3), 3))["on"], 0)
+        self.assertEqual(json.loads(yanit._on_govdesi(self.kitap(4), 3))["on"], 3)
+
+    def test_on_sayisi(self):
+        from canli import yanit
+        for q, n in (({}, 0), ({"on": "6"}, 6), ({"on": "0"}, 0), ({"on": "-2"}, 0), ({"on": "abc"}, 0),
+                     ({"on": str(yanit.ON_SINIR)}, yanit.ON_SINIR), ({"on": str(yanit.ON_SINIR + 1)}, 0)):
+            self.assertEqual(yanit._on_sayisi(q), n, q)
+
+    def test_tam_yanit_degismez(self):
+        from canli import yanit
+
+        class H:
+            headers = {"Accept-Encoding": "gzip"}
+        k = self.kitap()
+        tam = json.loads(yanit._kitap_govdesi(k, H(), None))
+        self.assertEqual(tam["html"], k["html"])
+        self.assertNotIn("on", tam)
+        self.assertEqual(json.loads(yanit._kitap_govdesi(k, H(), None, 4))["on"], 4)
+
+
+class QrMatris(unittest.TestCase):
+    """katalog_uret.qr_bit / qr_kutu: canlı kitapta QR, SVG yerine sunucunun hesapladığı matrisle gider (data-qrm);
+    görüntüleyici aynı kareleri çizer. Matris, qr_matris ile birebir aynı olmalı."""
+
+    ADRESLER = ("https://alacamdagitim.com/", "https://alacamdagitim.com/search?q=Bar+Stand%C4%B1&utm_source=katalog&utm_medium=qr",
+                "https://alacamdagitim.com/collections/" + "uzun-ad-" * 20)
+
+    def test_matris_ayni(self):
+        import base64
+        import katalog_uret as ku
+        for u in self.ADRESLER:
+            n, rows, _ = ku.qr_matris(u)
+            v = ku.qr_bit(u)
+            boy, b = v.split(":")
+            b = base64.b64decode(b)
+            self.assertEqual(int(boy), n)
+            self.assertEqual(len(b), (n * n + 7) // 8)
+            for r in range(n):
+                for c in range(n):
+                    k = r * n + c
+                    self.assertEqual((b[k >> 3] >> (7 - (k & 7))) & 1, (rows[r] >> c) & 1, (u, r, c))
+
+    def test_kutu_kipleri(self):
+        import katalog_uret as ku
+        u, eski = self.ADRESLER[1], ku.CUR["qr"]
+        try:
+            ku.CUR["qr"] = True
+            self.assertIn("<svg", ku.qr_kutu(u))
+            ku.CUR["qr"] = "matris"
+            k = ku.qr_kutu(u)
+            self.assertNotIn("<svg", k)
+            self.assertIn(' data-qrm="%s"' % ku.qr_bit(u), k)
+            self.assertIn(' data-qr="', k)
+            ku.CUR["qr"] = False
+            k = ku.qr_kutu(u)
+            self.assertNotIn("data-qrm", k)
+            self.assertIn(' data-qr="', k)
+        finally:
+            ku.CUR["qr"] = eski
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

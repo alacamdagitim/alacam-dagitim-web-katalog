@@ -8,7 +8,7 @@
 #
 # Her bakışta:
 #   1. Yayındaki kitabı ister (X-Katalog-Surum = veri sürümü). Bu istek kataloğu da uyanık tutar: Shopify eşitlemesi çalışır,
-#      ziyaretçi uyumuş bir işlevi beklemez.
+#      ziyaretçi uyumuş bir işlevi beklemez. Tarayıcı gibi sıkıştırılmış ister; hızlı açılışın ilk parçasını (?on=6) da ister.
 #   2. Veri sürümü ya da yayındaki kod sürümü, yayımlanmış PDF'in sürüm notundakinden farklıysa katalog-pdf iş akışını başlatır
 #      (yokla=true: o iş kendi denetimini yapar, PDF zaten güncelse üretmeden çıkar).
 # Ürün eklemez, çıkarmaz, değiştirmez; Shopify'a bağlanmaz; depoya commit atmaz.
@@ -57,7 +57,9 @@ jobs:
           son_anahtar=""; son_an=0; bakis=0; tetik=0
           while [ "$(date +%s)" -lt "$bitis" ]; do
             bakis=$((bakis + 1))
-            bas=$(curl -sS -m 90 -o /dev/null -D - "$ADRES/api/katalog?p=kitap" 2>/dev/null | tr -d '\r')
+            bas=$(curl -sS -m 90 -o /dev/null -D - -H "Accept-Encoding: gzip" "$ADRES/api/katalog?p=kitap" 2>/dev/null | tr -d '\r')
+            # hızlı açılışın ilk parçası da (kapak ve ilk sayfalar) hazır dursun
+            curl -sS -m 60 -o /dev/null -H "Accept-Encoding: gzip" "$ADRES/api/katalog?p=kitap&on=6" 2>/dev/null
             veri=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-surum:"{print $2}' | tail -1)
             kaynak=$(printf '%s\n' "$bas" | awk 'tolower($1)=="x-katalog-kaynak:"{print $2}' | tail -1)
             case "$veri" in *[!0-9a-f]*) veri="";; esac

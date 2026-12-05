@@ -288,3 +288,7 @@ html.yz body{display:block;background:var(--sahne)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important}
 }
+
+/* iki aşamalı açılış: kitabın tamamı inene kadar ilk parçada olmayan sayfaların yer tutucusu (kitap.js > kismiDoldur) */
+.kk .k-yukleniyor{display:flex;align-items:center;justify-content:center;background:#fff}
+.kk .k-yukleniyor p{margin:0;font:500 4.2mm/1 var(--fb);letter-spacing:.02em;color:#9a9a9a}

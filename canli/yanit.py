@@ -26,6 +26,8 @@ PARCA = 3_000_000            # sıkıştırma kabul etmeyen istemci için kitap 
 TOPLAM = 55.0                # işlev süresi 60 sn
 SABIR = 9.0                  # sayfa isteği: eldeki veri eskiyse canlı veri en çok bu kadar beklenir (sn)
 ESKI_VERI = 600.0            # son eşitlemesi bundan eski veri "eski" sayılır (sn): uzun süre kimse girmemiş
+ON_SINIR = 12                # ?p=kitap&on=N: kitabın yalnız ilk N sayfası (hızlı açılış); N en çok bu kadar
+_SAYFA_BASI = re.compile(r'(?=<(?:section|div) class="(?:sayfa|pg)[ "])')
 
 _son_saglam = {}             # p -> (gövde, tür, kaynak)
 
@@ -194,8 +196,36 @@ def _yedek_surumu():
 # ------------------------------------------------------------------------------------------------
 # /api/katalog
 # ------------------------------------------------------------------------------------------------
-def _kitap_govdesi(k, h, parca):
-    """Sıkıştırma kabul eden istemciye tek JSON; etmeyene ve gövde 4 MB'ı aşıyorsa HTML parçalara bölünür."""
+def _on_sayisi(q):
+    try:
+        n = int(q.get("on") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return n if 1 <= n <= ON_SINIR else 0
+
+
+def _on_govdesi(k, on):
+    """Hızlı açılış: kitabın bütün bilgisi (dizin, bantlar, stil, sayfa sayısı) ve yalnız ilk `on` sayfanın HTML'i.
+    Görüntüleyici kapağı bununla hemen kurar, kalan sayfalar tam yanıt (?p=kitap) inince yerine oturur. Sayfalar güvenle
+    ayrılamıyorsa (sayfa sayısı tutmuyor) boş döner: görüntüleyici tam yanıtı bekler. Ürün eklemez, çıkarmaz."""
+    html = k.get("html") if isinstance(k, dict) else None
+    try:
+        toplam = int(k.get("sayfa_sayisi") or 0)
+    except (TypeError, ValueError, AttributeError):
+        toplam = 0
+    bolumler = [x for x in _SAYFA_BASI.split(html)] if isinstance(html, str) else []
+    if bolumler and not bolumler[0].strip():
+        bolumler = bolumler[1:]
+    if toplam <= on or len(bolumler) != toplam:
+        return _json({"meta": k.get("meta") if isinstance(k, dict) else None, "on": 0, "html": "", "parca": 1, "parca_sayisi": 1})
+    return _json(dict(k, html="".join(bolumler[:on]), on=on, parca=1, parca_sayisi=1))
+
+
+def _kitap_govdesi(k, h, parca, on=0):
+    """Sıkıştırma kabul eden istemciye tek JSON; etmeyene ve gövde 4 MB'ı aşıyorsa HTML parçalara bölünür.
+    on > 0: yalnız ilk sayfalar (bkz. _on_govdesi)."""
+    if on:
+        return _on_govdesi(k, on)
     tam = dict(k, parca=1, parca_sayisi=1)
     b = _json(tam)
     if len(b) <= SINIR or _gzip_kabul(h):
@@ -224,7 +254,7 @@ def _katalog_uret(h, p, q, veri):
     c = derle.tasarim(q.get("tema"), q.get("kapak"), q.get("renk"))
     tema, kapak, renk = c["tema"], c["kapak"] or None, c["renk"] or None
     if p == "kitap":
-        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk), h, q.get("parca")), JSON_T
+        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk), h, q.get("parca"), _on_sayisi(q)), JSON_T
     if p == "ornek":
         return 200, _json(derle.ornek(veri, tema, kapak, renk)), JSON_T
     if p == "temalar":
@@ -251,7 +281,8 @@ def katalog_get(h):
     t0 = time.monotonic()
     q = _sorgu(h)
     p = (q.get("p") or "kitap").strip().lower()
-    anahtar = (p if p != "kitap" else "kitap:%s" % (q.get("parca") or "1")) + "|" + derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk"))
+    anahtar = ((p if p != "kitap" else "kitap:%s:%d" % (q.get("parca") or "1", _on_sayisi(q))) + "|" +
+               derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk")))
     try:
         if p == "veri" and h.headers.get(IC_BASLIK):
             # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın
