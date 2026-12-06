@@ -1,6 +1,6 @@
 /* Alaçam Dağıtım · sipariş listesi (kitap görünümü ve liste görünümü; stiller sepet.css)
    Okur bir ürün satırına dokunur: alttan kart açılır (görsel, aile, ad, stok kodu, miktar), "Listeye ekle" ile ürün listeye girer.
-   Liste WhatsApp'a hazır mesaj olarak gider ya da panoya kopyalanır. Fiyat yok, üyelik yok, sunucuya hiçbir şey gönderilmez:
+   Liste WhatsApp'a ya da e-postaya hazır mesaj olarak gider (adresler sayfadaki iletişim bölümünden) ya da panoya kopyalanır. Fiyat yok, üyelik yok, sunucuya hiçbir şey gönderilmez:
    liste yalnız bu cihazda (localStorage) durur.
    kitap.js'e ve liste.js'e bağımlı değildir; sayfaların HTML'ini okur (table.lt satırı, işaret tablosu hücresi, tek ürün satırı).
    İki görünüm aynı listeyi paylaşır (aynı anahtar): kitapta eklenen ürün liste görünümünde de işaretlidir.
@@ -161,6 +161,12 @@ function waAdres(){
   var a=d.querySelector('#k-iletisim a[href*="wa.me/"], #l-iletisim a[href*="wa.me/"]');if(!a)return"";
   var m=/wa\.me\/(\d{8,15})/.exec(a.getAttribute("href")||"");return m?"https://wa.me/"+m[1]:"";
 }
+function epAdres(){
+  var a=d.querySelector('#k-iletisim a[href^="mailto:"], #l-iletisim a[href^="mailto:"]');if(!a)return"";
+  var m=/^mailto:([^?\s]+@[^?\s]+)/.exec(a.getAttribute("href")||"");return m?m[1]:"";
+}
+function waBag(){var w=waAdres();return w?w+"?text="+encodeURIComponent(mesaj()):""}
+function epBag(){var e=epAdres();return e?"mailto:"+e+"?subject="+encodeURIComponent("Katalogdan teklif isteği")+"&body="+encodeURIComponent(mesaj()):""}
 function mesaj(){
   if(!L.length)return"";
   return"Merhaba, katalogdan şu ürünler için teklif almak istiyorum:\n"+L.map(function(x,i){
@@ -169,13 +175,14 @@ function mesaj(){
 }
 function panelCiz(){
   if(!panelEl)return;
-  var n=L.length,wa=waAdres();
+  var n=L.length,wa=waBag(),ep=epBag();
   panelEl.innerHTML="<header><h2>Sipariş listesi</h2><span>"+(n?n+" ürün":"")+'</span><button type="button" class="sp-kapat">Kapat</button></header>'+
     (n?"<ul>"+L.map(function(x,i){
       return'<li data-i="'+i+'">'+(x.img?'<img src="'+esc(x.img)+'" alt="" loading="lazy">':'<span class="sp-gorselsiz" aria-hidden="true"></span>')+"<strong>"+esc(x.ad)+"</strong><small>"+
         esc([x.aile,x.kod].filter(Boolean).join(" · "))+"</small>"+adetKutusu(x.adet)+'<button type="button" class="sp-sil" aria-label="'+esc(x.ad)+' listeden çıkar">×</button></li>';
     }).join("")+"</ul>":'<p class="sp-bos">Listeniz boş. Katalogda bir ürün satırına dokunun, açılan karttan listeye ekleyin.</p>')+
-    "<footer>"+(n&&wa?'<a class="sp-wa" href="'+esc(wa+"?text="+encodeURIComponent(mesaj()))+'" target="_blank" rel="noopener">WhatsApp ile gönder</a>':"")+
+    "<footer>"+(n&&wa?'<a class="sp-wa" href="'+esc(wa)+'" target="_blank" rel="noopener">WhatsApp ile gönder</a>':"")+
+    (n&&ep?'<a class="sp-ep" href="'+esc(ep)+'">E-postayla gönder</a>':"")+
     (n?'<button type="button" class="sp-kop">Listeyi kopyala</button><button type="button" class="sp-temizle">Listeyi temizle</button>':"")+
     "<p>Fiyat ve stok bilgisi yanıtla birlikte gelir. Liste yalnız bu cihazda tutulur; siz gönderene kadar kimse görmez.</p></footer>";
 }
@@ -198,7 +205,7 @@ function icTik(e){
   if(ad){
     var n=adetDegis(ad.parentNode,parseInt(ad.getAttribute("data-adet"),10));
     var li=ad.closest("li[data-i]");
-    if(li){var x=L[parseInt(li.getAttribute("data-i"),10)];if(x){x.adet=n;yaz();var wa=panelEl.querySelector(".sp-wa"),w=waAdres();if(wa&&w)wa.href=w+"?text="+encodeURIComponent(mesaj())}}
+    if(li){var x=L[parseInt(li.getAttribute("data-i"),10)];if(x){x.adet=n;yaz();var wa=panelEl.querySelector(".sp-wa"),ep=panelEl.querySelector(".sp-ep");if(wa)wa.href=waBag();if(ep)ep.href=epBag()}}
     return;
   }
   if(t.closest(".sp-ekle")&&acik){

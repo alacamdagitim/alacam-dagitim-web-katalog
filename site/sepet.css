@@ -70,3 +70,13 @@
   .sp-liste .sp-hap{display:inline-flex}
 }
 
+
+/* liste görünümü, geniş ekran: sipariş düğmesi arama kutusunu daraltmasın. Üst çubuğun sağ yanı genişler; orta genişlikte
+   düğme yalnız simge olur (sayı köşede) */
+@media (min-width:1000px){.sp-liste .hd-s{width:min(800px,66%)}}
+@media (min-width:640px) and (max-width:1279.98px){
+  #l-sepet{position:relative;width:48px;padding:0;justify-content:center}
+  #l-sepet span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  #l-sepet .sp-say{position:absolute;top:-7px;right:-7px;margin:0}
+}
+.sp-ep{display:grid;place-items:center;height:42px;border:1px solid #16181D;background:#fff;color:#16181D;font:600 14px/1 var(--fb,system-ui);text-decoration:none}
