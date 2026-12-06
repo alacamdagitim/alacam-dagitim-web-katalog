@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 
 from canli import shopify, urunler as urun_mod
 
-SEMA = 2
+SEMA = 3                 # 3 (6 Aralık 2026): satır kuralı değişti (Adet: ikinci değer koli içi); eski kayıtlar bir kez tam okunur
 KOL_TEK = 5              # adım başına üyeliği okunan en çok değişmiş koleksiyon (kalanı sonraki adımda)
 KOL_DILIM = 85           # koleksiyon dilimi sayfası (2 + 85 x 11 = 937 puan < 1 000)
 KOL_SAYFA = 2            # adım başına en çok dilim sayfası (boyut maliyet kovasına göre; ~8-16 adımda bir tur)
