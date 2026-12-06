@@ -30,10 +30,12 @@ def girdi(ot, kalemler, talep=None, not_=None):
     if talep:
         satirlar = ["Dijital Katalog sipariş talebi", "Firma: %s" % (ot.get("f") or "-"),
                     "Konum: %s" % (ot.get("ln") or "-"), "Yetkili: %s" % (ot.get("a") or "-"),
-                    "E-posta: %s" % ot.get("e"), "Talep kodu: %s" % talep]
+                    "E-posta: %s%s" % (ot.get("e"), " (DOĞRULANMADI: yalnız e-posta yazılarak girildi)" if ot.get("u") else ""),
+                    "Talep kodu: %s" % talep]
         if not_:
             satirlar.append("Müşteri notu: %s" % not_)
-        d.update(tags=["Dijital Katalog", "Sipariş Talebi", "talep-%s" % talep], note="\n".join(satirlar),
+        d.update(tags=["Dijital Katalog", "Sipariş Talebi", "talep-%s" % talep] + (["E-posta doğrulanmadı"] if ot.get("u") else []),
+                 note="\n".join(satirlar),
                  customAttributes=[{"key": "talep_kodu", "value": talep}, {"key": "musteri", "value": str(ot["c"])},
                                    {"key": "kaynak", "value": "Dijital Katalog"}])
     return d

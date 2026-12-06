@@ -7,12 +7,13 @@ Para değerleri kuruş cinsinden tam sayıdır (125000 = 1.250,00 TL). Varyant k
 
 ## Oturum
 - `GET /api/toptan?i=ben`
-  - giriş yok: `{"hazir": true|false, "giris": false}` — `hazir: false` ise giriş henüz kurulmamıştır, arayüz giriş düğmesini hiç göstermez.
-  - giriş var: `{"hazir": true, "giris": true, "durum": "toptan"|"bekliyor"|"tanimsiz", "eposta": "...", "ad": "...", "firma": "..."|null, "konum": "..."|null, "para": "TRY", "kdv_dahil": true|false|null, "deneme": true|false}`
+  - giriş yok: `{"hazir": true|false, "giris": false, "kip": "eposta"|"shopify"}` — `hazir: false` ise giriş henüz kurulmamıştır, arayüz giriş düğmesini hiç göstermez. `kip` giriş penceresini seçer.
+  - giriş var: `{"hazir": true, "giris": true, "kip": "...", "dogrulanmamis": true|false, "durum": "toptan"|"bekliyor"|"tanimsiz", "eposta": "...", "ad": "...", "firma": "..."|null, "konum": "..."|null, "para": "TRY", "kdv_dahil": true|false|null, "deneme": true|false}`
     - `toptan`: e-posta, toptan kataloğu tanımlı bir şirketin kişisi; fiyatlar açılır.
-    - `bekliyor`: şirket kaydı var ama katalog tanımlı değil (başvuru inceleniyor).
+    - `bekliyor`: şirket kaydı var ama katalog atanmamış (fiyat açılmaz; ya da başvurusu inceleniyor).
     - `tanimsiz`: şirket kaydı yok; başvuru formu gösterilir.
-- `GET /api/toptan?i=giris&don=/yol[&eposta=...]` → 302 ile kimlik doğrulamaya gider (Shopify müşteri girişi: e-postaya tek kullanımlık kod; yerel denemede örnek giriş sayfası). Dönüşte `don` adresine (yalnız aynı sitedeki yol) 302; adresin sonuna `#toptan=toptan|bekliyor|tanimsiz|hata` eklenir.
+- **Geçerli giriş (kip `eposta`; sahibin kararı, 6 Aralık 2026: "Doğrulamasız olsun"):** `POST /api/toptan?i=eposta` gövde `{"eposta": "..."}` → 200 `{"giris": true, "durum": "toptan"|"bekliyor"|"tanimsiz"}` + oturum çerezi; 400 `gecersiz` (`alanlar.eposta`), 429, 503. Sunucu Shopify'da o e-postanın müşterisine ve şirketine bakar; şirketine etkin katalog atanmışsa `toptan`. E-postanın yazana ait olduğu DOĞRULANMAZ: oturum `dogrulanmamis: true` taşır, `ad` boş döner, bu oturumdan giden taslak sipariş ve başvuru Shopify'da "E-posta doğrulanmadı" etiketi ve not satırı alır. Shopify'da müşterisi olmayan e-posta `tanimsiz` oturum alır (başvuru formu; başvuruda şirket kişisiyle birlikte oluşturulur). E-posta gövdede gider, adrese yazılmaz.
+- Kip `shopify` (kod duruyor, arayüz kullanmıyor): `GET /api/toptan?i=giris&don=/yol[&eposta=...]` → 302 ile kimlik doğrulamaya gider (Shopify müşteri girişi: e-postaya tek kullanımlık kod; yerel denemede örnek giriş sayfası). Dönüşte `don` adresine (yalnız aynı sitedeki yol) 302; adresin sonuna `#toptan=toptan|bekliyor|tanimsiz|hata` eklenir.
 - `POST /api/toptan?i=cikis` → `{"giris": false}`
 - Sunucu oturumla birlikte tarayıcının okuyabildiği `alacam_t=1` çerezini de koyar (içinde bilgi yoktur; ilk boyamada fiyat sütunlu düzeni istemek için). Oturum çerezi `HttpOnly`'dir.
 

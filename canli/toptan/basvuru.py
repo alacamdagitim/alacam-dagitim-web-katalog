@@ -81,9 +81,12 @@ def tel_e164(tel):
     return "+" + r
 
 
+DOGRULANMADI = "E-posta doğrulanmadı"      # Shopify etiketi: kayıt yalnız e-posta yazılarak açılan oturumdan geldi
+
+
 def notu(d, ot):
     s = ["Toptan başvurusu (Dijital Katalog)", "",
-         "Firma: %s" % d["firma"], "Yetkili: %s %s" % (d["ad"], d["soyad"]), "E-posta: %s (doğrulanmış giriş)" % ot["e"],
+         "Firma: %s" % d["firma"], "Yetkili: %s %s" % (d["ad"], d["soyad"]), "E-posta: %s (%s)" % (ot["e"], "DOĞRULANMADI: yalnız e-posta yazılarak girildi" if ot.get("u") else "doğrulanmış giriş"),
          "Telefon: %s" % d["telefon"]]
     for etiket, alan in (("İşletme türü", "isletme_turu"), ("Vergi dairesi", "vergi_dairesi"), ("Vergi no", "vergi_no")):
         if d.get(alan):
@@ -97,7 +100,7 @@ def notu(d, ot):
     if d["liste"]:
         s += ["", "Sipariş listesi (%d kalem):" % len(d["liste"])]
         s += ["- %d × %s%s" % (x["adet"], x["ad"], (" (%s)" % x["kod"]) if x.get("kod") else "") for x in d["liste"]]
-    s += ["", "Talep kodu: %s" % d["talep"], "Müşteri no: %s" % ot["c"],
+    s += ["", "Talep kodu: %s" % d["talep"], "Müşteri no: %s" % (ot.get("c") or "yok (Shopify'da bu e-postayla müşteri yok)"),
           "Onay: Shopify yönetiminde bu şirkete toptan kataloğu atayın."]
     return "\n".join(s)[:4000]
 
@@ -114,17 +117,23 @@ def kayit(d, ot):
         adres["zip"] = d["posta_kodu"]
     konum = {"name": "%s · %s" % (d["firma"], d["il"]), "phone": tel_e164(d["telefon"]), "shippingAddress": adres,
              "billingSameAsShipping": True, "taxRegistrationId": d["vergi_no"], "note": n}
+    musteri = str(ot.get("c") or "")
+    sirket = {"company": {"name": d["firma"], "note": n, "externalId": "basvuru-%s" % d["talep"]}, "companyLocation": konum}
+    if not musteri:        # Shopify'da müşteri yok (doğrulamasız girişte yeni e-posta): şirket kişisiyle birlikte oluşturulur
+        sirket["companyContact"] = {"email": ot["e"], "firstName": d["ad"], "lastName": d["soyad"], "phone": tel_e164(d["telefon"])}
+    etiketler = ["Dijital Katalog", "Toptan Başvurusu", "basvuru-%s" % d["talep"], "basvuru-e-%s" % ozet]
+    if ot.get("u"):
+        etiketler.append(DOGRULANMADI)
     return {
-        "talep": d["talep"], "musteri_id": str(ot["c"]), "eposta": ot["e"], "not": n,
-        "sirket_girdisi": {"company": {"name": d["firma"], "note": n, "externalId": "basvuru-%s" % d["talep"]},
-                           "companyLocation": konum},
+        "talep": d["talep"], "musteri_id": musteri, "eposta": ot["e"], "not": n,
+        "sirket_girdisi": sirket,
         "taslak_girdisi": {
             "lineItems": [{"title": "Toptan başvurusu", "quantity": 1, "requiresShipping": False, "taxable": False,
                            "originalUnitPriceWithCurrency": {"amount": "0.00", "currencyCode": "TRY"}}],
-            "tags": ["Dijital Katalog", "Toptan Başvurusu", "basvuru-%s" % d["talep"], "basvuru-e-%s" % ozet],
-            "note": n, "email": ot["e"], "purchasingEntity": {"customerId": gid("Customer", ot["c"])},
+            "tags": etiketler, "note": n, "email": ot["e"],
+            **({"purchasingEntity": {"customerId": gid("Customer", musteri)}} if musteri else {}),
             "customAttributes": [{"key": "talep_kodu", "value": d["talep"]}, {"key": "basvuru", "value": "toptan"},
-                                 {"key": "musteri", "value": str(ot["c"])}]},
+                                 {"key": "musteri", "value": musteri or "yok"}]},
     }
 
 

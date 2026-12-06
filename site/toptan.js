@@ -294,7 +294,42 @@ function kdvYaz(){
 }
 
 /* ---- giriş kutusu ---- */
+/* Yalnız e-postayla giriş (i=ben kip "eposta"; sahibin kararı): e-posta POST gövdesinde gider, adrese yazılmaz. Sunucu o
+   e-postanın firmasına toptan katalog atanmış mı diye Shopify'a bakar; atanmışsa fiyatlar yerinde açılır. */
+function epostaGirisAc(){
+  var f=kutuAc("t-giris-kutu","t-g-bas",
+    '<h2 id="t-g-bas">Bayi girişi</h2>'+
+    '<p>Toptan fiyatlarınızı görmek için bayi e-posta adresinizi yazın.</p>'+
+    '<form class="t-form" novalidate><label class="t-alan"><span>E-posta</span>'+
+    '<input type="email" name="eposta" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254" required aria-describedby="t-g-h"></label>'+
+    '<p class="t-genel-hata" id="t-g-h" role="alert"></p>'+
+    '<div class="t-dugmeler"><button type="submit" class="t-ana">Fiyatları göster</button><button type="button" class="t-ikinci" data-t-kapat>Vazgeç</button></div></form>');
+  var form=f.querySelector("form"),hata=f.querySelector("#t-g-h"),gon=form.querySelector(".t-ana"),mesgul=false;
+  form.addEventListener("submit",function(e){
+    e.preventDefault();if(mesgul)return;
+    var ep=form.eposta.value.trim();hata.textContent="";
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ep)){hata.textContent="Geçerli bir e-posta adresi yazın.";try{form.eposta.focus()}catch(x){}return}
+    mesgul=true;gon.disabled=true;gon.textContent="Bakılıyor…";
+    istek("eposta",{eposta:ep}).then(function(y){
+      if(y.kod===200&&y.v.giris===true){
+        kutuKapat();
+        return ben().then(function(){donus=String(y.v.durum||"");tepki()});
+      }
+      hata.textContent=y.kod===400?((y.v&&y.v.ileti)||"Geçerli bir e-posta adresi yazın."):
+        y.kod===429?"Çok fazla deneme yapıldı. Biraz sonra yeniden deneyin.":"Giriş şu anda yapılamadı. Biraz sonra yeniden deneyin.";
+    },function(){hata.textContent="Bağlantı kurulamadı. Yeniden deneyin."}).then(function(){
+      mesgul=false;if(d.contains(gon)){gon.disabled=false;gon.textContent="Fiyatları göster"}
+    });
+  });
+  form.eposta.addEventListener("input",function(){hata.textContent=""});
+}
+var kipBekle=false;
 function girisAc(){
+  if(D.kip===undefined){     // giriş kipi henüz bilinmiyor (i=ben yanıtı gelmedi): yanıtı bekle
+    if(kipBekle)return;kipBekle=true;
+    ben().then(function(){kipBekle=false;if(D.hazir&&!D.giris&&D.kip!==undefined)girisAc()});return;
+  }
+  if(D.kip==="eposta"){epostaGirisAc();return}
   var f=kutuAc("t-giris-kutu","t-g-bas",
     '<h2 id="t-g-bas">Bayi girişi</h2>'+
     '<p>Toptan fiyatlarınızı görün, sipariş listenizi doğrudan gönderin.</p>'+
@@ -319,7 +354,7 @@ function bilgiAc(baslik,metin,dugmeler){
 }
 /* ---- hesap menüsü ---- */
 function menuAc(){
-  var dr=D.durum,satir=dr==="toptan"?"Toptan fiyatlar açık"+(kdvMetni()?" · "+(D.kdv_dahil?"KDV dahil":"KDV hariç"):""):dr==="bekliyor"?"Başvurunuz inceleniyor":"Başvuru formunu doldurun";
+  var dr=D.durum,satir=dr==="toptan"?"Toptan fiyatlar açık"+(kdvMetni()?" · "+(D.kdv_dahil?"KDV dahil":"KDV hariç"):""):dr==="bekliyor"?"Toptan fiyatlar henüz açık değil":"Başvuru formunu doldurun";
   var f=kutuAc("t-menu",null,
     '<p class="t-m-ad">'+esc(D.firma||D.ad||D.eposta||"")+"</p>"+(D.eposta&&(D.firma||D.ad)?'<p class="t-m-ep">'+esc(D.eposta)+"</p>":"")+
     '<p class="t-m-durum">'+esc(satir)+(D.deneme?" · deneme":"")+"</p>"+
@@ -464,7 +499,7 @@ function tepki(){
   if(!D.giris)return;
   if(D.durum==="toptan")bildir("Toptan fiyatlar açıldı");
   else if(D.durum==="tanimsiz")basvuruAc();
-  else if(D.durum==="bekliyor")bilgiAc("Başvurunuz inceleniyor","Onaylandığında bu e-postayla giriş yaptığınızda fiyatlarınız açılır.");
+  else if(D.durum==="bekliyor")bilgiAc("Toptan fiyatlar henüz açık değil","Firmanıza toptan kataloğu tanımlandığında bu e-postayla fiyatlarınız açılır.");
 }
 
 /* ---- oturum ---- */
@@ -472,15 +507,20 @@ function duzenAyarla(){   // istenen düzen (f=1 ya da herkese açık) oturuma u
   var ister=acik();
   if(!!W.__fiyatli===ister)return;
   W.__fiyatli=ister;de.classList.toggle("t-fiyatli",ister);
-  if(!ister){try{d.cookie="alacam_t=; Max-Age=0; Path=/; SameSite=Lax"}catch(e){}}
+  if(!ister){try{d.cookie="alacam_t=; Max-Age=0; Path=/; SameSite=Lax"}catch(e){}fiyatSil()}
   yay("duzen");
+}
+function fiyatSil(){   // oturum toptan değilken fiyat ne bellekte ne ekranda kalır (düzen değişimi okur meşgulken gecikebilir; hücreler hemen boşalır)
+  F={};URUN={};
+  var h=d.querySelectorAll(".fy[data-v]");
+  for(var i=0;i<h.length;i++)if(h[i].textContent)h[i].textContent="";
 }
 var ilkKez=true;
 function ben(){
   return istek("ben").then(function(y){
     var v=y.v;
     if(y.kod!==200||v.hazir!==true){D={hazir:false,giris:false}}
-    else if(v.giris!==true){D={hazir:true,giris:false}}
+    else if(v.giris!==true){D={hazir:true,giris:false,kip:v.kip}}
     else{D=v;D.hazir=true;D.giris=true}
   },function(){D={hazir:false,giris:false}}).then(function(){
     var ls=yerel();try{if(ls){if(D.hazir)ls.setItem(IPUCU,"1");else ls.removeItem(IPUCU)}}catch(e){}

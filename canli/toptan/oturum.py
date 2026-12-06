@@ -7,7 +7,8 @@ anahtar sunucu açılırken üretilir (deneme.etkinlestir). Anahtar yoksa giriş
 Biçim: base64url(sıkı JSON) "." base64url(HMAC-SHA256); karşılaştırma sabit zamanlı. Çerez okunabilir kişisel bilgi
 taşır (e-posta, ad, firma): en az alan tutulur; fiyat, belirteç, Shopify erişim anahtarı asla girmez.
 Oturum alanları: v sürüm, c müşteri no, e e-posta, a ad, d durum (toptan|bekliyor|tanimsiz), f firma, fi şirket no,
-k şirket kişisi no, l konum no, ln konum adı, p para birimi, i verildiği an, s son Shopify denetimi, x bitiş (unix sn).
+k şirket kişisi no, l konum no, ln konum adı, p para birimi, i verildiği an, s son Shopify denetimi, x bitiş (unix sn),
+u 1 ise e-posta doğrulanmadı (yalnız e-postayla giriş: c boş olabilir, ad tutulmaz; yeniden denetim e-postayla yapılır).
 """
 import base64
 import hashlib
@@ -138,11 +139,14 @@ def oturum_oku(h, simdi=None):
     return coz(cerezler(h).get(OTURUM), "oturum", simdi)
 
 
-def yeni(musteri, bilgi, simdi=None):
-    """musteri: {id, eposta, ad}; bilgi: ortak.durum_coz() çıktısı."""
+def yeni(musteri, bilgi, simdi=None, dogrulanmamis=False):
+    """musteri: {id, eposta, ad}; bilgi: ortak.durum_coz() çıktısı. dogrulanmamis: yalnız e-postayla giriş (id None olabilir)."""
     simdi = int(time.time() if simdi is None else simdi)
-    veri = {"v": SURUM, "c": musteri["id"], "e": musteri["eposta"], "a": musteri.get("ad") or "",
+    veri = {"v": SURUM, "c": musteri.get("id") or "", "e": musteri["eposta"], "a": musteri.get("ad") or "",
             "i": simdi, "s": simdi, "x": simdi + OMUR}
+    if dogrulanmamis:
+        veri["u"] = 1
+        veri["a"] = ""
     return guncelle(veri, bilgi, simdi)
 
 

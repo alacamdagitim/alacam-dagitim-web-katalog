@@ -79,6 +79,11 @@ _KISI_ALANLARI = """id company { id name locations(first: 20) { nodes { id name 
 MUSTERI_KISILERI = """query ToptanMusteriKisileri($id: ID!) {
   customer(id: $id) { id companyContactProfiles { %s } }
 }""" % _KISI_ALANLARI
+# Doğrulamasız giriş (sahibin kararı, 6 Aralık 2026): e-postanın Shopify müşterisi ve şirket kişileri. email aranan alanı
+# parçalanır (tokenized): tam eşleşme için tırnaklı sorulur, dönen adres ayrıca birebir karşılaştırılır.
+MUSTERI_EPOSTA = """query ToptanMusteriEposta($q: String!) {
+  customers(first: 5, query: $q) { nodes { id defaultEmailAddress { emailAddress } companyContactProfiles { %s } } }
+}""" % _KISI_ALANLARI
 KISI = """query ToptanKisi($id: ID!) {
   companyContact(id: $id) { customer { id } %s }
 }""" % _KISI_ALANLARI
@@ -303,6 +308,10 @@ class ShopifyArka:
     def hazir(self):
         return "customer_read_customers" in self.yetkiler()
 
+    def hazir_eposta(self):
+        """Doğrulamasız (yalnız e-posta) giriş için gereken okuma yetkileri."""
+        return {"read_customers", "read_companies"} <= self.yetkiler()
+
     def kdv_dahil(self):
         return self._yetki_oku()[3]
 
@@ -318,6 +327,18 @@ class ShopifyArka:
             return kimlik.musteri(k, tok)
         finally:
             del tok                    # Shopify erişim belirteci girişten sonra atılır
+
+    def musteri_eposta(self, eposta):
+        """Doğrulamasız giriş: e-postanın Shopify müşterisi -> {id, eposta, ad, kisiler} | None (o e-postayla müşteri yok).
+        Ad okunmaz (e-postayı yazan kişinin o müşteri olduğu doğrulanmadı)."""
+        d = self._sor(MUSTERI_EPOSTA, {"q": 'email:"%s"' % eposta.replace("\\", "").replace('"', "")}, tahmini=60)
+        for c in ((d.get("customers") or {}).get("nodes") or []):
+            if not isinstance(c, dict) or not kisa(c.get("id")):
+                continue
+            if str((c.get("defaultEmailAddress") or {}).get("emailAddress") or "").strip().lower() == eposta:
+                return {"id": kisa(c["id"]), "eposta": eposta, "ad": "",
+                        "kisiler": _kisiler_coz(c.get("companyContactProfiles"))}
+        return None
 
     # --- şirket kişisi ve konum
     def kisiler(self, musteri_id, kisi_id=None):
@@ -469,16 +490,19 @@ class ShopifyArka:
         var = next(iter((d.get("companies") or {}).get("nodes") or []), None)
         if isinstance(var, dict) and kisa(var.get("id")):
             sirket_id = kisa(var["id"])
-            if any(kisa(((c or {}).get("customer") or {}).get("id")) == str(b["musteri_id"])
-                   for c in ((var.get("contacts") or {}).get("nodes") or [])):
+            if not b["musteri_id"] or any(kisa(((c or {}).get("customer") or {}).get("id")) == str(b["musteri_id"])
+                                          for c in ((var.get("contacts") or {}).get("nodes") or [])):
                 return True
         else:
-            # Giriş yapan müşteri Shopify'da zaten vardır: şirket kişisiz oluşturulur, müşteri sonra kişi olarak atanır.
+            # Müşteri Shopify'da varsa şirket kişisiz oluşturulur, müşteri sonra kişi olarak atanır. Müşteri yoksa
+            # (doğrulamasız girişte yeni e-posta) şirket, kişisiyle birlikte oluşturulur (girdide companyContact).
             r = (self._yaz(SIRKET_OLUSTUR, {"input": b["sirket_girdisi"]}) or {}).get("companyCreate") or {}
             if r.get("userErrors") or not kisa((r.get("company") or {}).get("id")):
                 raise ShopifyHatasi("sirket_reddedildi", "Shopify şirketi kabul etmedi.",
                                     [(e or {}).get("message") for e in r.get("userErrors") or []])
             sirket_id = kisa(r["company"]["id"])
+        if not b["musteri_id"]:
+            return True
         try:
             r = (self._yaz(KISI_ATA, {"companyId": gid("Company", sirket_id),
                                       "customerId": gid("Customer", b["musteri_id"])}) or {})

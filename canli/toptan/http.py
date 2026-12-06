@@ -74,6 +74,13 @@ def _yonlendir(h, adres, cerezler=()):
          {"Location": adres, "Referrer-Policy": "no-referrer"})
 
 
+# Giriş kipi (sahibin kararı, 6 Aralık 2026: "Doğrulamasız olsun"): "eposta" = yalnız e-posta yazılır, Shopify'da o e-postanın
+# şirketine toptan katalog atanmışsa fiyatlar açılır; e-postanın yazana ait olduğu DOĞRULANMAZ. "shopify" = Shopify'ın
+# tek kullanımlık kodlu girişi (i=giris / i=donus; kod duruyor, uçlar açık). Değiştirmek için yalnız bu satır yeter.
+GIRIS_KIPI = "eposta"
+EPOSTA_KALIBI = r"[^\s@<>\"'\\]{1,64}@[^\s@<>\"'\\]{1,190}\.[^\s@<>\"'\\]{2,}"
+
+
 def _gunluk(kod, ayrinti=None):
     """Yalnız hata kodu ve temizlenmiş kısa metin (gizli değer, belirteç, kişisel bilgi yok)."""
     try:
@@ -118,7 +125,12 @@ class Baglam:
         if not ot or (not zorla and not oturum.denetim_gerekli(ot)):
             return
         try:
-            kisiler = self.arka.kisiler(ot["c"], ot.get("k"))
+            if ot.get("u"):            # doğrulamasız giriş: müşteri ve şirket her denetimde e-postadan yeniden bulunur
+                m = self.arka.musteri_eposta(ot["e"])
+                ot = dict(ot, c=(m or {}).get("id") or "")
+                kisiler = (m or {}).get("kisiler") or []
+            else:
+                kisiler = self.arka.kisiler(ot["c"], ot.get("k"))
             if kisiler is None:        # bilinemiyor (yetki yok): oturumdaki konum yine de denetlenir
                 kisiler = [{"id": ot["k"], "sirket_id": ot.get("fi"), "sirket": ot.get("f"),
                             "konumlar": [{"id": ot["l"], "ad": ot.get("ln")}]}] if ot.get("k") and ot.get("l") else []
@@ -165,16 +177,41 @@ def _ben(b, q):
         return 200, {"hazir": False, "giris": False}
     b.sinir("ben")
     if not b.ot:
-        return 200, {"hazir": bool(oturum.anahtar_var() and a.hazir()), "giris": False}
+        return 200, {"hazir": _hazir(a), "giris": False, "kip": GIRIS_KIPI}
     b.denetle()
     ot = b.ot
     try:
         kdv = a.kdv_dahil()
     except Exception:  # noqa: BLE001
         kdv = None
-    return 200, {"hazir": True, "giris": True, "durum": ot["d"], "eposta": ot["e"], "ad": ot.get("a") or "",
+    return 200, {"hazir": True, "giris": True, "kip": GIRIS_KIPI, "durum": ot["d"], "eposta": ot["e"],
+                 "ad": "" if ot.get("u") else (ot.get("a") or ""), "dogrulanmamis": bool(ot.get("u")),
                  "firma": ot.get("f"), "konum": ot.get("ln"), "para": ot.get("p") or "TRY", "kdv_dahil": kdv,
                  "deneme": bool(a.deneme)}
+
+
+def _hazir(a):
+    if a is None or not oturum.anahtar_var():
+        return False
+    return bool(a.hazir_eposta() if GIRIS_KIPI == "eposta" else a.hazir())
+
+
+def _eposta_giris(b, govde):
+    """Doğrulamasız giriş: {"eposta"} -> oturum. E-posta gövdede gelir (adrese ve günlüğe yazılmaz). Müşteri yoksa ya da
+    şirketi yoksa durum tanimsiz (başvuru formu), şirketi var katalogu yoksa bekliyor; fiyat yalnız toptan durumda açılır."""
+    a = b.arka
+    b.sinir("giris")
+    if GIRIS_KIPI != "eposta" or not _hazir(a):
+        raise Hata(503, "kapali", "E-postayla giriş şu anda kapalı.")
+    eposta = govde.get("eposta")
+    eposta = eposta.strip().lower() if isinstance(eposta, str) else ""
+    if len(eposta) > 254 or not re.fullmatch(EPOSTA_KALIBI, eposta):
+        raise Hata(400, "gecersiz", "Geçerli bir e-posta adresi yazın.",
+                   ek={"alanlar": {"eposta": "Geçerli bir e-posta adresi yazın."}})
+    musteri = a.musteri_eposta(eposta) or {"id": "", "eposta": eposta, "ad": "", "kisiler": []}
+    bilgi = ortak.durum_coz(a, musteri["kisiler"], eposta)
+    b.oturum_yaz(oturum.yeni(musteri, bilgi, dogrulanmamis=True))
+    return 200, {"giris": True, "durum": bilgi["durum"]}
 
 
 def _giris(b, q):
@@ -291,7 +328,7 @@ def _deneme_kutu(b, q):
 
 
 GET = {"ben": _ben, "giris": _giris, "donus": _donus, "urun": _urun}
-POST = {"cikis": _cikis, "fiyat": _fiyat, "ozet": _ozet, "siparis": _siparis, "basvuru": _basvuru}
+POST = {"eposta": _eposta_giris, "cikis": _cikis, "fiyat": _fiyat, "ozet": _ozet, "siparis": _siparis, "basvuru": _basvuru}
 DENEME_GET = {"deneme-giris": _deneme_giris, "deneme-kutu": _deneme_kutu}
 
 

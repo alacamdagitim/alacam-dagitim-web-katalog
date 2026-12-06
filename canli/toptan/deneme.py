@@ -125,10 +125,18 @@ class DenemeArka:
 
     # --- arayüz
     def yetkiler(self):
-        return frozenset({"customer_read_customers", "read_products", "read_companies", "write_draft_orders"})
+        return frozenset({"customer_read_customers", "read_customers", "read_products", "read_companies", "write_draft_orders"})
 
     def hazir(self):
         return True
+
+    def hazir_eposta(self):
+        return True
+
+    def musteri_eposta(self, eposta):
+        """Yalnız e-postayla giriş: hazır hesaplar müşteridir; başka e-posta Shopify'da yok sayılır (None)."""
+        eposta = (eposta or "").strip().lower()
+        return dict(self._hesap(eposta), ad="") if eposta in HESAPLAR else None
 
     def kdv_dahil(self):
         return False
