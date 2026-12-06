@@ -18,5 +18,11 @@ redirect_urls = [ ]
 api_version = "2026-10"
 
 [customer_authentication]
-redirect_uris = [ "https://alacam-dagitim-web-katalog.vercel.app/toptan/donus" ]
-javascript_origins = [ "https://alacam-dagitim-web-katalog.vercel.app" ]
+redirect_uris = [
+  "https://alacam-dagitim-web-katalog.vercel.app/toptan/donus",
+  "https://alacam-dagitim-web-katalog-git-to-8adc12-feridun-2010s-projects.vercel.app/toptan/donus"
+]
+javascript_origins = [
+  "https://alacam-dagitim-web-katalog.vercel.app",
+  "https://alacam-dagitim-web-katalog-git-to-8adc12-feridun-2010s-projects.vercel.app"
+]
