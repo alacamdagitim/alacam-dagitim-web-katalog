@@ -1,9 +1,9 @@
 {
  "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-06T10:37:27",
-  "aday": 1300,
-  "gecen": 922,
+  "zaman": "2026-12-06T15:31:05",
+  "aday": 1290,
+  "gecen": 912,
   "elenen": 378,
   "esik": {
    "beyaz_kanal": 247,
@@ -190,15 +190,6 @@
    "dolu": 0.336
   },
   {
-   "handle": "rosen-hindistan-cevizli-sivi-el-yikama-5-kg",
-   "tur": "Sabun",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rosen-hindistan-cevizli-sivi-el-yikama-5-kg.png?v=1795966420",
-   "puan": 99.58,
-   "kenar": 1.0,
-   "sapma": 0.0,
-   "dolu": 0.303
-  },
-  {
    "handle": "fo-antep-fistigi-aromali-kadife-kek-karisimi-1-kg",
    "tur": "Pastacılık",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-antep-fistigi-aromali-kadife-kek-karisimi-1-kg.webp?v=1795969720",
@@ -377,6 +368,12 @@
    "kenar": 1.0,
    "sapma": 0.0,
    "dolu": 0.339
+  },
+  {
+   "handle": "palet-streci-17-mikron-10x300-m",
+   "tur": "Streç Film",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-streci-17-mikron-10x300-m.webp?v=1795966633",
+   "puan": 99.53
   }
  ],
  "temiz": [
@@ -474,11 +471,6 @@
    "handle": "rubikap-olimpos-polikarbonat-bardak",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-olimpos-polikarbonat-bardak-250-ml.jpg?v=1795972026",
    "puan": 99.6
-  },
-  {
-   "handle": "rosen-hindistan-cevizli-sivi-el-yikama-5-kg",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rosen-hindistan-cevizli-sivi-el-yikama-5-kg.png?v=1795966420",
-   "puan": 99.58
   },
   {
    "handle": "fo-antep-fistigi-aromali-kadife-kek-karisimi-1-kg",
@@ -1071,11 +1063,6 @@
    "puan": 98.59
   },
   {
-   "handle": "sivi-sabunluk-aparati-500-ml",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/sivi-sabunluk-aparati-500-ml.png?v=1795966345",
-   "puan": 98.57
-  },
-  {
    "handle": "davinci-gourmet-sos-standi",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/davinci-gourmet-sos-standi.png?v=1795971417",
    "puan": 98.55
@@ -1661,11 +1648,6 @@
    "puan": 97.61
   },
   {
-   "handle": "palex-sivi-sabun-dispenseri-1000cc",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-sivi-sabun-dispenseri-1000-cc.png?v=1795966618",
-   "puan": 97.6
-  },
-  {
    "handle": "7-oz-beyaz-karton-bardak",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/beyaz-karton-bardak-7-oz-200-ml.png?v=1795971288",
    "puan": 97.59
@@ -1731,11 +1713,6 @@
    "puan": 97.44
   },
   {
-   "handle": "aparat-sivi-sabun-dispenseri-500-cc",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/aparat-sivi-sabun-dispenseri-500-cc.jpg?v=1795968801",
-   "puan": 97.44
-  },
-  {
    "handle": "kraft-sos-kabi-kapagi-60cc-pet",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kraft-sos-kabi-kapagi-pet-60-cc-1.png?v=1795965911",
    "puan": 97.43
@@ -1794,11 +1771,6 @@
    "handle": "otantik-ocak-bakir-semaver",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/otantik-ocak-bakir-semaver.jpg?v=1795972642",
    "puan": 97.36
-  },
-  {
-   "handle": "palex-inter-sivi-sabun-dispenseri-dokme-600cc",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-inter-sivi-sabun-dispenseri-dokme-600-cc.png?v=1795966627",
-   "puan": 97.35
   },
   {
    "handle": "8-oz-siyah-karton-bardak-ekstra-kalin-100-adet",
@@ -1956,16 +1928,6 @@
    "puan": 97.0
   },
   {
-   "handle": "uctem-plastik-seffaf-sword-sivi-sabunluk-500-ml",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/uctem-plastik-seffaf-sword-sivi-sabunluk-500-ml.png?v=1795966220",
-   "puan": 96.97
-  },
-  {
-   "handle": "palex-transparan-kopuk-sabun-aparati-500-ml",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-transparan-kopuk-sabun-aparati-500-ml.png?v=1795966617",
-   "puan": 96.96
-  },
-  {
    "handle": "seker-kamisi-surubu-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seker-kamisi-surubu-700ml.png?v=1795971021",
    "puan": 96.96
@@ -2099,11 +2061,6 @@
    "handle": "rubikap-exclusive-prisma-polikarbonat-bardak",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-exclusive-prisma-polikarbonat-bardak-250-ml-berrak-fume.jpg?v=1795971968",
    "puan": 96.58
-  },
-  {
-   "handle": "aparat-kopuk-sabun-dispenseri",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/aparat-kopuk-sabun-dispenseri.jpg?v=1795968800",
-   "puan": 96.57
   },
   {
    "handle": "hazir-kesilmis-duz-beyaz-yagsiz-servis-kagidi-17x17-cm",
@@ -2884,16 +2841,6 @@
    "handle": "unicomix-topping-sos-beyaz-cikolata-1000-g",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/unicomix-topping-sos-beyaz-cikolata-1000-g.jpg?v=1795969931",
    "puan": 95.74
-  },
-  {
-   "handle": "palex-krom-kure-sivi-sabunluk-275cc",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-krom-kure-sivi-sabunluk-275-cc.png?v=1795966625",
-   "puan": 95.74
-  },
-  {
-   "handle": "palex-krom-silindir-sivi-sabunluk-300-cc-3804-3",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-krom-silindir-sivi-sabunluk-3804-3-300-cc.png?v=1795966623",
-   "puan": 95.73
   },
   {
    "handle": "fincan-takimi-200-ml",
