@@ -61,6 +61,26 @@
     {
       "source": "/index.html",
       "destination": "/api/sayfa"
+    },
+    {
+      "source": "/urunler",
+      "destination": "/api/katalog?p=duz"
+    },
+    {
+      "source": "/urunler.json",
+      "destination": "/api/katalog?p=besleme"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/katalog?p=robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/katalog?p=harita"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/katalog?p=llms"
     }
   ]
 }

@@ -934,7 +934,7 @@ def pdf_dugmesi_testi(out, tarayici=False):
         tmp = Path(tempfile.mkdtemp(prefix="katalog-pdf-dugme-"))
         try:
             shutil.copy(ROOT / "canli" / "sablon_kitap.html", tmp / "index.html")
-            for f in ("liste.html", "kitap.js", "liste.js", "galeri.js", "zemin.js"):
+            for f in ("liste.html", "kitap.js", "sepet.js", "tara.js", "telefon.js", "liste.js", "galeri.js", "zemin.js"):
                 shutil.copy(ROOT / "site" / f, tmp / f)
             # (sayfa, sorgu, düğmeler, beklenen href parçası, yeni sekme, download)
             vakalar = [("index.html", "?test=iskelet", ("k-pdf",), "/katalog.pdf", False, True),

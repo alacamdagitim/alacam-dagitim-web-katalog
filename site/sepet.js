@@ -1,0 +1,233 @@
+/* Alaçam Dağıtım · sipariş listesi (kitap görünümü)
+   Okur bir ürün satırına dokunur: alttan kart açılır (görsel, aile, ad, stok kodu, miktar), "Listeye ekle" ile ürün listeye girer.
+   Liste WhatsApp'a hazır mesaj olarak gider ya da panoya kopyalanır. Fiyat yok, üyelik yok, sunucuya hiçbir şey gönderilmez:
+   liste yalnız bu cihazda (localStorage) durur.
+   kitap.js'e bağımlı değildir; sayfaların HTML'ini okur (table.lt satırı, işaret tablosu hücresi, tek ürün satırı).
+   Görsele dokunmak galeriyi, satır sonundaki ok mağazayı eskisi gibi açar. Baskı kipinde (?yazdir=1) çalışmaz.
+   API: AlacamSiparis.liste() · .ekle(oge) · .cikar(anahtar) · .temizle() · .mesaj() · .ac() */
+(function(){
+"use strict";
+var W=window,d=document;
+if(/[?&]yazdir=1(&|$)/.test(location.search))return;
+var ANAHTAR="alacam-siparis-1",SINIR=300;
+var L=[],kartEl=null,panelEl=null,perde=null,hap=null,btn=null,sonOdak=null,acik=null;
+function oku(){
+  try{var v=JSON.parse(W.localStorage.getItem(ANAHTAR)||"[]");
+    L=Array.isArray(v)?v.filter(function(x){return x&&typeof x.k==="string"&&typeof x.ad==="string"}).slice(0,SINIR):[]}
+  catch(e){L=[]}
+}
+function yaz(){try{W.localStorage.setItem(ANAHTAR,JSON.stringify(L))}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}
+function metin(n){return n?n.textContent.replace(/\s+/g," ").trim():""}
+function duyur(s){var a=d.getElementById("k-duyuru");if(a)a.textContent=s}
+function bul(k){for(var i=0;i<L.length;i++)if(L[i].k===k)return i;return-1}
+
+/* ---- sayfadaki öğeden ürün bilgisi ---- */
+function aileAdi(oge){
+  var blk=oge.closest(".blk"),id=blk&&blk.getAttribute("data-aile");if(!id)return"";
+  var sayfa=oge.closest(".k-sayfa")||oge.closest("section")||d;
+  var bas=sayfa.querySelectorAll(".fam[data-aile]");
+  for(var i=0;i<bas.length;i++){
+    if(bas[i].getAttribute("data-aile")!==id)continue;
+    var h=bas[i].querySelector("h3");if(h)return metin(h).replace(/\s*\(devam\)$/,"");
+  }
+  return"";
+}
+function gorsel(oge){
+  var im=oge.querySelector("img");if(!im)return"";
+  var u=im.currentSrc||im.src||"";
+  return/^https:\/\/cdn\.shopify\.com\//.test(u)?u.replace(/([?&]width=)\d+/,"$1240"):"";
+}
+function anahtar(url,ad,kod){return String(url||"").split("?")[0]+"|"+ad+"|"+kod}
+function ogeBul(t){
+  if(!t||!t.closest||!t.closest(".k-yuva"))return null;
+  if(t.closest(".foto[data-galeri]")||t.closest("img.ph")||t.closest("td.go"))return null;   // galeri ve mağaza oku eskisi gibi
+  var tr=t.closest("table.lt tbody tr"),a,ad,kod,o;
+  if(tr&&!tr.classList.contains("sg")){
+    var tablo=tr.closest("table");
+    if(tablo.classList.contains("lt--mx")){
+      a=t.closest("td.mc a");if(!a)return null;
+      var td=a.parentNode,th=tablo.querySelectorAll("thead tr:last-child th")[td.cellIndex];
+      ad=[metin(tr.querySelector("td.nm")),metin(th)].filter(Boolean).join(" · ");
+      kod=a.querySelector(".sq")?"":metin(a);
+      o={isaret:td,satir:tr};
+    }else{
+      a=tr.querySelector("td.nm a");if(!a)return null;
+      ad=metin(a.querySelector("b")||a);
+      kod=metin(tr.querySelector("td.sk"));
+      o={isaret:tr,satir:tr};
+    }
+  }else{
+    var sx=t.closest(".fam--s");if(!sx)return null;
+    a=sx.querySelector(".sxn");if(!a)return null;
+    ad=metin(a);kod="";
+    var ps=sx.querySelectorAll(".props span");
+    for(var i=0;i<ps.length;i++)if(/^stok kodu$/i.test(metin(ps[i].querySelector("i")))){kod=metin(ps[i].querySelector("b"))}
+    o={isaret:sx,satir:sx};
+  }
+  if(!ad||ad==="—")return null;
+  if(kod==="—")kod="";
+  o.ad=ad;o.kod=kod;o.url=a.href||"";o.aile=o.isaret.classList.contains("fam--s")?"":aileAdi(o.satir);o.img=gorsel(o.satir);
+  o.k=anahtar(o.url,ad,kod);
+  return o;
+}
+/* sayfalardaki satırları listeye göre işaretle (sayfalar çevrildikçe yeniden bağlanır) */
+var isaretT=0;
+function isaretle(){
+  isaretT=0;
+  var var_={};L.forEach(function(x){var_[x.k]=1});
+  var eski=d.querySelectorAll(".k-yuva .sp-secili");
+  for(var i=0;i<eski.length;i++)eski[i].classList.remove("sp-secili");
+  if(!L.length)return;
+  var aday=d.querySelectorAll(".k-yuva table.lt tbody tr:not(.sg), .k-yuva .fam--s");
+  for(var j=0;j<aday.length;j++){
+    var e=aday[j];
+    if(e.tagName==="TR"&&e.closest("table").classList.contains("lt--mx")){
+      var hs=e.querySelectorAll("td.mc a");
+      for(var h=0;h<hs.length;h++){var om=ogeBul(hs[h]);if(om&&var_[om.k])om.isaret.classList.add("sp-secili")}
+      continue;
+    }
+    var o=ogeBul(e.tagName==="TR"?(e.querySelector("td.nm a")||e):(e.querySelector(".sxn")||e));
+    if(o&&var_[o.k])o.isaret.classList.add("sp-secili");
+  }
+}
+function isaretPlanla(){if(!isaretT)isaretT=setTimeout(isaretle,120)}
+
+/* ---- giriş: geniş ekranda araç çubuğu düğmesi, dar ekranda (liste doluysa) sağ altta düğme ---- */
+function girisCiz(){
+  var n=L.length,ust=d.getElementById("k-ust");
+  if(!btn&&ust){
+    btn=el("button","k-btn sp-btn");btn.type="button";btn.id="k-sepet";btn.title="Sipariş listesi";
+    var once=d.getElementById("k-liste")||d.getElementById("k-pdf");
+    if(once)ust.insertBefore(btn,once);else ust.appendChild(btn);
+    btn.addEventListener("click",panelAc);
+  }
+  if(btn){
+    btn.setAttribute("aria-label","Sipariş listesi"+(n?", "+n+" ürün":""));
+    btn.innerHTML='<svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9M18 15v6M15 18h6"/></svg><span class="k-etiket" aria-hidden="true">Sipariş listesi</span>'+(n?'<b class="sp-say">'+n+"</b>":"");
+  }
+  if(n&&!hap){hap=el("button","sp-hap");hap.type="button";hap.addEventListener("click",panelAc);d.body.appendChild(hap)}
+  if(hap){if(n){hap.hidden=false;hap.innerHTML='Sipariş listesi <b class="sp-say">'+n+"</b>";hap.setAttribute("aria-label","Sipariş listesi, "+n+" ürün")}else hap.hidden=true}
+}
+function degisti(){yaz();girisCiz();isaretle()}
+
+/* ---- kart ve panel ---- */
+function adetKutusu(n){return'<div class="sp-adet"><button type="button" data-adet="-1" aria-label="Azalt">−</button><output aria-live="polite">'+n+'</output><button type="button" data-adet="1" aria-label="Artır">+</button></div>'}
+function kapat(){
+  [kartEl,panelEl,perde].forEach(function(e){if(e&&e.parentNode)e.parentNode.removeChild(e)});
+  kartEl=panelEl=perde=null;acik=null;
+  var a=d.querySelectorAll(".sp-acik");for(var i=0;i<a.length;i++)a[i].classList.remove("sp-acik");
+  if(sonOdak&&sonOdak.focus&&d.contains(sonOdak)){try{sonOdak.focus({preventScroll:true})}catch(e){}}
+  sonOdak=null;
+}
+function perdeAc(){perde=el("div","sp-perde");perde.addEventListener("click",kapat);d.body.appendChild(perde)}
+function kartAc(o){
+  kapat();sonOdak=d.activeElement;acik=o;
+  var i=bul(o.k),var_=i>=0,n=var_?L[i].adet:1;
+  if(o.isaret)o.isaret.classList.add("sp-acik");
+  perdeAc();
+  kartEl=el("div","sp-kart");kartEl.setAttribute("role","dialog");kartEl.setAttribute("aria-modal","true");kartEl.setAttribute("aria-label","Ürünü listeye ekle");
+  kartEl.innerHTML=(o.img?'<img src="'+esc(o.img)+'" alt="">':'<span class="sp-gorselsiz" aria-hidden="true"></span>')+
+    '<div class="sp-ad">'+(o.aile?"<small>"+esc(o.aile)+"</small>":"")+"<strong>"+esc(o.ad)+"</strong>"+(o.kod?'<span>Stok kodu '+esc(o.kod)+"</span>":"")+"</div>"+
+    '<div class="sp-alt">'+adetKutusu(n)+'<button type="button" class="sp-ekle">'+(var_?"Miktarı güncelle":"Listeye ekle")+"</button></div>"+
+    '<div class="sp-ek">'+(o.url?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener">Mağazada gör</a>':"")+(var_?'<button type="button" class="sp-cikar">Listeden çıkar</button>':"")+
+    '<button type="button" class="sp-vazgec">Kapat</button></div>';
+  d.body.appendChild(kartEl);
+  var b=kartEl.querySelector(".sp-ekle");try{b.focus({preventScroll:true})}catch(e){}
+}
+function panelAc(){
+  kapat();sonOdak=d.activeElement;
+  perdeAc();
+  panelEl=el("aside","sp-panel");panelEl.setAttribute("role","dialog");panelEl.setAttribute("aria-modal","true");panelEl.setAttribute("aria-label","Sipariş listesi");
+  d.body.appendChild(panelEl);panelCiz();
+  var k=panelEl.querySelector(".sp-kapat");try{k.focus({preventScroll:true})}catch(e){}
+}
+function waAdres(){
+  var a=d.querySelector('#k-iletisim a[href*="wa.me/"]');if(!a)return"";
+  var m=/wa\.me\/(\d{8,15})/.exec(a.getAttribute("href")||"");return m?"https://wa.me/"+m[1]:"";
+}
+function mesaj(){
+  if(!L.length)return"";
+  return"Merhaba, katalogdan şu ürünler için teklif almak istiyorum:\n"+L.map(function(x,i){
+    return(i+1)+". "+[x.aile,x.ad].filter(Boolean).join(" · ")+(x.kod?" ("+x.kod+")":"")+" × "+x.adet;
+  }).join("\n")+"\n\nKatalog: "+location.origin+"/";
+}
+function panelCiz(){
+  if(!panelEl)return;
+  var n=L.length,wa=waAdres();
+  panelEl.innerHTML="<header><h2>Sipariş listesi</h2><span>"+(n?n+" ürün":"")+'</span><button type="button" class="sp-kapat">Kapat</button></header>'+
+    (n?"<ul>"+L.map(function(x,i){
+      return'<li data-i="'+i+'">'+(x.img?'<img src="'+esc(x.img)+'" alt="" loading="lazy">':'<span class="sp-gorselsiz" aria-hidden="true"></span>')+"<strong>"+esc(x.ad)+"</strong><small>"+
+        esc([x.aile,x.kod].filter(Boolean).join(" · "))+"</small>"+adetKutusu(x.adet)+'<button type="button" class="sp-sil" aria-label="'+esc(x.ad)+' listeden çıkar">×</button></li>';
+    }).join("")+"</ul>":'<p class="sp-bos">Listeniz boş. Katalogda bir ürün satırına dokunun, açılan karttan listeye ekleyin.</p>')+
+    "<footer>"+(n&&wa?'<a class="sp-wa" href="'+esc(wa+"?text="+encodeURIComponent(mesaj()))+'" target="_blank" rel="noopener">WhatsApp ile gönder</a>':"")+
+    (n?'<button type="button" class="sp-kop">Listeyi kopyala</button><button type="button" class="sp-temizle">Listeyi temizle</button>':"")+
+    "<p>Fiyat ve stok bilgisi yanıtla birlikte gelir. Liste yalnız bu cihazda tutulur; siz gönderene kadar kimse görmez.</p></footer>";
+}
+function kopyala(dugme){
+  var m=mesaj(),tamam=function(){dugme.textContent="Kopyalandı";duyur("Liste panoya kopyalandı");setTimeout(function(){if(d.contains(dugme))dugme.textContent="Listeyi kopyala"},1800)};
+  var eski=function(){
+    var t=el("textarea");t.value=m;t.setAttribute("readonly","");t.style.cssText="position:fixed;left:-999px;top:0";d.body.appendChild(t);t.select();
+    try{if(d.execCommand("copy"))tamam()}catch(e){}
+    d.body.removeChild(t);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(m).then(tamam,eski);else eski();
+}
+function adetDegis(kap,fark){
+  var c=kap.querySelector("output"),n=Math.max(1,Math.min(9999,(parseInt(c.textContent,10)||1)+fark));
+  c.textContent=n;return n;
+}
+function icTik(e){
+  var t=e.target;if(!t.closest)return;
+  var ad=t.closest("[data-adet]");
+  if(ad){
+    var n=adetDegis(ad.parentNode,parseInt(ad.getAttribute("data-adet"),10));
+    var li=ad.closest("li[data-i]");
+    if(li){var x=L[parseInt(li.getAttribute("data-i"),10)];if(x){x.adet=n;yaz();var wa=panelEl.querySelector(".sp-wa"),w=waAdres();if(wa&&w)wa.href=w+"?text="+encodeURIComponent(mesaj())}}
+    return;
+  }
+  if(t.closest(".sp-ekle")&&acik){
+    var adet=parseInt(kartEl.querySelector("output").textContent,10)||1,i=bul(acik.k);
+    if(i>=0)L[i].adet=adet;
+    else if(L.length<SINIR)L.push({k:acik.k,ad:acik.ad,aile:acik.aile,kod:acik.kod,url:acik.url,img:acik.img,adet:adet});
+    duyur(acik.ad+" listede, miktar "+adet);kapat();degisti();return;
+  }
+  if(t.closest(".sp-cikar")&&acik){var j=bul(acik.k);if(j>=0)L.splice(j,1);duyur(acik.ad+" listeden çıkarıldı");kapat();degisti();return}
+  if(t.closest(".sp-vazgec")||t.closest(".sp-kapat")){kapat();return}
+  var sil=t.closest(".sp-sil");
+  if(sil){L.splice(parseInt(sil.parentNode.getAttribute("data-i"),10),1);degisti();panelCiz();return}
+  if(t.closest(".sp-temizle")){L=[];degisti();panelCiz();duyur("Liste temizlendi");return}
+  var kop=t.closest(".sp-kop");if(kop)kopyala(kop);
+}
+
+/* ---- sayfadaki dokunuş: sürüklemeden sonra gelen tıklama sayılmaz (sayfa çevirme) ---- */
+var px=0,py=0,kaydi=false;
+d.addEventListener("pointerdown",function(e){px=e.clientX;py=e.clientY;kaydi=false},true);
+d.addEventListener("pointerup",function(e){if(Math.abs(e.clientX-px)>8||Math.abs(e.clientY-py)>8)kaydi=true},true);
+d.addEventListener("click",function(e){
+  if(kartEl&&kartEl.contains(e.target)||panelEl&&panelEl.contains(e.target)){icTik(e);return}
+  if(e.defaultPrevented||e.button>0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||kaydi)return;
+  var o=ogeBul(e.target);if(!o)return;
+  e.preventDefault();e.stopPropagation();
+  kartAc(o);
+},true);
+d.addEventListener("keydown",function(e){if((e.key==="Escape"||e.key==="Esc")&&(kartEl||panelEl)){e.stopPropagation();kapat()}},true);
+W.addEventListener("storage",function(e){if(e.key===ANAHTAR){oku();girisCiz();isaretle();panelCiz()}});
+
+function baslat(){
+  oku();girisCiz();
+  ["k-sol","k-sag"].forEach(function(id){
+    var y=d.getElementById(id);
+    if(y&&W.MutationObserver)new MutationObserver(isaretPlanla).observe(y,{childList:true,subtree:true});
+  });
+  isaretPlanla();
+}
+W.AlacamSiparis={
+  liste:function(){return L.map(function(x){return{k:x.k,ad:x.ad,aile:x.aile,kod:x.kod,url:x.url,adet:x.adet}})},
+  ekle:function(o){if(!o||!o.k||!o.ad||bul(o.k)>=0||L.length>=SINIR)return false;L.push({k:String(o.k),ad:String(o.ad),aile:String(o.aile||""),kod:String(o.kod||""),url:String(o.url||""),img:String(o.img||""),adet:Math.max(1,parseInt(o.adet,10)||1)});degisti();return true},
+  cikar:function(k){var i=bul(k);if(i<0)return false;L.splice(i,1);degisti();return true},
+  temizle:function(){L=[];degisti()},mesaj:mesaj,ac:panelAc,kapat:kapat,ogeBul:ogeBul
+};
+if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",baslat);else baslat();
+})();

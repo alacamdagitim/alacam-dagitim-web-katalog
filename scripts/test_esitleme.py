@@ -758,5 +758,52 @@ class QrMatris(unittest.TestCase):
             ku.CUR["qr"] = eski
 
 
+class DuzCikti(unittest.TestCase):
+    """Makinelerin okuyabildiği çıktılar (canli/duz.py): her ürün bir kez, fiyat alanı yok, ad değişmez, yapılı veri geçerli JSON."""
+
+    VERI = {"meta": {"zaman": "2026-12-06T10:00:00Z"}, "urunler": [
+        {"handle": "b", "title": "Şurup <Vanilya>", "brand": "FO", "type": "Şurup", "url": "https://alacamdagitim.com/products/b",
+         "image": "https://cdn.shopify.com/x.jpg", "description": "Tatlı & sade", "price": 99,
+         "rows": [{"id": "1", "traits": "700 ml", "sku": "S1", "barcode": "8691123462916", "price": 99, "packSize": 6}]},
+        {"handle": "a", "title": "Bardak", "brand": "", "type": "", "url": "", "rows": [{"id": "2", "traits": "", "sku": None, "barcode": None},
+                                                                                     {"id": "3", "traits": "Siyah", "sku": None, "barcode": None}]},
+        {"title": "   "}, "bozuk"]}
+
+    def test_besleme(self):
+        import json as J
+        from canli import duz
+        d = J.loads(duz.besleme(self.VERI, "https://ornek.test"))
+        self.assertEqual(d["urun_sayisi"], 2)
+        self.assertEqual([u["ad"] for u in d["urunler"]], ["Şurup <Vanilya>", "Bardak"])      # türü olan önce, türsüz sonda
+        self.assertEqual(d["urunler"][0]["cesitler"], [{"ad": "700 ml", "stok_kodu": "S1", "barkod": "8691123462916", "paket_ici": 6}])
+        self.assertEqual(d["urunler"][1]["tur"], "Türü girilmemiş")
+        self.assertEqual(d["urunler"][1]["url"], "https://alacamdagitim.com/products/a")
+        self.assertNotIn("price", J.dumps(d))
+        self.assertNotIn("99", J.dumps(d))
+
+    def test_duz_html(self):
+        import json as J
+        import re as R
+        from canli import duz
+        h = duz.duz_html(self.VERI, "https://ornek.test")
+        self.assertEqual(h.count("<h4>"), 2)
+        self.assertIn("Şurup &lt;Vanilya&gt;", h)                       # ad kaçışlı, değişmeden
+        self.assertIn('<link rel="canonical" href="https://ornek.test/urunler">', h)
+        self.assertNotIn("<script src", h)
+        j = J.loads(R.search(r'<script type="application/ld\+json">(.*?)</script>', h, R.S).group(1))
+        self.assertEqual(j["numberOfItems"], 2)
+        ilk = j["itemListElement"][0]["item"]
+        self.assertEqual((ilk["name"], ilk["sku"], ilk["gtin"], ilk["brand"]["name"]), ("Şurup <Vanilya>", "S1", "8691123462916", "FO"))
+        self.assertNotIn("offers", J.dumps(j))
+
+    def test_robots_harita_llms(self):
+        from canli import duz
+        self.assertIn("Sitemap: https://ornek.test/sitemap.xml", duz.robots("https://ornek.test"))
+        x = duz.harita(self.VERI, "https://ornek.test")
+        self.assertEqual(x.count("<loc>"), 3)
+        self.assertIn("<lastmod>2026-12-06</lastmod>", x)
+        self.assertIn("https://ornek.test/urunler.json", duz.llms(self.VERI, "https://ornek.test"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

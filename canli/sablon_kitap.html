@@ -8,6 +8,10 @@
 <meta name="theme-color" content="#111111">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="simge-180.png">
+<meta name="apple-mobile-web-app-title" content="Alaçam Katalog">
+<link rel="alternate" type="application/json" href="/urunler.json" title="Bütün ürünler (JSON)">
 <link rel="preconnect" href="https://cdn.shopify.com" crossorigin>
 <link rel="stylesheet" href="fontlar/fontlar.css">
 <link rel="stylesheet" href="kitap.css">
@@ -21,9 +25,14 @@ var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=ki
 o={credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}},k={url:u,ctl:c};
 try{if(!/[?&](yazdir|s)=/.test(q)&&location.hash.length<2){k.ilk=fetch(u+"&on=6",o);k.ilk.catch(function(){});o.priority="low"}
 k.p=fetch(u,o);k.p.catch(function(){});W.__kitapOn=k}catch(e){}})()</script>
+<script>/* çevrimdışı açılma (sw.js): baskıda ve denemelerde kurulmaz */
+if("serviceWorker" in navigator&&!/[?&](yazdir|test|gomulu)=/.test(location.search))window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})</script>
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="kitap.js" defer></script>
+<script src="sepet.js" defer></script>
+<script src="tara.js" defer></script>
+<script src="telefon.js" defer></script>
 </head>
 <body>
 <a class="k-atla" href="#k-sahne">Kataloğa geç</a>
@@ -41,7 +50,7 @@ k.p=fetch(u,o);k.p.catch(function(){});W.__kitapOn=k}catch(e){}})()</script>
   <div class="k-ara" role="search">
     <svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
     <label class="vh" for="k-q">Katalogda ara</label>
-    <input id="k-q" type="search" placeholder="Ürün, marka, stok kodu ara" autocomplete="off" spellcheck="false" enterkeyhint="search"
+    <input id="k-q" type="search" placeholder="Ürün, marka, kod ya da barkod ara" autocomplete="off" spellcheck="false" enterkeyhint="search"
       role="combobox" aria-expanded="false" aria-controls="k-sonuc" aria-autocomplete="list">
     <button type="button" class="k-ara-sil" id="k-ara-sil" aria-label="Aramayı temizle" hidden>×</button>
   </div>

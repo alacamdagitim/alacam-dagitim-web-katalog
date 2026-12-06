@@ -103,6 +103,15 @@ def veri_govdesi(veri):
 _HOST = re.compile(r"^[A-Za-z0-9.-]+(:\d{1,5})?$")
 
 
+def _taban(h):
+    """İsteğin geldiği site kökü (https://alan; yerelde http). Tanınmayan başlıkta yayın adresi."""
+    host = (h.headers.get("X-Forwarded-Host") or h.headers.get("Host") or "").split(",")[0].strip()
+    if not host or not _HOST.match(host):
+        return "https://alacam-dagitim-web-katalog.vercel.app"
+    yerel = host.split(":")[0] in ("127.0.0.1", "localhost", "[::1]") or host.split(":")[0].endswith(".localhost")
+    return "%s://%s" % ("http" if yerel else "https", host)
+
+
 def kendi_verisi(h, zaman_asimi, taban=False):
     host = (h.headers.get("X-Forwarded-Host") or h.headers.get("Host") or "").split(",")[0].strip()
     if not host or not _HOST.match(host) or zaman_asimi < 2:
@@ -267,6 +276,19 @@ def _katalog_uret(h, p, q, veri):
         return 200, derle.liste_css(veri, tema, renk), CSS_T
     if p == "iletisim":
         return 200, derle.iletisim(veri), HTML_T
+    # makinelerin okuyabildiği çıktılar (canli/duz.py): /urunler, /urunler.json, /robots.txt, /sitemap.xml, /llms.txt (vercel.json)
+    if p in ("duz", "besleme", "robots", "harita", "llms"):
+        from canli import duz
+        taban = _taban(h)
+        if p == "duz":
+            return 200, duz.duz_html(veri, taban), HTML_T
+        if p == "besleme":
+            return 200, duz.besleme(veri, taban), JSON_T
+        if p == "robots":
+            return 200, duz.robots(taban), "text/plain; charset=utf-8"
+        if p == "harita":
+            return 200, duz.harita(veri, taban), "application/xml; charset=utf-8"
+        return 200, duz.llms(veri, taban), "text/plain; charset=utf-8"
     m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
         b = derle.bant(veri, m.group(1), tema, renk)
@@ -274,7 +296,7 @@ def _katalog_uret(h, p, q, veri):
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
     return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ornek", "temalar", "ana", "bant-N", "arama", "css",
-                                                               "iletisim"]}), JSON_T
+                                                               "iletisim", "duz", "besleme", "robots", "harita", "llms"]}), JSON_T
 
 
 def katalog_get(h):
