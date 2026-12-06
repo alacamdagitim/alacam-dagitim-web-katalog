@@ -1,10 +1,10 @@
 {
  "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-04T22:08:27",
-  "aday": 1301,
+  "zaman": "2026-12-06T10:37:27",
+  "aday": 1300,
   "gecen": 922,
-  "elenen": 379,
+  "elenen": 378,
   "esik": {
    "beyaz_kanal": 247,
    "kenar_halkasi": 0.06,
@@ -5146,11 +5146,6 @@
    "handle": "lime-juice-cordial-misket-limonu-konsantresi-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/lime-juice-cordial-misket-limonu-konsantresi-700ml-1.jpg?v=1795970886",
    "neden": "kenar beyaz değil 0.93; kenar dokulu 20.1"
-  },
-  {
-   "handle": "goddard-s-gumus-cilasi",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/goddards-gumus-cilasi-1.webp?v=1795973010",
-   "neden": "kenar beyaz değil 0.95; kenar dokulu 25.7"
   },
   {
    "handle": "fo-karisik-meyveli-icecek-aphrodite-800-ml",
