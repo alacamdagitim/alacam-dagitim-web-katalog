@@ -377,7 +377,9 @@ Kart ve panel açıkken Tab içeride döner, sayfanın tuşları çalışmaz (ki
 
 Arşiv sayfası reddedilen tasarımları gerekçeleriyle gösteriyordu ve müşteriye açıktı. "Tasarım seçenekleri" bağlantısı iki görünümden de kaldırıldı (içindekiler çekmecesinin altı, liste görünümünün alt bilgisi). `tasarimlar.html`, `arsiv/`, `kapak-adaylari/`, `v2-ornek/` yayın klasöründen (`site/`) depo kökündeki `arsiv-tasarim/` klasörüne taşındı: depoda durur, sitede yoktur (adresleri 404 verir). Yerelde görmek için: `python3 -I scripts/yerel_sunucu.py` çalışırken `http://127.0.0.1:8780/tasarimlar.html` (sunucu `site/` içinde bulamadığı dosyayı `arsiv-tasarim/` içinde arar). Bu belgenin yukarısında `site/tasarimlar.html` diye geçen yerler o günkü durumu anlatır. Temaların kendisi (`?tema=`, `?kapak=`, `?renk=`) çalışmaya devam eder; yalnız onlara götüren sayfa yayında değildir.
 
-## Toptan giriş (dal: toptan-giris)
+## Toptan giriş (canlıda: 6 Aralık 2026)
+
+Sahibin sözüyle ("Evet, canlıya al") `toptan-giris` dalı 6 Aralık 2026'da main'e alındı (ileri sarma, 067022f). Canlıda görülen: `i=ben` `hazir: true`, `kip: "eposta"`; "Bayi girişi" penceresi açılıyor; herkese açık kitap 115 sayfa, fiyatsız ve sepet düğmesiz; `/api/durum` `esit: true` (1314 ürün).
 
 Herkese açık katalog fiyatsız kalır. Toptan müşteri e-postasıyla giriş yapar; e-posta, Shopify'da toptan kataloğu atanmış bir şirketin kişisiyse o katalogun fiyatları yalnız ona, kişiye özel yanıtlarla açılır ve sipariş listesi şirket adına taslak sipariş olarak Shopify'a gider. Şirketi yoksa başvuru formu doldurur, başvuru Shopify'a düşer. Başka veritabanı ya da e-posta servisi yoktur; kalıcı depo da yoktur (yalnız süreç belleği). Sunucu–tarayıcı sözleşmesi: `canli/toptan/SOZLESME.md`.
 
