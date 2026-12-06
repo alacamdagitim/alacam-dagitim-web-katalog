@@ -19,6 +19,7 @@ açılışlarında ve sipariş sayfasındadır. Atmosfer v2: kart yok, dar kolon
     python3 -I scripts/test_ureticiler.py --tarayici    her tema × (gerçek, değiştirilmiş veri) headless Chrome'da: 0 taşma
 Python 3.9, yalnızca standart kütüphane.
 """
+import html as html_mod
 import copy
 import json
 import os
@@ -416,8 +417,51 @@ def kontrol_site(ad, y, urunler, out, tema=None):
             hatalar.append("arama dizini satır %d != %d" % (len(idx["r"]), n_rows))
     except Exception as ex:
         hatalar.append("arama JSON değil: %s" % ex)
+    hatalar += suzgec_hatalari(r, t)
     rows = sum(len(re.findall(r'class="r[" ]|class="vc r"|class="r"', v)) for k, v in r.items() if k.startswith("bant-"))
     out.append((ad, "site", len([k for k in r if k.startswith("bant-")]), round(dt, 2), rows, hatalar))
+
+
+def suzgec_hatalari(r, t):
+    """Süzgeç dizini (site_uret()["suz"]) ile sayfa parçaları birbirini tutuyor mu: her birim sayfada en az bir satır öğesinde
+    (data-u), sayfadaki her data-u dizinde; satır toplamı arama dizinininkiyle aynı; aile kimlikleri kendi bandının parçasında;
+    kısa adlar adreste kullanılabilir ve benzersiz."""
+    h = []
+    try:
+        z = json.loads(r["suz"])
+    except Exception as ex:
+        return ["süzgeç dizini JSON değil: %s" % ex]
+    for k in ("t", "m", "e", "f", "u"):
+        if not isinstance(z.get(k), list):
+            return ["süzgeç dizininde anahtar yok: " + k]
+    sayfada = set()
+    for k, v in r.items():
+        if k.startswith("bant-"):
+            sayfada |= {int(x) for x in re.findall(r' data-u="(\d+)"', v)}
+    beklenen = set(range(len(z["u"])))
+    if sayfada != beklenen:
+        h.append("süzgeç: birim / data-u uyuşmuyor (sayfada olmayan %d, dizinde olmayan %d)" % (len(beklenen - sayfada), len(sayfada - beklenen)))
+    try:
+        n_arama = len(json.loads(r["arama"])["r"])
+        if sum(u[3] for u in z["u"]) != n_arama:
+            h.append("süzgeç: satır toplamı %d != arama dizini %d" % (sum(u[3] for u in z["u"]), n_arama))
+    except Exception:
+        pass
+    if len(z["t"]) != len(t["bolumler"]):
+        h.append("süzgeç: tür sayısı %d != %d" % (len(z["t"]), len(t["bolumler"])))
+    for k in ("t", "m", "e"):
+        kisa = [x[0] for x in z[k]]
+        if len(set(kisa)) != len(kisa) or any(not re.fullmatch(r"[a-z0-9-]+", x or "") for x in kisa):
+            h.append("süzgeç: '%s' kısa adları benzersiz ya da adrese uygun değil" % k)
+    for u in z["u"]:
+        if not (0 <= u[0] < len(z["f"]) and -1 <= u[1] < len(z["m"]) and all(0 <= e_ < len(z["e"]) for e_ in u[2]) and u[3] >= 1):
+            h.append("süzgeç: birim sıraları geçersiz")
+            break
+    for ti, fid in z["f"]:
+        if not (0 <= ti < len(z["t"])) or ('id="%s"' % html_mod.escape(str(fid), quote=True)) not in r.get("bant-%d" % z["t"][ti][2], ""):
+            h.append("süzgeç: aile kendi bandının parçasında yok: %s" % fid)
+            break
+    return h
 
 
 # her tema bu vakalarla da sınanır (varsayılan tema bütün vakalarla)
@@ -1223,6 +1267,10 @@ def fiyat_duzeni_testi(out):
                 hatalar.append("%s · %s: herkese açık düzende fy sınıflı öğe" % (ad, yer))
             if SE_SINIF.search(h):
                 hatalar.append("%s · %s: herkese açık düzende sepet düğmesi (se)" % (ad, yer))
+        # süzgeç dizini düzenden bağımsız: fiyatlı düzenin parçalarındaki data-u aynı birimleri gösterir
+        if sa.get("suz") != sf.get("suz"):
+            hatalar.append("%s: süzgeç dizini fiyatlı düzende farklı" % ad)
+        hatalar += ["%s · fiyatlı · %s" % (ad, x) for x in suzgec_hatalari(sf, ku.temiz_yapi(YAPI))]
         if ".fy" in acik["css"] or ".fy" in sa["css"]:
             hatalar.append("%s: herkese açık CSS'te .fy kuralı" % ad)
         if SE_CSS.search(acik["css"]) or SE_CSS.search(sa["css"]):

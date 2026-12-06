@@ -189,6 +189,7 @@ Bölümün rengi türünün harf bandının rengidir (yukarıdaki tablo; `script
 | `?p=ana` | `text/html` | Liste görünümünün ana sayfa parçası (`site_uret()["ana"]`), doğrudan `innerHTML` olarak eklenir. |
 | `?p=bant-N` | `text/html` | Harf bandı parçası (`site_uret()["bant-N"]`, N = 1–8). Ürünü olmayan bant → 404 + JSON `{hata:"bant_yok"}`. |
 | `?p=arama` | `application/json` | `site_uret()["arama"]` metni olduğu gibi (arama dizini). |
+| `?p=suz` | `application/json` | `site_uret()["suz"]` metni olduğu gibi (liste görünümünün süzgeç dizini: tür, marka, etiket). |
 | `?p=css` | `text/css` | Liste görünümünün CSS'i (`site_uret()["css"]`). |
 | bilinmeyen `p` | `application/json` | 404 `{hata:"bilinmeyen_sayfa", gecerli:[…]}` |
 | `/api/durum` | `application/json` | `{zaman, kaynak, veri_yolu, son_esitleme, surum, veri_hata_kodu, shopify_okumasi:{okuma_yolu, sure_sn, istek_sayisi, …}, sayilar:{urun, satir, tur, bolum, marka, bant, aile, sayfa_tahmini, kitap_sayfa?}, kontrol:{urun_girdi, urun_yerlesen, satir_girdi, satir_cikti, tamam…}, uyari_sayisi, uyarilar[≤20], urun_sayilari:{shopify_aktif, katalog_urun, yapi_urun, esit}, shopify:{ayar_var, erisilebilir, hata_kodu, magaza, yetkiler[], eksik_yetki[], okuma_yolu, sure_sn, istek_sayisi, son_basarili, son_deneme}, sure_sn}`. Gizli değer içermez. |
@@ -376,6 +377,20 @@ Kart ve panel açıkken Tab içeride döner, sayfanın tuşları çalışmaz (ki
 ### Tasarım arşivi yayından çıkarıldı (6 Aralık 2026, sahibin kararı: "Evet, gizle")
 
 Arşiv sayfası reddedilen tasarımları gerekçeleriyle gösteriyordu ve müşteriye açıktı. "Tasarım seçenekleri" bağlantısı iki görünümden de kaldırıldı (içindekiler çekmecesinin altı, liste görünümünün alt bilgisi). `tasarimlar.html`, `arsiv/`, `kapak-adaylari/`, `v2-ornek/` yayın klasöründen (`site/`) depo kökündeki `arsiv-tasarim/` klasörüne taşındı: depoda durur, sitede yoktur (adresleri 404 verir). Yerelde görmek için: `python3 -I scripts/yerel_sunucu.py` çalışırken `http://127.0.0.1:8780/tasarimlar.html` (sunucu `site/` içinde bulamadığı dosyayı `arsiv-tasarim/` içinde arar). Bu belgenin yukarısında `site/tasarimlar.html` diye geçen yerler o günkü durumu anlatır. Temaların kendisi (`?tema=`, `?kapak=`, `?renk=`) çalışmaya devam eder; yalnız onlara götüren sayfa yayında değildir.
+
+## Liste görünümünde süzgeç: tür, marka, etiket (6 Aralık 2026, sahibin isteği)
+
+Sahip: "liste görünümünde marka ve tür ve etiket için filtreleme seçeneği getirmelisin". Üst çubuktaki "Filtrele" düğmesi `#/f` sayfasını açar; ana sayfadaki "Katalogdaki markalar" adları da o markanın süzülmüş listesine bağlanır (`#/f/m=<marka>`).
+
+- **Seçenekler veriden gelir, sabit liste yoktur.** Tür = Shopify ürün türü (katalogun bölümleri), marka = satırın markası (yoksa ailenin listede altında durduğu marka grubu), etiket = Shopify ürün etiketleri (olduğu gibi, Türkçe sırada). Shopify'dan veri çekme kodu değişmedi: üç alan da zaten okunuyordu.
+- **Dizin:** `GET /api/katalog?p=suz` (`scripts/web_uret.py` > `filter_index`, `canli/derle.suz`): `t` türler `[kısa ad, ad, bant]`, `m` markalar, `e` etiketler `[kısa ad, ad]`, `f` aileler `[tür sırası, kimlik]`, `u` birimler `[aile, marka, [etiketler], satır sayısı, ürün]`. Birim = bir ailedeki bir ürün. Dizin düzenden bağımsızdır (fiyatlı düzende ve her temada aynı).
+- **Satır bağı:** liste parçalarındaki her satır öğesi `data-u="<birim sırası>"` taşır (tablo satırı, işaret tablosu hücresi, iki sütunlu liste ve vitrin öğesi, tek ürün bloğu; `web_uret.du`). Kitap görünümü ve PDF bu özniteliği taşımaz.
+- **Kural:** aynı başlık altında seçilenler "ya da", başlıklar arası "ve". Seçeneğin yanındaki sayı, o seçenek eklenirse kalan ürün sayısıdır; ürünü kalmayan seçenek gizlenir. Seçili seçenek listenin başında durur. Seçim adrestedir (`#/f/t=…&m=…&e=…`), bağlantı paylaşılabilir; seçim değişince geçmişe yeni kayıt eklenmez (Geri tuşu süzgeçten tek adımda çıkar).
+- **Sonuç sayfası** (`site/liste.js` > süzgeç): eşleşen ürünlerin bantları istenir (önbellekli), parçalardan eşleşmeyen aileler ve satırlar çıkarılır; kalan her şey parçadaki gibidir (tablolar, görseller, "Mağazada gör", fiyat yeri, sepet düğmesi). Bir ailede ürünlerin etiketi farklıysa yalnız eşleşen satırlar kalır: boşalan tablo, liste ve alt küme başlığı gizlenir, birkaç satırı kaplayan görsel hücresi görünen ilk satıra taşınır, zebra yeniden sayılır. Tür ve marka başlıklarındaki "N ürün · M kalem" süzülmüş sayıyı gösterir; tür başlığının görsel şeridi kaldırılır (süzülmemiş ürünleri gösterirdi).
+- **Telefon:** seçenekler katlanır bir bölmededir (seçim yokken açık gelir); bölmenin sonundaki "N ürünü göster" bölmeyi kapatıp sonuca iner. Masaüstünde seçenekler soldaki sütundadır.
+- **Sabit girdiler:** başlık adları (Tür, Marka, Etiket), bir listede 12'den çok seçenek varsa arama kutusu, liste yükseklikleri. Etiket adları Shopify'dakiyle aynıdır; gizlenen ya da yeniden adlandırılan etiket yoktur.
+- **Ölçüm (6 Aralık 2026, yedek veri):** 91 tür, 30 marka, 60 etiket, 308 aile, 1326 birim, 2453 satır; dizin 40 KB. Etiketi olan ürün 420 (1314 üründen); 34 ailede ürünlerin etiketi karışık (satır düzeyinde süzme bunlar için).
+- **Testler:** `scripts/test_ureticiler.py` > `suzgec_hatalari` (dizin ve `data-u` birbirini tutuyor mu; her vaka ve fiyatlı düzen); `liste.html?test=etkilesim` (marka seç, etiket ekle, temizle).
 
 ## Toptan giriş (canlıda: 6 Aralık 2026)
 

@@ -2,7 +2,7 @@
    Katalog Shopify ürün türüne (bölüm) ve markaya (grup) göre dizilir; türler baş harflerine göre 8 harf bandındadır.
    Parçaları /api/katalog?p=ana ve ?p=bant-N adreslerinden alır (JSON {html, css?} ya da text/html);
    geçiş sayfa yenilemeden: #/ (ana), #/b3 (bant), #/b3/t-kapak (banttaki bir tür), #/b3/aile-kimligi (bir aile),
-   #/t/kapak (türün bandı kendiliğinden bulunur). İlk yüklemede ?bant=3 ve ?tur=kapak da olur. */
+   #/t/kapak (türün bandı kendiliğinden bulunur), #/f/t=…&m=…&e=… (süzgeç: tür, marka, etiket). İlk yüklemede ?bant=3 ve ?tur=kapak da olur. */
 (function(){
 "use strict";
 var d=document,de=d.documentElement,W=window,qs=new URLSearchParams(location.search),GM=qs.get("gomulu")==="1";
@@ -31,6 +31,7 @@ function rota(){
   var h=location.hash||"",m;
   if((m=/^#\/b(\d)(?:\/(.+))?$/.exec(h)))return{bant:+m[1],kimlik:m[2]?decodeURIComponent(m[2]):null};
   if((m=/^#\/t\/([a-z0-9-]+)$/.exec(h)))return{tur:m[1]};
+  if((m=/^#\/f(?:\/(.*))?$/.exec(h))){var fs=m[1]||"";try{fs=decodeURIComponent(fs)}catch(e){}return{suz:suzCoz(fs)}}
   if(/^#\/(\d\d)?(\/.*)?$/.test(h))return{bant:null,kimlik:null};   // eski bölüm bağlantısı (#/03): ana sayfa
   if(h.length>1&&simdiki)return{bant:simdiki.bant,kimlik:decodeURIComponent(h.slice(1)),yerel:true};
   if(!h||h==="#"){
@@ -152,8 +153,13 @@ W.addEventListener("resize",function(){
   sonGenislik=W.innerWidth;clearTimeout(tabloZ);tabloZ=setTimeout(tablolariOlc,150);
 });
 
+function parcaCss(css){
+  var st=d.getElementById("l-parca-css");
+  if(css){if(!st){st=d.createElement("style");st.id="l-parca-css";d.head.appendChild(st)}st.textContent=css}else if(st)st.textContent="";
+}
 function goster(r,ilk){
   var kayit=kayitliKonum();clearTimeout(konumZ);
+  if(r.suz)return suzGoster(r.suz,ilk,kayit);
   if(r.tur){   // tür bağlantısı: bandını bul, o bandın sayfasında türün başlığına git
     return turBandi(r.tur).then(function(b){
       var hedef=b?rotaAdresi(b,"t-"+r.tur):"#/";
@@ -166,8 +172,7 @@ function goster(r,ilk){
   if(!parcaBellek[p])yukleniyor();
   return Promise.all([parcaGetir(p),cssYukle()]).then(function(x){var parca=x[0];
     var h=parcaHazirla(parca);
-    var st=d.getElementById("l-parca-css");
-    if(h.css){if(!st){st=d.createElement("style");st.id="l-parca-css";d.head.appendChild(st)}st.textContent=h.css}else if(st)st.textContent="";
+    parcaCss(h.css);
     icerik.innerHTML="";icerik.appendChild(h.dugum);if(W.AlacamZemin)W.AlacamZemin.uygula(h.dugum);
     simdiki={p:p,bant:r.bant};
     d.body.className=r.bant?"p-sec":"p-ix";
@@ -325,6 +330,263 @@ function initSearch(){
   if(q){inp.value=q;getIdx().then(function(){render(q)},hataGoster)}
 }
 
+/* ---------- süzgeç: tür, marka, etiket (#/f/t=…&m=…&e=…) ----------
+   Dizin /api/katalog?p=suz (scripts/web_uret.py > filter_index): seçeneklerin hepsi veriden gelir (Shopify ürün türü, marka, ürün
+   etiketleri). Birim = bir ailedeki bir ürün; sayfadaki satır öğeleri data-u ile birimine bağlıdır. Aynı başlık altında seçilenler
+   "ya da", başlıklar arası "ve" sayılır. Sonuç, bantların kendi parçalarından kurulur: eşleşmeyen aileler ve satırlar çıkarılır,
+   kalan her şey (tablolar, görseller, fiyat yeri, sepet düğmesi) parçadaki gibidir. Seçim adrestedir: bağlantı paylaşılabilir. */
+var SUZ=null,suzYuk=null,suzSira=0,suzSec={t:[],m:[],e:[]},suzSay={t:{},m:{},e:{}},SUZ_AD={t:"Tür",m:"Marka",e:"Etiket"},SUZ_ARA=12;
+var CARPI='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>';
+function sayi(n){try{return Number(n).toLocaleString("tr-TR")}catch(e){return String(n)}}
+function suzCoz(s){
+  var o={t:[],m:[],e:[]};
+  String(s||"").split("&").forEach(function(p){
+    var m=/^([tme])=([a-z0-9,-]+)$/.exec(p);
+    if(m)m[2].split(",").forEach(function(k){if(k&&o[m[1]].indexOf(k)<0)o[m[1]].push(k)});
+  });
+  return o;
+}
+function suzAdres(o){
+  var a=[];["t","m","e"].forEach(function(k){if(o[k].length)a.push(k+"="+o[k].join(","))});
+  return"#/f"+(a.length?"/"+a.join("&"):"");
+}
+function suzGetir(){
+  if(!suzYuk)suzYuk=fetch(API+"?p=suz",{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error("Sunucu yanıtı: "+r.status);return r.json()}).then(function(j){
+    if(!j||!Array.isArray(j.u)||!j.u.length||!Array.isArray(j.f)||!Array.isArray(j.t))throw new Error("Filtre dizini boş");
+    j.m=j.m||[];j.e=j.e||[];j.kisa={t:{},m:{},e:{}};
+    ["t","m","e"].forEach(function(k){j[k].forEach(function(x,i){j.kisa[k][x[0]]=i})});
+    SUZ=j;return j;
+  }).catch(function(e){suzYuk=null;throw e});
+  return suzYuk;
+}
+/* seçim -> başlık başına seçili sıralar (bilinmeyen kısa adlar atlanır); seçim yoksa null */
+function suzKume(o){
+  var r={};
+  ["t","m","e"].forEach(function(k){var s={},n=0;o[k].forEach(function(x){var i=SUZ.kisa[k][x];if(i!==undefined){s[i]=1;n++}});r[k]=n?s:null});
+  return r;
+}
+function suzUyar(u,K,atla){   // atla: o başlığın seçimi sayılmaz (seçenek sayıları öbür başlıklara göre hesaplanır)
+  if(K.t&&atla!=="t"&&!K.t[SUZ.f[u[0]][0]])return false;
+  if(K.m&&atla!=="m"&&!K.m[u[1]])return false;
+  if(K.e&&atla!=="e"){for(var i=0;i<u[2].length;i++)if(K.e[u[2][i]])return true;return false}
+  return true;
+}
+function suzIskelet(){
+  var h='<div class="bolum fl-kok"><div class="w lay"><nav class="nv fl-nv" aria-label="Filtre seçenekleri"><details id="nv"><summary><span>Filtrele<span id="fl-sn"></span></span></summary><div class="fl-k">';
+  ["t","m","e"].forEach(function(k){
+    var L=SUZ[k];if(!L.length)return;
+    h+='<fieldset class="fl-g" data-a="'+k+'"><legend>'+SUZ_AD[k]+'</legend>'+
+      (L.length>SUZ_ARA?'<input class="fl-q" type="search" placeholder="'+SUZ_AD[k]+' ara" aria-label="'+SUZ_AD[k]+' seçeneklerinde ara" autocomplete="off" spellcheck="false">':"")+
+      '<ul class="fl-l">'+L.map(function(x){return'<li><label><input type="checkbox" value="'+esc(x[0])+'"><span>'+esc(x[1])+'</span><i></i></label></li>'}).join("")+'</ul></fieldset>';
+  });
+  return h+'<button type="button" class="fl-gor" id="fl-gor"></button></div></details></nav><div class="ct"><header class="fl-h"><h1>Filtre</h1>'+
+    '<p class="fl-o" id="fl-o" role="status"></p><ul class="fl-s" id="fl-s"></ul></header><div id="fl-sonuc"></div></div></div></div>';
+}
+function suzGoster(sec,ilk,kayit){
+  var acik=!!(simdiki&&simdiki.p==="suz"&&d.getElementById("fl-sonuc"));
+  if(!acik)yukleniyor();
+  return Promise.all([suzGetir(),cssYukle()]).then(function(){
+    suzSec=sec;
+    if(!acik){
+      icerik.innerHTML=suzIskelet();
+      simdiki={p:"suz",bant:null};
+      d.body.className="p-sec p-suz";
+      d.title="Filtre · Alaçam Ürün Kataloğu"+(YIL?" "+YIL:"");
+      yilUygula();$kitap();navKur();suzBagla();
+      var K=suzKume(sec),nv=d.getElementById("nv");
+      if(nv&&!(K.t||K.m||K.e))nv.open=true;   // seçim yokken telefonda da seçenekler açık gelir
+    }
+    return suzCiz().then(function(){
+      if(kayit!=null)sabitle(function(){W.scrollTo(0,kayit)});
+      else{W.scrollTo(0,0);if(!ilk)try{d.getElementById("main").focus({preventScroll:true})}catch(e){}}
+    });
+  }).catch(function(e){simdiki=null;hata(e,function(){goster(rota(),ilk)})});
+}
+function suzDegistir(o){
+  suzSec=o;
+  try{history.replaceState(null,"",location.pathname+location.search+suzAdres(o))}catch(e){}
+  return suzCiz();
+}
+function suzBagla(){
+  var kok=icerik.querySelector(".fl-kok");if(!kok)return;
+  kok.addEventListener("change",function(e){
+    var inp=e.target;if(!inp.matches||!inp.matches('.fl-g input[type="checkbox"]'))return;
+    var k=inp.closest(".fl-g").getAttribute("data-a"),a=suzSec[k].slice(),i=a.indexOf(inp.value);
+    if(inp.checked&&i<0)a.push(inp.value);else if(!inp.checked&&i>=0)a.splice(i,1);
+    var o={t:suzSec.t,m:suzSec.m,e:suzSec.e};o[k]=a;suzDegistir(o);
+  });
+  kok.addEventListener("input",function(e){if(e.target.classList&&e.target.classList.contains("fl-q"))suzSecenekCiz()});
+  kok.addEventListener("click",function(e){
+    var c=e.target.closest(".fl-c");
+    if(c){
+      var k=c.getAttribute("data-a"),o={t:suzSec.t,m:suzSec.m,e:suzSec.e};
+      o[k]=suzSec[k].filter(function(x){return x!==c.getAttribute("data-k")});
+      suzDegistir(o);try{d.getElementById("main").focus({preventScroll:true})}catch(x){}
+      return;
+    }
+    if(e.target.closest("#fl-tem")){suzDegistir({t:[],m:[],e:[]});try{d.getElementById("main").focus({preventScroll:true})}catch(x){}return}
+    if(e.target.closest("#fl-gor")){
+      var nv=d.getElementById("nv");if(nv&&!mq.matches)nv.open=false;
+      var b=icerik.querySelector(".fl-h");if(b)b.scrollIntoView({block:"start"});
+    }
+  });
+}
+/* seçenekler: sayı = o seçenek eklenirse (öbür başlıkların seçimiyle) kalan ürün; ürünü kalmayan seçenek, seçili değilse gizlenir */
+function suzSecenekCiz(){
+  [].forEach.call(icerik.querySelectorAll(".fl-g"),function(g){
+    var k=g.getAttribute("data-a"),q=g.querySelector(".fl-q"),ara=q?fold(q.value):"",kalan=0;
+    [].forEach.call(g.querySelectorAll("li"),function(li,i){
+      var inp=li.querySelector("input"),n=suzSay[k][i]||0,sec=suzSec[k].indexOf(inp.value)>=0;
+      inp.checked=sec;li.querySelector("i").textContent=n?sayi(n):"";
+      if(n||sec)kalan++;
+      li.classList.toggle("fl-sec",sec);   // seçili seçenek listenin başında durur (CSS: order)
+      li.classList.toggle("fl-yok",(!n&&!sec)||(!!ara&&!sec&&(" "+fold(SUZ[k][i][1])).indexOf(" "+ara)<0));
+    });
+    if(q)q.classList.toggle("fl-yok",kalan<=SUZ_ARA&&!q.value);   // az seçenek kaldıysa arama kutusu gereksiz
+    g.classList.toggle("fl-yok",!kalan);
+  });
+}
+function suzCiz(){
+  var K=suzKume(suzSec),dolu=!!(K.t||K.m||K.e),gor={t:{},m:{},e:{}};
+  suzSay={t:{},m:{},e:{}};
+  function ekle(k,i,p){var g=gor[k][i]||(gor[k][i]={});if(!g[p]){g[p]=1;suzSay[k][i]=(suzSay[k][i]||0)+1}}
+  var es=[],urun={},kalem=0;
+  SUZ.u.forEach(function(u,n){
+    var ti=SUZ.f[u[0]][0],ut=suzUyar(u,K,"t");
+    if(ut)ekle("t",ti,u[4]);
+    if(u[1]>=0&&suzUyar(u,K,"m"))ekle("m",u[1],u[4]);
+    if(suzUyar(u,K,"e"))u[2].forEach(function(i){ekle("e",i,u[4])});
+    if(dolu&&ut&&(!K.t||K.t[ti])){es.push(n);urun[u[4]]=1;kalem+=u[3]}
+  });
+  suzSecenekCiz();
+  var nUrun=Object.keys(urun).length,cip="",nSec=0;
+  ["t","m","e"].forEach(function(k){suzSec[k].forEach(function(x){
+    var i=SUZ.kisa[k][x];if(i===undefined)return;nSec++;
+    var ad=SUZ_AD[k]+": "+SUZ[k][i][1];
+    cip+='<li><button type="button" class="fl-c" data-a="'+k+'" data-k="'+esc(x)+'" aria-label="'+esc(ad)+' filtresini kaldır"><span>'+esc(ad)+'</span>'+CARPI+'</button></li>';
+  })});
+  if(nSec>1)cip+='<li><button type="button" class="fl-t" id="fl-tem">Tümünü temizle</button></li>';
+  d.getElementById("fl-s").innerHTML=cip;
+  d.getElementById("fl-sn").textContent=nSec?" · "+nSec+" seçim":"";
+  d.getElementById("fl-o").textContent=dolu?(nUrun?sayi(nUrun)+" ürün · "+sayi(kalem)+" kalem":"Bu seçimle eşleşen ürün yok."):"";
+  d.getElementById("fl-gor").textContent=dolu&&nUrun?sayi(nUrun)+" ürünü göster":"Kapat";
+  var kutu=d.getElementById("fl-sonuc"),sira=++suzSira;
+  if(!dolu||!es.length){
+    kutu.classList.remove("fl-bekle");parcaCss("");
+    kutu.innerHTML=dolu?"":'<p class="fl-bos">Tür, marka ya da etiket seçin; eşleşen ürünler burada listelenir.</p>';
+    return Promise.resolve();
+  }
+  var bantlar=[],fam={},birim={},tur={};
+  es.forEach(function(n){
+    var u=SUZ.u[n],f=SUZ.f[u[0]],b=SUZ.t[f[0]][2];
+    if(!fam[b]){fam[b]={};bantlar.push(b)}
+    birim[n]=1;
+    var x=fam[b][f[1]]||(fam[b][f[1]]={u:{},k:0});x.u[u[4]]=1;x.k+=u[3];
+    var t=tur[f[0]]||(tur[f[0]]={u:{},k:0,m:{}});t.u[u[4]]=1;t.k+=u[3];if(u[1]>=0)t.m[u[1]]=1;
+  });
+  bantlar.sort(function(a,b){return a-b});
+  kutu.classList.add("fl-bekle");
+  return Promise.all(bantlar.map(function(b){return parcaGetir("bant-"+b)})).then(function(ps){
+    if(sira!==suzSira)return;
+    var kap=d.createDocumentFragment(),css="";
+    ps.forEach(function(p,i){
+      var h=parcaHazirla(p),b=bantlar[i],bolum=h.dugum.querySelector(".bolum"),g=d.createElement("div");
+      if(h.css&&css.indexOf(h.css)<0)css+=h.css;
+      g.className="fl-b";if(bolum&&bolum.getAttribute("style"))g.setAttribute("style",bolum.getAttribute("style"));
+      [].forEach.call(h.dugum.querySelectorAll(".tsec"),function(ts){
+        var kalan=0;
+        [].forEach.call(ts.querySelectorAll(".lf"),function(lf){
+          var lu={},n=0;
+          [].forEach.call(lf.querySelectorAll(".fm"),function(fm){
+            var x=fam[b][fm.id];if(!x){fm.remove();return}
+            n++;suzBuda(fm,birim);for(var pk in x.u)lu[pk]=1;
+          });
+          if(!n){lf.remove();return}
+          kalan+=n;
+          var sp=lf.querySelector(".lh .lhk-m, .lh > span:last-child");   // marka başlığındaki "Tür · N ürün"
+          if(sp)sp.textContent=sp.textContent.replace(/[\d.]+ ürün/,sayi(Object.keys(lu).length)+" ürün");
+        });
+        if(!kalan)return;
+        var bas=ts.querySelector(".tu"),t=bas&&tur[SUZ.kisa.t[bas.id.replace(/^t-/,"")]];
+        if(bas&&t){
+          var s1=bas.querySelector(".tu-s"),s2=bas.querySelector(".tu-m"),ft=bas.querySelector(".tu-f");
+          var ms=Object.keys(t.m).map(Number).sort(function(a,c){return a-c}).map(function(mi){return SUZ.m[mi][1]});
+          if(s1)s1.textContent=sayi(Object.keys(t.u).length)+" ürün · "+sayi(t.k)+" kalem";
+          if(s2)s2.textContent=(ms.length===1?"Marka: ":"")+ms.join(" · ");
+          if(ft){ft.remove();bas.classList.remove("tu--f")}   // tür görsel şeridi süzülmemiş türün ürünlerini gösterir
+        }
+        g.appendChild(ts);
+      });
+      if(g.firstChild)kap.appendChild(g);
+    });
+    kutu.innerHTML="";kutu.appendChild(kap);kutu.classList.remove("fl-bekle");
+    parcaCss(css);if(W.AlacamZemin)W.AlacamZemin.uygula(kutu);
+    sonGenislik=W.innerWidth;tablolariOlc();
+  },function(e){
+    if(sira!==suzSira)return;
+    kutu.classList.remove("fl-bekle");
+    kutu.innerHTML='<div class="l-hata" role="alert"><h2>Ürünler şu an yüklenemedi</h2><p>Bağlantınızı kontrol edip yeniden deneyin.</p><button type="button">Tekrar dene</button><p class="sr-say">'+esc(e&&e.message||"")+'</p></div>';
+    kutu.querySelector("button").addEventListener("click",function(){suzCiz()});
+  });
+}
+/* bir ailede eşleşmeyen satırları çıkarır (aile içindeki ürünlerin etiketi farklı olabilir). Satır öğeleri: tablo satırı, işaret
+   tablosu hücresi, iki sütunlu liste ve vitrin öğesi. Boş kalan tablo ya da liste, başlığıyla birlikte gizlenir. */
+function onBaslikGizle(el){
+  var o=el.previousElementSibling;
+  while(o&&o.matches("p.l2h, h4.tt, h4.sgh")){o.classList.add("fl-yok");if(o.matches("h4.sgh"))break;o=o.previousElementSibling}
+}
+function suzBuda(fm,birim){
+  var us=fm.querySelectorAll("[data-u]"),eksik=false,i;
+  for(i=0;i<us.length;i++)if(!birim[us[i].getAttribute("data-u")]){eksik=true;break}
+  if(!eksik)return;
+  [].forEach.call(fm.querySelectorAll("table"),function(t){
+    var mx=t.classList.contains("mx");
+    [].forEach.call(t.tBodies,function(tb){
+      var rows=[].slice.call(tb.rows);
+      var tut=rows.map(function(tr){
+        if(tr.classList.contains("sg"))return null;
+        if(mx){
+          var var_=false;
+          [].forEach.call(tr.querySelectorAll("td[data-u]"),function(td){if(birim[td.getAttribute("data-u")])var_=true;else td.classList.add("fl-sil")});
+          return var_;
+        }
+        var u=tr.getAttribute("data-u");return u===null?true:!!birim[u];
+      });
+      // birkaç satırı kaplayan görsel hücresi: kümenin görünen ilk satırına taşınır, boyu görünen satır sayısı olur
+      for(var r=0;r<rows.length;r++){
+        var im=rows[r].querySelector("td.im[rowspan]");if(!im)continue;
+        var n=Math.max(1,+im.getAttribute("rowspan")||1),g=[];
+        for(var k=r;k<Math.min(rows.length,r+n);k++)if(tut[k])g.push(rows[k]);
+        if(g.length){
+          if(g[0]!==rows[r]){g[0].insertBefore(im,g[0].firstChild);g[0].classList.add("ri")}
+          if(g.length>1)im.setAttribute("rowspan",g.length);else im.removeAttribute("rowspan");
+        }
+        r+=n-1;
+      }
+      // alt küme başlığı altında satır kalmadıysa gizlenir; zebra görünen satırlara göre yeniden sayılır
+      var zebra=!!tb.querySelector("tr.z"),zi=0,sg=null,sgDolu=false;
+      rows.forEach(function(tr,k){
+        if(tut[k]===null){if(sg&&!sgDolu)sg.classList.add("fl-yok");sg=tr;sgDolu=false;zi=0;return}
+        if(!tut[k]){tr.classList.add("fl-yok");return}
+        sgDolu=true;zi++;
+        if(zebra)tr.classList.toggle("z",zi%2===0);
+      });
+      if(sg&&!sgDolu)sg.classList.add("fl-yok");
+    });
+    if(!t.querySelector("tbody tr:not(.sg):not(.fl-yok)")){var tw=t.closest(".tw")||t;tw.classList.add("fl-yok");onBaslikGizle(tw)}
+  });
+  [].forEach.call(fm.querySelectorAll("ul.l2, ul.vg"),function(ul){
+    var n=0,zebra=!!ul.querySelector("li.z");
+    [].forEach.call(ul.children,function(li){
+      var u=li.getAttribute("data-u");
+      if(u!==null&&!birim[u]){li.classList.add("fl-yok");return}
+      if(zebra)li.classList.toggle("z",n%2===1);
+      n++;
+    });
+    if(!n){ul.classList.add("fl-yok");onBaslikGizle(ul)}
+  });
+}
+
 /* ---------- galeri ---------- */
 function cekirdek(u){try{var x=new URL(u,location.href);return x.hostname+x.pathname}catch(e){return u}}
 function galeriBilgisi(img){
@@ -354,6 +616,9 @@ function tik(e){
     if(o.gorseller.length){e.preventDefault();W.AlacamGaleri.ac(o);return}
   }
   var a=e.target.closest("a[href]");if(!a)return;
+  if(a.id==="l-suz"&&simdiki&&simdiki.p==="suz"){   // süzgeç sayfasındayken "Filtrele": seçim silinmez, seçenekler açılır
+    e.preventDefault();var nv=d.getElementById("nv");if(nv)nv.open=true;W.scrollTo(0,0);return;
+  }
   var h=a.getAttribute("href")||"";
   if(h[0]==="#"&&h[1]!=="/"&&h.length>1){   // sayfa içi çapa: rotayı koru
     e.preventDefault();
@@ -421,6 +686,22 @@ function testi(){
     var im=icerik.querySelector(".fm img");if(im)im.click();return bekle(300);
   }).then(function(){
     var g=W.AlacamGaleri.durum();not("galeri",g.acik,g);W.AlacamGaleri.kapat();
+    return suzGetir().then(function(){location.hash="#/f/m="+SUZ.m[0][0];return bekle(2500)});
+  }).then(function(){
+    var say=function(){return{aile:icerik.querySelectorAll("#fl-sonuc .fm").length,satir:icerik.querySelectorAll("#fl-sonuc [data-u]:not(.fl-yok):not(.fl-sil)").length,ozet:(d.getElementById("fl-o")||{}).textContent}};
+    var a=say(),yabanci=[].filter.call(icerik.querySelectorAll("#fl-sonuc [data-u]:not(.fl-yok):not(.fl-sil)"),function(x){return SUZ.u[+x.getAttribute("data-u")][1]!==0}).length;
+    not("süzgeç: marka",simdiki&&simdiki.p==="suz"&&a.aile>0&&a.satir>0&&yabanci===0&&/ürün/.test(a.ozet||""),{say:a,yabanci:yabanci,hash:location.hash});
+    var kutu=icerik.querySelector('.fl-g[data-a="e"] li:not(.fl-yok) input');
+    if(kutu)kutu.click();
+    return bekle(1500).then(function(){
+      var b=say(),ei=kutu?SUZ.kisa.e[kutu.value]:-1;
+      var disi=[].filter.call(icerik.querySelectorAll("#fl-sonuc [data-u]:not(.fl-yok):not(.fl-sil)"),function(x){var u=SUZ.u[+x.getAttribute("data-u")];return u[1]!==0||u[2].indexOf(ei)<0}).length;
+      not("süzgeç: etiket ekle",!kutu||(b.aile>0&&b.satir>0&&b.satir<=a.satir&&disi===0&&/&e=/.test(location.hash)),{once:a,sonra:b,disi:disi,hash:location.hash});
+      var tem=d.getElementById("fl-tem");if(tem)tem.click();
+      return bekle(400);
+    });
+  }).then(function(){
+    not("süzgeç: temizle",location.hash==="#/f"&&!icerik.querySelector("#fl-sonuc .fm")&&!!icerik.querySelector(".fl-bos"),{hash:location.hash});
     r.basarili=r.adimlar.every(function(x){return x.ok});
     var pre=d.createElement("pre");pre.id="test-sonuc";pre.textContent=JSON.stringify(r);d.body.appendChild(pre);
   });

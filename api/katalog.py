@@ -1,4 +1,4 @@
-"""GET /api/katalog?p=veri|kitap|ana|bant-N|arama|css — canlı katalog (biçimler: CANLI-MIMARI.md > Yanıt biçimleri)."""
+"""GET /api/katalog?p=veri|kitap|ana|bant-N|arama|suz|css — canlı katalog (biçimler: CANLI-MIMARI.md > Yanıt biçimleri)."""
 import os
 import sys
 from http.server import BaseHTTPRequestHandler

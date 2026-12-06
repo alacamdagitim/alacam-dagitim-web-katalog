@@ -6,7 +6,7 @@
   kitap(veri, tema, kapak, renk)  scripts/katalog_uret.kitap_uret(yapi, urunler, gorsel="cdn", tema=, kapak=, renk=)
   ornek(veri, tema, kapak, renk)  kitabın dört örnek sayfası (kapak, bant açılışı, içerik, sipariş): tasarım karşılaştırma sayfası
   bant(veri, n, tema, renk) scripts/web_uret.site_uret(..., tema=, renk=)["bant-N"] (harf bandı, 1–8)
-  ana(veri, tema, renk), arama(veri), liste_css(veri, tema, renk), iletisim(veri), temalar(), secenekler()
+  ana(veri, tema, renk), arama(veri), suz(veri), liste_css(veri, tema, renk), iletisim(veri), temalar(), secenekler()
 Tema / kapak / renk verilmezse ya da bilinmiyorsa varsayılan seçim (scripts/katalog_uret.py, veri/kaynak/tasarim.json). Her
 (tema, kapak, renk) bileşimi ayrı önbelleklenir.
 fiyat=True (istekte ?f=1): fiyatlı düzen (kitap, ornek, ana, bant, liste_css): satırlı tablolarda boş fiyat sütunu, tek ürün
@@ -528,6 +528,12 @@ def arama(veri):
     if isinstance(a, (list, dict)):
         return json.dumps(a, ensure_ascii=False, separators=(",", ":"))
     return a if isinstance(a, str) else "[]"
+
+
+def suz(veri):
+    """Liste görünümünün süzgeç dizini (tür, marka, etiket): scripts/web_uret.filter_index; düzenden bağımsızdır."""
+    a = _site(veri).get("suz")
+    return a if isinstance(a, str) and a.startswith("{") else '{"t":[],"m":[],"e":[],"f":[],"u":[]}'
 
 
 def liste_css(veri, tema=None, renk=None, fiyat=False):

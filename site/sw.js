@@ -8,7 +8,7 @@
 var SURUM = "alacam-1", KABUK = SURUM + "-kabuk", GORSEL = SURUM + "-gorsel", GORSEL_SINIR = 900;
 var SAYFA = /^\/(?:index\.html|liste\.html)?$/;
 var DOSYA = /^\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css|png|jpg|svg|woff2|webmanifest)$/;
-var API = /[?&]p=(?:kitap|arama|ana|css|iletisim|bant-\d{1,2})(?:&|$)/;
+var API = /[?&]p=(?:kitap|arama|suz|ana|css|iletisim|bant-\d{1,2})(?:&|$)/;
 
 self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {

@@ -278,6 +278,8 @@ def _katalog_uret(h, p, q, veri):
         return 200, derle.ana(veri, tema, renk, f), HTML_T
     if p == "arama":
         return 200, derle.arama(veri), JSON_T
+    if p == "suz":
+        return 200, derle.suz(veri), JSON_T
     if p == "css":
         return 200, derle.liste_css(veri, tema, renk, f), CSS_T
     if p == "iletisim":
@@ -301,7 +303,7 @@ def _katalog_uret(h, p, q, veri):
         if b is None:
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
-    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ornek", "temalar", "ana", "bant-N", "arama", "css",
+    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ornek", "temalar", "ana", "bant-N", "arama", "suz", "css",
                                                                "iletisim", "duz", "besleme", "robots", "harita", "llms"]}), JSON_T
 
 

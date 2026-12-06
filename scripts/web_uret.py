@@ -64,7 +64,7 @@ HERO_W = 900       # teknik föy kahraman görseli
 # Üretim bağlamı: bağlantı kipi (dosya / canlı) ve görsel -> ürün eşlemesi (galeri)
 # ==========================================================================
 _KILIT = threading.Lock()
-_BAG = {"kip": "dosya", "ctx": None, "renk": {}}
+_BAG = {"kip": "dosya", "ctx": None, "renk": {}, "u": {}, "m": {}}
 
 
 def bant_href(n):
@@ -183,6 +183,14 @@ def count_row(r):
     Out.rows[id(r)] += 1
 
 
+def du(fam, r):
+    """data-u: süzgeç dizinindeki birimin (aile + ürün) sırası (bkz. filter_index). Liste görünümünün süzgeci (site/liste.js)
+    satırları bununla seçer; her satır öğesi taşır: tablo satırı, iki sütunlu liste ve vitrin öğesi, işaret tablosu hücresi,
+    tek ürün bloğu."""
+    n = _BAG["u"].get((id(fam), r.get("handle")))
+    return "" if n is None else ' data-u="%d"' % n
+
+
 def table_html(fam, seg, stack, primary):
     """Liste tablosu. stack=True: telefonda satırlar yığılır; False: kendi kabında yatay kayar."""
     cols = seg.cols
@@ -247,7 +255,7 @@ def table_html(fam, seg, stack, primary):
         zi += 1
         if zebra and zi % 2 == 0:
             cls.append("z")
-        body.append('<tr' + ku.dv(vk) + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
+        body.append('<tr' + ku.dv(vk) + du(fam, r) + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
     tcls = "lt" + (" lt--s" if stack else "") + (" lt--p" if has_img else "") + (" lt--r" if seg.extra.get("satir") else "")
     return ('<div class="tw"><table class="' + tcls + '"><thead><tr>' + th + '</tr></thead><tbody>' + "".join(body) +
             '</tbody></table></div>')
@@ -267,7 +275,7 @@ def two_col_html(fam, seg):
                 pic = img(seg.photo.img_of.get(id(r)), ROW_W, 40, "ti", handle=r.get("handle"))
             sku = cols["sku"]["vals"][i] if "sku" in cols else ""
             lab = cols["nm"]["vals"][i] if "nm" in cols else ku.label_of(r)
-            out.append(('<li class="z">' if ku.bayrak("v3") and len(out) % 2 == 1 else '<li>') + '<a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + '>' + pic +
+            out.append(('<li class="z"' if ku.bayrak("v3") and len(out) % 2 == 1 else '<li') + du(fam, r) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + '>' + pic +
                        ('<b>' + e(sku) + '</b>' if sku else "") + '<span>' + e(lab or ku.DASH) + '</span><i>' + OK + '</i></a></li>')
     return ('<p class="l2h">' + e(head) + '</p><ul class="l2' + (" l2--p" if seg.photo is not None else "") + '">' +
             "".join(out) + '</ul>')
@@ -303,7 +311,7 @@ def matrix_html(fam, seg):
             else:
                 count_row(r)
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
-                tds += ('<td class="mc"' + ku.dv(fam.ctx.varyant(r)) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
+                tds += ('<td class="mc"' + ku.dv(fam.ctx.varyant(r)) + du(fam, r) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
                         e(v + ", " + " ".join(k) + (" · " + r["sku"] if r.get("sku") else "")) + '">' + inner + '</a></td>')
         body.append(('<tr class="z">' if ku.bayrak("v3") and len(body) % 2 == 1 else '<tr>') + tds + '</tr>')
     return ('<div class="tw"><table class="lt mx' + (" mx--p" if photos else "") + '">' + thead + '<tbody>' + "".join(body) +
@@ -321,7 +329,7 @@ def vitrin_html(fam, seg=None):
             count_row(r)
             c = fam.cells[id(r)]
             k = ' <i>·</i> '.join(e(m) for m in c["meta"])
-            cells.append('<li><a class="vc r" href="' + e(web_link(c["href"])) + '"' + NEW + '>' + img(c["img"], CELL_W, 64, "vi", handle=c.get("handle")) +
+            cells.append('<li' + du(fam, r) + '><a class="vc r" href="' + e(web_link(c["href"])) + '"' + NEW + '>' + img(c["img"], CELL_W, 64, "vi", handle=c.get("handle")) +
                          '<span class="vt"><b class="vn">' + e(c["name"]) + '</b>' +
                          ('<span class="vs">' + e(c["sub"]) + '</span>' if c["sub"] else "") +
                          '<span class="vk">' + k + (' ' if k else "") + '<i>' + OK + '</i></span></span></a></li>')
@@ -336,7 +344,7 @@ def single_html(fam):
     vk = fam.ctx.varyant(r)
     # fiyatlı düzen: ad satırında fiyat yeri ve sepet düğmesi
     fy = ('<span class="fy"' + ku.dv(vk) + '></span>' + ku.sepet_dugmesi(vk)) if ku.fiyatli() else ""
-    return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"' + ku.dv(vk) + '><div class="sx">' +
+    return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"' + ku.dv(vk) + du(fam, r) + '><div class="sx">' +
             img(fam.single_img, CELL_W, 64, "vi", handle=r.get("handle")) +
             '<div class="sxt"><div class="fh"><h3><a class="r" href="' + href + '"' + NEW + '>' + e(fam.title) + ' <i>' + OK + '</i></a></h3>' +
             ('<span class="br">' + e(fam.brand) + '</span>' if fam.brand else "") + fy + '</div>' +
@@ -364,7 +372,7 @@ def family_html(fam):
     try:
         return _family_html(fam)
     except Exception:
-        rows = "".join('<li><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + '>' + ('<b>' + e(r.get("sku")) + '</b>' if r.get("sku") else "") +
+        rows = "".join('<li' + du(fam, r) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + '>' + ('<b>' + e(r.get("sku")) + '</b>' if r.get("sku") else "") +
                        '<span>' + e(ku.label_of(r) or fam.title or ku.DASH) + '</span><i>' + OK + '</i></a></li>' for r in fam.rows)
         for r in fam.rows:
             count_row(r)
@@ -449,6 +457,14 @@ def bant_adi(n):
     return BT.BANT[n]["etiket"]
 
 
+def marka_baglantisi(ad):
+    """Ana sayfadaki marka adı: canlı liste görünümünde o markanın süzülmüş listesine (#/f/m=…) bağlanır."""
+    k = _BAG["m"].get(ad)
+    if _BAG["kip"] != "canli" or not k:
+        return e(ad)
+    return '<a href="#/f/m=' + e(k) + '">' + e(ad) + '</a>'
+
+
 def index_main(groups, brands):
     """Ana sayfa: harf bantları ve her bandın türleri (tür sayfasına bağlantı), sipariş bilgisi, markalar."""
     items = ""
@@ -474,7 +490,7 @@ def index_main(groups, brands):
              'Bu ürünlerde “Mağazada gör” yerine “Teklif al” yazar; bağlantı WhatsApp\'ta teklif isteğini açar.</p>' +
              '<div class="or-il">' + iletisim_html() + '</div></section>')
     br = ('<section class="bm" aria-labelledby="h-bm"><h2 id="h-bm">Katalogdaki markalar</h2><ul>' +
-          "".join('<li>' + e(n) + '</li>' for n in brands) + '</ul></section>')
+          "".join('<li>' + marka_baglantisi(n) + '</li>' for n in brands) + '</ul></section>')
     return ('<div class="w ix" data-katalog-yili="' + ku.katalog_yili() + '"><h1 class="vh">Alaçam Dağıtım ' + baslik() + '</h1><div class="ix-g"><section aria-labelledby="h-bl">'
             '<h2 id="h-bl" class="ix-h">Ürün türleri A–Z</h2><ol class="bl">' + items + '</ol></section>' + order + '</div>' + br + '</div>')
 
@@ -564,6 +580,61 @@ def search_index(secs, fam_list):
 
 
 # ==========================================================================
+# Süzgeç dizini (liste görünümü: tür, marka, etiket)
+# ==========================================================================
+SUZ_BOS = {"t": [], "m": [], "e": [], "f": [], "u": []}
+
+
+def _kisa_adlar(adlar):
+    """Adlar -> adreste kullanılan kısa adlar (benzersiz; aynı kısa ada düşen ikinci ad sayı alır)."""
+    out, kullanilan = {}, set()
+    for ad in adlar:
+        taban = ku.slug(ad) or "x"
+        k, n = taban, 1
+        while k in kullanilan:
+            n += 1
+            k = "%s-%d" % (taban, n)
+        kullanilan.add(k)
+        out[ad] = k
+    return out
+
+
+def filter_index(secs, fam_list, ctx, brands):
+    """Liste görünümünün süzgeci. Bütün değerler veriden gelir (Shopify ürün türü, marka ve ürün etiketleri); sabit liste yoktur.
+    t: türler [kısa ad, ad, bant no]; m: markalar [kısa ad, ad]; e: etiketler [kısa ad, ad] (Türkçe sırada);
+    f: aileler [tür sırası, kimlik]; u: birimler [aile sırası, marka sırası (yoksa -1), [etiket sıraları], satır sayısı, ürün sırası].
+    Birim = bir ailedeki bir ürün; sırası sayfadaki data-u değeridir (bkz. du). Marka satırdaki markadır ("Katalogdaki markalar"
+    listesiyle aynı kaynak), yoksa ailenin markası, o da yoksa ailenin listede altında durduğu marka grubu. -> (dizin, {(id(aile), handle): birim sırası}, {marka adı: kısa ad})"""
+    sec_idx = {s_["no"]: i for i, s_ in enumerate(secs)}
+    t_rows = [[ku.tur_kimligi(s_)[2:], s_["ad"], ku.sec_bant(s_)["no"]] for s_ in secs]
+    birimler, etiketler, markalar = [], set(), list(brands)
+    for fi, fam in enumerate(fam_list):
+        sirali = {}
+        for r in fam.rows:
+            sirali.setdefault(r.get("handle"), []).append(r)
+        for h, rs in sirali.items():
+            marka = next((r.get("marka") for r in rs if r.get("marka")), None) or fam.brand or (fam.grp or {}).get("ad") or ""
+            if marka and marka not in markalar:
+                markalar.append(marka)
+            tags = (ctx.products.get(h) or {}).get("tags")
+            tags = [t.strip() for t in tags if isinstance(t, str) and t.strip()] if isinstance(tags, (list, tuple)) else []
+            tags = list(dict.fromkeys(tags))
+            etiketler.update(tags)
+            birimler.append((fi, fam, h, marka, tags, len(rs)))
+    e_adlar = sorted(etiketler, key=BT.tr_sira)
+    m_kisa, e_kisa = _kisa_adlar(markalar), _kisa_adlar(e_adlar)
+    m_idx = {ad: i for i, ad in enumerate(markalar)}
+    e_idx = {ad: i for i, ad in enumerate(e_adlar)}
+    urun_idx, u_rows, yer = {}, [], {}
+    for n, (fi, fam, h, marka, tags, adet) in enumerate(birimler):
+        yer[(id(fam), h)] = n
+        u_rows.append([fi, m_idx.get(marka, -1), sorted(e_idx[t] for t in tags), adet, urun_idx.setdefault(h, len(urun_idx))])
+    idx = {"t": t_rows, "m": [[m_kisa[ad], ad] for ad in markalar], "e": [[e_kisa[ad], ad] for ad in e_adlar],
+           "f": [[sec_idx[fam.sec["no"]], fam.f.get("id") or fam.aile_id] for fam in fam_list], "u": u_rows}
+    return idx, yer, m_kisa
+
+
+# ==========================================================================
 # Ana akış
 # ==========================================================================
 def _hazirla(yapi, urunler, urun_kimlikleri=None):
@@ -596,6 +667,10 @@ def _parcalar(yapi, urunler, kip, tema=None, renk=None, fiyat=False, urun_kimlik
             ctx, secs, fam_list, fams_by_leaf, brands = _hazirla(yapi, urunler, urun_kimlikleri)
             _BAG["ctx"] = ctx
             _BAG["renk"] = ku.bolum_renkleri(secs)
+            try:
+                suz, _BAG["u"], _BAG["m"] = filter_index(secs, fam_list, ctx, brands)
+            except Exception:
+                suz, _BAG["u"], _BAG["m"] = dict(SUZ_BOS), {}, {}
             Out.rows = Counter()
             groups = ku.bant_gruplari(secs)
             ana = index_main(groups, brands)
@@ -607,9 +682,9 @@ def _parcalar(yapi, urunler, kip, tema=None, renk=None, fiyat=False, urun_kimlik
                     bantlar[n] = ('<div class="bolum" data-bant="' + str(n) + '" data-katalog-yili="' + ku.katalog_yili() + '"><div class="w"><h1>' + e(bant_adi(n)) +
                                   '</h1></div></div>')
             idx = search_index(secs, fam_list)
-            return secs, fam_list, ana, bantlar, idx
+            return secs, fam_list, ana, bantlar, idx, suz
         finally:
-            _BAG["kip"], _BAG["ctx"], _BAG["renk"] = "dosya", None, {}
+            _BAG["kip"], _BAG["ctx"], _BAG["renk"], _BAG["u"], _BAG["m"] = "dosya", None, {}, {}, {}
 
 
 def liste_css(tema=None, renk=None, fiyat=False):
@@ -623,18 +698,19 @@ def liste_css(tema=None, renk=None, fiyat=False):
 def site_uret(yapi, urunler, *, tema=None, renk=None, fiyat=False, urun_kimlikleri=None):
     """Liste görünümünün parçaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
     tema: katalog_uret.TEMALAR'dan biri; renk: katalog_uret.PALETLER'den biri; verilmezse varsayılan seçim.
-    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "css": metin, "js": metin, "iletisim": html, "tema": ad, "renk": ad}
+    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "suz": json metni (süzgeç dizini), "css": metin, "js": metin, "iletisim": html, "tema": ad, "renk": ad}
     fiyat=True: fiyatlı düzen (satırlı tablolarda boş fiyat sütunu, tek ürün satırında fiyat yeri, matris yok; fiyat içermez).
     urun_kimlikleri: Shopify ürün kimlikleri (data-v ürün kimliği taşımasın)."""
     c = ku.tasarim_coz(tema, None, renk)
     ad = c["tema"]
     renk = c["renk"]
     try:
-        secs, _fl, ana, bantlar, idx = _parcalar(yapi, urunler, "canli", ad, renk, fiyat, urun_kimlikleri)
+        secs, _fl, ana, bantlar, idx, suz = _parcalar(yapi, urunler, "canli", ad, renk, fiyat, urun_kimlikleri)
         out = {"ana": ana}
         for no, h in bantlar.items():
             out["bant-%d" % no] = h
         out["arama"] = json.dumps(idx, ensure_ascii=False, separators=(",", ":"))
+        out["suz"] = json.dumps(suz, ensure_ascii=False, separators=(",", ":"))
         out["css"] = ku.font_css(ku.CANLI_FONT) + liste_css(ad, renk, fiyat)
         out["js"] = JS.strip() + "\n"
         out["iletisim"] = iletisim_html()
@@ -642,7 +718,7 @@ def site_uret(yapi, urunler, *, tema=None, renk=None, fiyat=False, urun_kimlikle
         out["renk"] = renk
         return out
     except Exception:
-        return {"ana": "", "arama": json.dumps({"s": [], "f": [], "r": []}), "css": liste_css(ad, renk, fiyat), "js": JS.strip() + "\n",
+        return {"ana": "", "arama": json.dumps({"s": [], "f": [], "r": []}), "suz": json.dumps(SUZ_BOS), "css": liste_css(ad, renk, fiyat), "js": JS.strip() + "\n",
                 "iletisim": "", "tema": ad, "renk": renk}
 
 
@@ -653,7 +729,7 @@ def build():
     if not PDF_SRC.exists():
         raise SystemExit("PDF yok: önce python3 -I scripts/katalog_uret.py")
     pdf_mb = mb(PDF_SRC)
-    secs, fam_list, ana, bantlar, idx = _parcalar(yapi, products, "dosya")
+    secs, fam_list, ana, bantlar, idx, _suz = _parcalar(yapi, products, "dosya")
 
     if WEB.exists():
         shutil.rmtree(WEB)
@@ -838,6 +914,8 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .bm{margin-top:40px;border-top:2px solid var(--i);padding-top:12px}
 .bm ul{margin-top:10px;columns:2;column-gap:24px;font-size:14px}
 .bm li{padding:3px 0;break-inside:avoid}
+.bm a{color:inherit;text-decoration:none}
+.bm a:hover{text-decoration:underline}
 
 /* bağlantı oku ve simgeler (satır içi SVG) */
 .ik{display:inline-block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:square;vertical-align:-.12em;overflow:visible}
