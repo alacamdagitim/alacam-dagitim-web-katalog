@@ -380,6 +380,8 @@ Arşiv sayfası reddedilen tasarımları gerekçeleriyle gösteriyordu ve müşt
 
 ## Liste görünümünde süzgeç: tür, marka, etiket (6 Aralık 2026, sahibin isteği)
 
+Sahibin sözüyle ("Evet, canlıya al") `liste-suzgec` dalı 6 Aralık 2026'da main'e alındı. Sahibe bildirilen açık konu: etiket adları Shopify'daki gibi görünür ("Avansas", "Ambalajcim", "Kullan At Pazarı", "Ambalaj Pazarı", "En Çok Satan!" dahil); gizleme kuralı istenirse sahibin kararıyla eklenir.
+
 Sahip: "liste görünümünde marka ve tür ve etiket için filtreleme seçeneği getirmelisin". Üst çubuktaki "Filtrele" düğmesi `#/f` sayfasını açar; ana sayfadaki "Katalogdaki markalar" adları da o markanın süzülmüş listesine bağlanır (`#/f/m=<marka>`).
 
 - **Seçenekler veriden gelir, sabit liste yoktur.** Tür = Shopify ürün türü (katalogun bölümleri), marka = satırın markası (yoksa ailenin listede altında durduğu marka grubu), etiket = Shopify ürün etiketleri (olduğu gibi, Türkçe sırada). Shopify'dan veri çekme kodu değişmedi: üç alan da zaten okunuyordu.
