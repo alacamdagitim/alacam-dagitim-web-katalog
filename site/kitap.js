@@ -569,44 +569,7 @@ function kok(w){
   return s.replace(/g$/,"k").replace(/b$/,"p").replace(/d$/,"t");
 }
 function terimle(q){return katla(q).split(" ").filter(Boolean)}
-/* yazım hatası payı: hiç sonuç yoksa, dizinde karşılığı olmayan terimler en yakın sözcüklerle yeniden aranır
-   (bir harf fark; 8 ve üstü harfte iki harf; yer değiştirmiş komşu harfler tek fark). Sayılar (kod, barkod) düzeltilmez. */
-function uzaklik(a,b,sinir){
-  var n=a.length,m=b.length;if(Math.abs(n-m)>sinir)return sinir+1;
-  var o=[],c=[],i,j;
-  for(j=0;j<=m;j++)c[j]=j;
-  for(i=1;i<=n;i++){
-    var y=[i],en=i;
-    for(j=1;j<=m;j++){
-      var v=Math.min(c[j]+1,y[j-1]+1,c[j-1]+(a[i-1]===b[j-1]?0:1));
-      if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])v=Math.min(v,o[j-2]+1);
-      y[j]=v;if(v<en)en=v;
-    }
-    if(en>sinir)return sinir+1;
-    o=c;c=y;
-  }
-  return c[m];
-}
-function sozluk(ix){
-  if(ix.soz)return ix.soz;
-  var g={};
-  function ekle(k){k.split(" ").forEach(function(w){if(w.length>=3&&!/^\d+$/.test(w))g[w]=1})}
-  ix.r.forEach(function(r){ekle(r.k)});ix.f.forEach(function(f){ekle(f.k)});
-  return(ix.soz=Object.keys(g));
-}
-function yakinlar(ix,x){
-  if(x.length<4||/^\d+$/.test(x))return[];
-  var sinir=x.length>=8?2:1,soz=sozluk(ix),bul=[];
-  for(var i=0;i<soz.length;i++){
-    var w=soz[i];
-    if(w.indexOf(x)===0)return[];     // dizinde bu terimle başlayan sözcük var: düzeltilecek bir şey yok
-    var dd=uzaklik(x,w.length>x.length+1?w.slice(0,x.length+1):w,sinir);
-    if(dd>sinir&&w.length>x.length)dd=uzaklik(x,w.slice(0,x.length),sinir);
-    if(dd<=sinir)bul.push([dd,w]);
-  }
-  bul.sort(function(a,b){return a[0]-b[0]||a[1].length-b[1].length});
-  return bul.slice(0,4).map(function(v){return v[1]});
-}
+/* ürün dizininde eşleştirme arama-ek.js'tedir (eş anlam, oz–ml karşılığı, yazım hatası payı); o yüklenmemişse yalın eşleştirme */
 function ara(q){
   var t=terimle(q);if(!t.length)return Promise.resolve({urun:[],sayfa:[],terimler:[]});
   var md=metinDizini();
@@ -628,31 +591,24 @@ function ara(q){
     sayfa.push({no:i+1,baslik:cr?cr.textContent.replace(/\s*›\s*/g," › ").trim():"",parca:(bas>0?"…":"")+h+(son<m.ham.length?"…":"")});
   });
   return aramaDizini().then(function(ix){
-    var urun=[],duzeltme=null;
-    if(ix){
-      // secenek[i]: i. terimin kabul edilen yazımları (ilki kendisi); her yazım sözcük başında ya da köküyle aranır
-      var esle=function(secenek){
-        var out=[],tw=secenek.map(function(a){return a.map(function(x){return" "+x})}),
-            ts=secenek.map(function(a){return a.map(function(x){var s=kok(x);return s?" "+s:null})});
-        var sk=function(txt,i){for(var k=0;k<tw[i].length;k++){if(txt.indexOf(tw[i][k])>=0||(ts[i][k]!==null&&txt.indexOf(ts[i][k])>=0))return true}return false};
-        ix.r.forEach(function(r){
-          var no=S.aileler[r.f.id]||S.aileler["f-"+r.f.id];if(!no)return;
-          var p=0;
-          for(var i=0;i<secenek.length;i++){if(sk(r.k,i))p+=3;else if(sk(r.f.k,i))p+=2;else if(sk(r.f.x,i))p+=1;else return}
-          out.push({r:r,no:no,p:p});
-        });
-        return out.sort(function(a,b){return b.p-a.p||a.r.o-b.r.o});
-      };
-      urun=esle(t.map(function(x){return[x]}));
-      if(!urun.length&&!sayfa.length){
-        var yakin=t.map(function(x){return yakinlar(ix,x)});
-        if(yakin.some(function(a){return a.length})){
-          urun=esle(t.map(function(x,i){return yakin[i].length?yakin[i]:[x]}));
-          if(urun.length)duzeltme=t.map(function(x,i){return yakin[i].length?yakin[i][0]:x}).join(" ");
-        }
-      }
+    var urun=[],notu="";
+    function sayfasi(r){return S.aileler[r.f.id]||S.aileler["f-"+r.f.id]}
+    if(ix&&W.AlacamArama){
+      // yazım düzeltmesi yalnız hiçbir şey bulunamadığında (sayfa metninde de yoksa) denenir
+      var s=W.AlacamArama.ara(ix,q,katla,kok,{yazim:!sayfa.length,kabul:sayfasi});
+      urun=s.urun.map(function(x){return{r:x.r,no:sayfasi(x.r),p:x.p}});notu=s.not;
+    }else if(ix){
+      var tw=t.map(function(x){return" "+x}),ts=t.map(function(x){var k=kok(x);return k?" "+k:null});
+      var sk=function(txt,i){return txt.indexOf(tw[i])>=0||(ts[i]!==null&&txt.indexOf(ts[i])>=0)};
+      ix.r.forEach(function(r){
+        var no=sayfasi(r);if(!no)return;
+        var p=0;
+        for(var i=0;i<t.length;i++){if(sk(r.k,i))p+=3;else if(sk(r.f.k,i))p+=2;else if(sk(r.f.x,i))p+=1;else return}
+        urun.push({r:r,no:no,p:p});
+      });
+      urun.sort(function(a,b){return b.p-a.p||a.r.o-b.r.o});
     }
-    return{urun:urun,sayfa:sayfa,terimler:t,duzeltme:duzeltme};
+    return{urun:urun,sayfa:sayfa,terimler:t,not:notu};
   });
 }
 var SINIR=30,sonuclar=[],secili=-1,sonSorgu="",tumu=false;
@@ -680,7 +636,7 @@ function sonucCiz(q,s){
       h+=oge(esc(x.baslik||bolumAdi(p)||"Sayfa "+x.no),x.parca,x.no,{no:x.no,vurgu:{terimler:s.terimler,sayfa:x.no}});
     });
   }
-  if(s.duzeltme&&toplam)h='<p class="k-sonuc-not">“'+esc(q.trim())+'” bulunamadı. Benzer yazım için sonuçlar: <b>'+esc(s.duzeltme)+'</b></p>'+h;
+  if(s.not&&s.urun.length)h='<p class="k-sonuc-not">'+esc(s.not)+'</p>'+h;
   if(!toplam)h='<p class="k-sonuc-not">Sonuç yok. Ürün adı, marka, stok kodu ya da barkod deneyin.</p>';
   else if(toplam>say)h+='<button type="button" class="k-hepsi" id="k-hepsi">Tümünü göster ('+toplam+' sonuç)</button>';
   E.sonuc.innerHTML=h;E.sonuc.hidden=false;E.q.setAttribute("aria-expanded","true");E.q.removeAttribute("aria-activedescendant");

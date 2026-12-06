@@ -181,7 +181,13 @@ function stem(w){
   return s.replace(/g$/,"k").replace(/b$/,"p").replace(/d$/,"t");
 }
 function hit(txt,w,st){return txt.indexOf(w)>=0||(st!==null&&txt.indexOf(st)>=0)}
+var sonNot="";
 function search(q){
+  sonNot="";
+  if(W.AlacamArama){   // arama-ek.js: eş anlam, oz–ml karşılığı, yazım hatası payı
+    var s=W.AlacamArama.ara(IDX,q,fold,stem);sonNot=s.not;
+    return s.urun.map(function(x){return{r:x.r,sc:x.p,es:x.es.length>0}});
+  }
   var t=fold(q).split(" ").filter(Boolean);if(!t.length)return[];
   var tw=t.map(function(x){return" "+x}),ts=t.map(function(x){var s=stem(x);return s?" "+s:null});
   var out=[];
@@ -202,9 +208,11 @@ function render(q){
   if(!fold(q)){close();return}
   var all=search(q),top=tumu?all:all.slice(0,MAX);res=[];act=-1;
   var g={},h="";
-  top.forEach(function(x){(g[x.r.f.s]=g[x.r.f.s]||[]).push(x.r)});
+  var asil={};   // yazılanla eşleşen satırı olan türler önce, yalnız eş anlamlısıyla gelenler sonra; ikisi de kendi içinde A–Z
+  top.forEach(function(x){(g[x.r.f.s]=g[x.r.f.s]||[]).push(x.r);if(!x.es)asil[x.r.f.s]=1});
+  if(sonNot&&all.length)h+='<p class="sr-say sr-not">'+esc(sonNot)+'</p>';
   if(tumu&&all.length>MAX)h+='<p class="sr-say">'+all.length+' sonucun tamamı</p>';
-  Object.keys(g).map(Number).sort(function(a,b){return a-b}).forEach(function(s){
+  Object.keys(g).map(Number).sort(function(a,b){return(asil[a]?0:1)-(asil[b]?0:1)||a-b}).forEach(function(s){
     var sec=IDX.s[s];
     h+='<div class="sr-h" role="presentation"><span>'+esc(sec[1])+'</span><span>'+g[s].length+'</span></div>';
     g[s].forEach(function(r){

@@ -925,6 +925,12 @@ def pdf_dugmesi_testi(out, tarayici=False):
         r = yon.get(kaynak)
         if not r or r.get("destination") != PDF_SURUM_ADRESI or r.get("permanent") is not False or r.get("statusCode") in (301, 308):
             hatalar.append("vercel.json: %s geçici yönlendirme değil" % kaynak)
+    # arama ekleri (eş anlam, oz–ml, yazım hatası) iki görünümde de asıl betikten önce yüklenir
+    for sayfa, betik in (("canli/sablon_kitap.html", "kitap.js"), ("site/liste.html", "liste.js")):
+        h = (ROOT / sayfa).read_text(encoding="utf-8")
+        a, b = h.find('<script src="arama-ek.js" defer>'), h.find('<script src="%s" defer>' % betik)
+        if a < 0 or b < 0 or a > b:
+            hatalar.append("%s: arama-ek.js %s'ten önce yüklenmiyor" % (sayfa, betik))
     for f in ("site/kitap.js", "site/liste.js"):
         # PDF dosyası fetch ile yoklanmaz (HEAD denemesi indirmeyi geciktiriyordu); kitabın sürüm başlığını soran HEAD ayrı iştir
         if re.search(r'fetch\(\s*[^,)]*(?:PDF|pdf)', (ROOT / f).read_text(encoding="utf-8")):
@@ -934,7 +940,7 @@ def pdf_dugmesi_testi(out, tarayici=False):
         tmp = Path(tempfile.mkdtemp(prefix="katalog-pdf-dugme-"))
         try:
             shutil.copy(ROOT / "canli" / "sablon_kitap.html", tmp / "index.html")
-            for f in ("liste.html", "kitap.js", "sepet.js", "tara.js", "telefon.js", "liste.js", "galeri.js", "zemin.js"):
+            for f in ("liste.html", "kitap.js", "arama-ek.js", "sepet.js", "tara.js", "telefon.js", "liste.js", "galeri.js", "zemin.js"):
                 shutil.copy(ROOT / "site" / f, tmp / f)
             # (sayfa, sorgu, düğmeler, beklenen href parçası, yeni sekme, download)
             vakalar = [("index.html", "?test=iskelet", ("k-pdf",), "/katalog.pdf", False, True),
