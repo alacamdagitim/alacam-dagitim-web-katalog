@@ -71,7 +71,7 @@ var SVG_KISI='<svg class="t-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx
 /* ---- sunucu ---- */
 function istek(i,govde,ek){
   var o={credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}};
-  if(GM){o.credentials="omit";o.headers[OT_BASLIK]=jetonOku()||"0"}   // gömülü kip: oturum başlıkta, çerez yok
+  if(GM)o.headers[OT_BASLIK]=jetonOku()||"0";   // gömülü kip: oturum başlıkta; başlık geldiyse sunucu çerezi okumaz ve yazmaz
   if(govde!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(govde)}
   return fetch(API+"?i="+encodeURIComponent(i)+(ek||""),o).then(function(r){
     if(GM){var y=r.headers.get(OT_BASLIK);if(y!==null)jetonYaz(y)}   // yeni ya da yenilenmiş oturum; çıkışta "0"
