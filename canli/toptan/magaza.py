@@ -40,7 +40,7 @@ KONUM_KATALOG_ARA = """query ToptanKonumKatalogAra($q: String!) {
   catalogs(first: 10, query: $q) { nodes { %s } }
 }""" % _KATALOG_ALANLARI
 
-# DENENMEDİ: contextualPricing alt alanları (quantityRule, quantityPriceBreaks). Katalog yayını varsa ürünün o yayında
+# Gerçek mağazada çalıştı (6 Aralık 2026): contextualPricing alt alanları (quantityRule, quantityPriceBreaks). Katalog yayını varsa ürünün o yayında
 # olup olmadığı da sorulur (contextualPricing katalogda olmayan varyantta da taban fiyatı verebilir).
 _FIYAT_ALANLARI = """contextualPricing(context: {companyLocationId: $loc}) {
         price { amount currencyCode } compareAtPrice { amount currencyCode }
@@ -73,7 +73,7 @@ URUN = """query ToptanUrun($id: ID!, $loc: ID!%(pub_deg)s) {
 }"""
 _PUB_DEG, _PUB = ", $pub: ID!", " publishedOnPublication(publicationId: $pub)"
 
-# DENENMEDİ: Customer.companyContactProfiles (read_customers gerekir), CompanyContact.roleAssignments
+# Gerçek mağazada çalıştı (6 Aralık 2026): Customer.companyContactProfiles (read_customers gerekir); CompanyContact yolu DENENMEDİ
 _KISI_ALANLARI = """id company { id name locations(first: 20) { nodes { id name } } }
       roleAssignments(first: 20) { nodes { companyLocation { id name } } }"""
 MUSTERI_KISILERI = """query ToptanMusteriKisileri($id: ID!) {
@@ -92,7 +92,7 @@ TASLAK_BUL = """query ToptanTaslakBul($q: String!) {
 TASLAK_OLUSTUR = """mutation ToptanTaslak($input: DraftOrderInput!) {
   draftOrderCreate(input: $input) { draftOrder { id name } userErrors { field message } }
 }"""
-# DENENMEDİ: CalculatedDraftOrder alanları (approximateDiscountedUnitPriceSet, warnings)
+# Gerçek mağazada çalıştı (6 Aralık 2026): draftOrderCalculate, purchasingCompany ile katalog fiyatını Shopify uygular
 HESAPLA = """mutation ToptanHesapla($input: DraftOrderInput!) {
   draftOrderCalculate(input: $input) {
     calculatedDraftOrder {

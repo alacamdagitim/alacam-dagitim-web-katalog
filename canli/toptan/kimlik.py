@@ -23,7 +23,7 @@ KAPSAM = "openid email customer-account-api:full"
 KESIF_OMRU = 3600
 KULLANICI = "alacam-katalog-toptan/1"
 
-# --- DENENMEDİ: Customer Account API müşteri sorgusu (alan adları belgelerden) ---------------------------------------
+# --- Gerçek mağazada çalıştı (6 Aralık 2026): Customer Account API girişi ve müşteri sorgusu ---------------------------------------
 MUSTERI_SORGUSU = """query ToptanMusteri {
   customer {
     id
