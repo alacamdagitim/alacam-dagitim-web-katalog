@@ -749,7 +749,7 @@ function iletisimCiz(){
     satir("Web",'<a href="'+esc(c.web_url)+'/?utm_source=katalog&amp;utm_medium=kitap" target="_blank" rel="noopener">'+esc(c.web)+'</a>')+
     satir("Çalışma saatleri",esc(c.saatler).replace(/ · /g,"<br>"))+
     satir("Instagram",'<a href="'+esc(c.ig)+'" target="_blank" rel="noopener">'+esc(c.instagram)+'</a>');
-  k.innerHTML='<h3>İletişim</h3><dl>'+h+'</dl><p class="k-tasarim"><a href="tasarimlar.html'+(GM?"?gomulu=1":"")+'">Tasarım seçenekleri</a></p>';
+  k.innerHTML='<h3>İletişim</h3><dl>'+h+'</dl>';
 }
 function dizinAc(b,ac){
   var btn=b.querySelector(".k-dz-ac"),ol=b.querySelector(".k-dz-g");if(!btn||!ol)return;

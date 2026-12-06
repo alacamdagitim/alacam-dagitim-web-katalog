@@ -368,8 +368,11 @@ Kart ve panel açıkken Tab içeride döner, sayfanın tuşları çalışmaz (ki
 
 ### Bilerek dokunulmayanlar (sahibin kararı ya da ayrı iş)
 
-- "Tasarım seçenekleri" bağlantısı (çekmecenin altı ve liste görünümünün alt bilgisi) ve `site/arsiv/`, `site/kapak-adaylari/`, `site/v2-ornek/`, `site/tasarimlar.html`: müşteriye açık; kaldırılıp kaldırılmayacağı sahibin kararı.
 - Klavyeyle ürün görseline ya da satıra ulaşma (kitapta yalnız fare ve dokunma ile açılıyor): sayfa HTML'ine odaklanabilir düğme eklemek gerekir.
 - Liste görünümünün paylaşım önizlemesi (og etiketleri) ve `canonical` adresleri; paylaşım açıklamasındaki ürün türü sayısının üç yerde farklı okunması (87 / 88 / 89).
 - `/api/durum` herkese açık ve her istekte Shopify'a soruyor; veri beslemelerinin önbellek süresi (bir haftaya kadar eski yanıt); `robots.txt` içindeki `/api/` yasağı.
 - Telefonda kenar okları 30 × 52 px; yatay tutulan telefonda yazı 4 kat yakınlaşmada yaklaşık 9 px.
+
+### Tasarım arşivi yayından çıkarıldı (6 Aralık 2026, sahibin kararı: "Evet, gizle")
+
+Arşiv sayfası reddedilen tasarımları gerekçeleriyle gösteriyordu ve müşteriye açıktı. "Tasarım seçenekleri" bağlantısı iki görünümden de kaldırıldı (içindekiler çekmecesinin altı, liste görünümünün alt bilgisi). `tasarimlar.html`, `arsiv/`, `kapak-adaylari/`, `v2-ornek/` yayın klasöründen (`site/`) depo kökündeki `arsiv-tasarim/` klasörüne taşındı: depoda durur, sitede yoktur (adresleri 404 verir). Yerelde görmek için: `python3 -I scripts/yerel_sunucu.py` çalışırken `http://127.0.0.1:8780/tasarimlar.html` (sunucu `site/` içinde bulamadığı dosyayı `arsiv-tasarim/` içinde arar). Bu belgenin yukarısında `site/tasarimlar.html` diye geçen yerler o günkü durumu anlatır. Temaların kendisi (`?tema=`, `?kapak=`, `?renk=`) çalışmaya devam eder; yalnız onlara götüren sayfa yayında değildir.

@@ -1,7 +1,8 @@
 """Yerel geliştirme sunucusu: http://127.0.0.1:8780
 
   /api/katalog, /api/durum  -> api/katalog.py ve api/durum.py'deki handler sınıflarının do_GET'i (Vercel ile aynı kod)
-  diğer her yol              -> site/ klasöründen statik dosya
+  diğer her yol              -> site/ klasöründen statik dosya; orada yoksa arsiv-tasarim/ (yayından çıkarılan tasarım arşivi:
+                                yalnız yerelde, http://127.0.0.1:PORT/tasarimlar.html)
 
 Proje kökünde .env varsa (SHOPIFY_SHOP=…, SHOPIFY_CLIENT_ID=…, SHOPIFY_CLIENT_SECRET=…) yüklenir; değerler yazılmaz.
 Ayar yoksa katalog veri/yedek/urunler.json ile çalışır.
@@ -10,6 +11,7 @@ Ayar yoksa katalog veri/yedek/urunler.json ile çalışır.
 """
 import functools
 import importlib.util
+import os
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -46,6 +48,17 @@ def main(argv):
                 return False
             sinif.do_GET(self)   # Vercel'deki handler ile aynı fonksiyon
             return True
+
+        def translate_path(self, path):
+            yol = super().translate_path(path)
+            if not os.path.exists(yol):   # yayında olmayan tasarım arşivi (arsiv-tasarim/) yerelde aynı adresle açılır
+                try:
+                    ek = (ROOT / "arsiv-tasarim" / os.path.relpath(yol, self.directory)).resolve()
+                    if ek.exists() and (ROOT / "arsiv-tasarim").resolve() in ek.parents:
+                        return str(ek)
+                except ValueError:
+                    pass
+            return yol
 
         def do_GET(self):
             if not self._api():

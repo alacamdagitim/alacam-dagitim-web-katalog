@@ -83,8 +83,7 @@ ad: `Katalog`, bağlantı: `https://KATALOG-ADRESI/` › **Kaydet**.
 | `https://KATALOG-ADRESI/katalog.pdf` | Hazır katalog PDF'i (katalog değiştikçe kendiliğinden yeniden üretilir, telefonda doğrudan iner; "PDF indir" düğmesi bunu açar) |
 | `https://KATALOG-ADRESI/index.html?yazdir=1` | Yazdırma / PDF olarak kaydetme sayfası (`?tema=` / `?kapak=` / `?renk=` verilmiş tasarımlarda "PDF indir" bunu açar) |
 | `https://KATALOG-ADRESI/?tema=klasik` | Kataloğu başka bir tasarımla açar: `atmosfer` (varsayılan), `secki`, `satir`, `urunkarti`, `yatay` (yatay sayfa), `canli`, `klasik`, `vitrin`, `gorsel` (liste görünümünde `liste.html?tema=klasik`; gömülü kodda `?gomulu=1&tema=klasik`) |
-| `https://KATALOG-ADRESI/?kapak=serit&renk=gecis` | Kapak (`atmosfer`, `sade`, `serit`, `kartlar`) ve renk (`marka`, `sakin`, `gecis`, `canli`) seçimi; her temayla birleşir, gömülü (`?gomulu=1&…`) ve baskı (`?yazdir=1&…`) kipinde de geçer. Seçenekleri yan yana görmek için `tasarimlar.html` |
-| `https://KATALOG-ADRESI/tasarimlar.html` | Tasarım arşivi: denenen temalar ve kapaklar (kapak, bant açılışı, içerik, sipariş sayfası) |
+| `https://KATALOG-ADRESI/?kapak=serit&renk=gecis` | Kapak (`atmosfer`, `sade`, `serit`, `kartlar`) ve renk (`marka`, `sakin`, `gecis`, `canli`) seçimi; her temayla birleşir, gömülü (`?gomulu=1&…`) ve baskı (`?yazdir=1&…`) kipinde de geçer. |
 
 Varsayılan tasarım `veri/kaynak/tasarim.json` dosyasında (`"varsayilan": "atmosfer"`), iletişim bilgileri
 `veri/kaynak/iletisim.json` dosyasında durur; ikisi de elle düzenlenebilir.
