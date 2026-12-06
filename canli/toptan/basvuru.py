@@ -1,0 +1,167 @@
+"""?i=basvuru: şirketi olmayan (tanimsiz) müşterinin toptan başvurusu Shopify'a düşer; sahibin onayı = katalog ataması.
+
+write_companies (ya da write_customers) yetkisi varsa: şirket + konum oluşturulur (katalogsuz), giriş yapan müşteri kişi
+olarak atanır; başvuran bekliyor olur, sahip Shopify yönetiminde kataloğu atayınca toptan olur. Yetki yoksa ya da şirket
+kesin olarak oluşturulamazsa: tek özel satırlı (0 TL "Toptan başvurusu") taslak sipariş; etiketler "Dijital Katalog",
+"Toptan Başvurusu", "basvuru-<uuid>", "basvuru-e-<e-posta özeti>". Tarayıcı iki durumda da aynı yanıtı görür.
+E-posta başına tek başvuru: şirket kişisi varsa (durum bekliyor) ya da o e-postanın etiketli taslağı varsa yeniden
+oluşturulmaz, yine "alindi" döner.
+"""
+import re
+import threading
+
+from canli.toptan import koruma, ortak
+from canli.toptan.koruma import Hata
+from canli.toptan.magaza import gid
+from canli.toptan.ortak import Belirsiz
+
+# alan: (en çok, zorunlu, çok satır)
+ALANLAR = {"firma": (160, True, False), "ad": (80, True, False), "soyad": (80, True, False),
+           "telefon": (25, True, False), "vergi_dairesi": (80, False, False), "vergi_no": (11, True, False),
+           "il": (60, True, False), "ilce": (60, False, False), "adres": (300, True, True),
+           "posta_kodu": (5, False, False), "isletme_turu": (80, False, False), "not": (1000, False, True)}
+_alindi = {}              # e-posta özeti -> "alindi" | "suruyor"
+_kilit = threading.Lock()
+
+
+def dogrula(govde):
+    """-> temiz alanlar; hatalıysa Hata(400, gecersiz, alanlar={alan: ileti})."""
+    if govde.get("web") not in (None, ""):                  # görünmeyen bot tuzağı
+        raise Hata(400, "gecersiz", "Başvuru gönderilemedi. Sayfayı yenileyip yeniden deneyin.")
+    talep = koruma.uuid4(govde.get("talep"))
+    d, hatalar = {"talep": talep}, {}
+    for ad, (en_cok, zorunlu, cok) in ALANLAR.items():
+        try:
+            d[ad] = koruma.metin(govde.get(ad), en_cok + (4 if ad in ("vergi_no", "posta_kodu") else 0), zorunlu, cok)
+        except ValueError as e:
+            hatalar[ad] = "zorunlu alan" if str(e) == "zorunlu" else str(e)
+    if d.get("vergi_no") is not None:
+        vn = re.sub(r"\s", "", d["vergi_no"])
+        if re.fullmatch(r"\d{10,11}", vn):
+            d["vergi_no"] = vn
+        else:
+            hatalar["vergi_no"] = "10 ya da 11 rakam olmalı"
+    if d.get("telefon") is not None:
+        rakam = re.sub(r"\D", "", d["telefon"])
+        if not re.fullmatch(r"\+?[\d\s().-]+", d["telefon"]) or not 10 <= len(rakam) <= 15:
+            hatalar["telefon"] = "geçerli bir telefon numarası girin"
+    if d.get("posta_kodu") is not None:
+        pk = re.sub(r"\s", "", d["posta_kodu"])
+        if re.fullmatch(r"\d{5}", pk):
+            d["posta_kodu"] = pk
+        else:
+            hatalar["posta_kodu"] = "5 rakam olmalı"
+    liste = govde.get("liste")
+    d["liste"] = []
+    if liste not in (None, []):
+        if not isinstance(liste, list) or len(liste) > 50:
+            hatalar["liste"] = "en çok 50 satır"
+        else:
+            for x in liste:
+                try:
+                    if not isinstance(x, dict):
+                        raise ValueError
+                    d["liste"].append({"ad": koruma.metin(x.get("ad"), 200, True), "kod": koruma.metin(x.get("kod"), 60),
+                                       "adet": koruma.adet(x.get("adet"), 1_000_000)})
+                except (ValueError, Hata):
+                    hatalar["liste"] = "liste okunamadı"
+                    break
+    if hatalar:
+        raise Hata(400, "gecersiz", "Başvuru bilgilerini kontrol edin.", ek={"alanlar": hatalar})
+    return d
+
+
+def tel_e164(tel):
+    """Türkiye numarasını Shopify'ın beklediği +90… biçimine çevirir; çevrilemezse '+' ile rakamlar."""
+    r = re.sub(r"\D", "", tel or "")
+    if len(r) == 11 and r.startswith("0"):
+        r = "90" + r[1:]
+    elif len(r) == 10 and r[0] in "2345":
+        r = "90" + r
+    return "+" + r
+
+
+def notu(d, ot):
+    s = ["Toptan başvurusu (Dijital Katalog)", "",
+         "Firma: %s" % d["firma"], "Yetkili: %s %s" % (d["ad"], d["soyad"]), "E-posta: %s (doğrulanmış giriş)" % ot["e"],
+         "Telefon: %s" % d["telefon"]]
+    for etiket, alan in (("İşletme türü", "isletme_turu"), ("Vergi dairesi", "vergi_dairesi"), ("Vergi no", "vergi_no")):
+        if d.get(alan):
+            s.append("%s: %s" % (etiket, d[alan]))
+    s.append("Adres: %s" % d["adres"].replace("\n", ", "))
+    s.append("İlçe / İl: %s" % " / ".join(x for x in (d.get("ilce"), d["il"]) if x))
+    if d.get("posta_kodu"):
+        s.append("Posta kodu: %s" % d["posta_kodu"])
+    if d.get("not"):
+        s += ["", "Not:", d["not"]]
+    if d["liste"]:
+        s += ["", "Sipariş listesi (%d kalem):" % len(d["liste"])]
+        s += ["- %d × %s%s" % (x["adet"], x["ad"], (" (%s)" % x["kod"]) if x.get("kod") else "") for x in d["liste"]]
+    s += ["", "Talep kodu: %s" % d["talep"], "Müşteri no: %s" % ot["c"],
+          "Onay: Shopify yönetiminde bu şirkete toptan kataloğu atayın."]
+    return "\n".join(s)[:4000]
+
+
+def kayit(d, ot):
+    """Arka uca giden başvuru: şirket girdisi ve yedek taslak girdisi birlikte (arka uç yetkiye göre seçer)."""
+    n = notu(d, ot)
+    ozet = ortak.eposta_ozeti(ot["e"])
+    adres = {"address1": d["adres"].replace("\n", ", ")[:255], "city": d["il"], "countryCode": "TR",
+             "phone": tel_e164(d["telefon"]), "recipient": d["firma"], "firstName": d["ad"], "lastName": d["soyad"]}
+    if d.get("ilce"):
+        adres["address2"] = d["ilce"]
+    if d.get("posta_kodu"):
+        adres["zip"] = d["posta_kodu"]
+    konum = {"name": "%s · %s" % (d["firma"], d["il"]), "phone": tel_e164(d["telefon"]), "shippingAddress": adres,
+             "billingSameAsShipping": True, "taxRegistrationId": d["vergi_no"], "note": n}
+    return {
+        "talep": d["talep"], "musteri_id": str(ot["c"]), "eposta": ot["e"], "not": n,
+        "sirket_girdisi": {"company": {"name": d["firma"], "note": n, "externalId": "basvuru-%s" % d["talep"]},
+                           "companyLocation": konum},
+        "taslak_girdisi": {
+            "lineItems": [{"title": "Toptan başvurusu", "quantity": 1, "requiresShipping": False, "taxable": False,
+                           "originalUnitPriceWithCurrency": {"amount": "0.00", "currencyCode": "TRY"}}],
+            "tags": ["Dijital Katalog", "Toptan Başvurusu", "basvuru-%s" % d["talep"], "basvuru-e-%s" % ozet],
+            "note": n, "email": ot["e"], "purchasingEntity": {"customerId": gid("Customer", ot["c"])},
+            "customAttributes": [{"key": "talep_kodu", "value": d["talep"]}, {"key": "basvuru", "value": "toptan"},
+                                 {"key": "musteri", "value": str(ot["c"])}]},
+    }
+
+
+def basvur(arka, ot, govde, sinir=lambda: None):
+    """-> (http durumu, gövde, oturum bekliyor olmalı mı). sinir(): istek hakkı, gövde doğrulandıktan sonra alınır."""
+    if ot.get("d") == "toptan":
+        raise Hata(409, "zaten_toptan", "Hesabınızda toptan fiyatlar zaten açık.")
+    d = dogrula(govde)
+    sinir()
+    if ot.get("d") == "bekliyor":
+        return 201, {"durum": "alindi"}, True
+    ozet = ortak.eposta_ozeti(ot["e"])
+    with _kilit:
+        o = _alindi.get(ozet)
+        if o == "suruyor":
+            raise Hata(429, "suruyor", "Başvuru gönderiliyor, lütfen bekleyin.", bekle=3)
+        if o == "alindi":
+            return 201, {"durum": "alindi"}, True
+        _alindi[ozet] = "suruyor"
+    try:
+        try:
+            var = arka.basvuru_var(ot["e"])
+        except Exception:  # noqa: BLE001 — okunamazsa da başvuru alınır (tek kayıt kuralı süreç içinde korunur)
+            var = False
+        if not var:
+            arka.basvuru_kaydet(kayit(d, ot))
+    except Belirsiz:
+        with _kilit:
+            _alindi.pop(ozet, None)
+        raise Hata(503, "sonuc_belirsiz", "Başvurunuz alınmış olabilir; birkaç dakika sonra sayfayı yenileyin. "
+                   "Yeniden göndermeniz gerekirse aynı başvuru ikinci kez oluşturulmaz.", bekle=30) from None
+    except BaseException:
+        with _kilit:
+            _alindi.pop(ozet, None)
+        raise
+    with _kilit:
+        if len(_alindi) > 10_000:
+            _alindi.clear()
+        _alindi[ozet] = "alindi"
+    return 201, {"durum": "alindi"}, True

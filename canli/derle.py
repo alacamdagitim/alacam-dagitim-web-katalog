@@ -9,6 +9,8 @@
   ana(veri, tema, renk), arama(veri), liste_css(veri, tema, renk), iletisim(veri), temalar(), secenekler()
 Tema / kapak / renk verilmezse ya da bilinmiyorsa varsayılan seçim (scripts/katalog_uret.py, veri/kaynak/tasarim.json). Her
 (tema, kapak, renk) bileşimi ayrı önbelleklenir.
+fiyat=True (istekte ?f=1): fiyatlı düzen (kitap, ornek, ana, bant, liste_css): satırlı tablolarda boş fiyat sütunu, tek ürün
+satırında fiyat yeri, matris yok. Fiyatın kendisini içermez; herkese açık düzenle aynı biçimde önbelleklenir, anahtarı ayrıdır.
 
 Üreticiler (iş B) henüz yoksa ya da hata verirse küçük bir yedek üretici devreye girer; hiçbir fonksiyon
 istisna fırlatmaz. Gizli değerler hiçbir çıktıya yazılmaz.
@@ -376,9 +378,16 @@ def tasarim(tema=None, kapak=None, renk=None):
         return {"tema": tema_adi(tema), "kapak": "", "renk": ""}
 
 
-def anahtar(tema=None, kapak=None, renk=None):
+def anahtar(tema=None, kapak=None, renk=None, fiyat=False):
     c = tasarim(tema, kapak, renk)
-    return "%s|%s|%s" % (c["tema"], c["kapak"], c["renk"])
+    return "%s|%s|%s" % (c["tema"], c["kapak"], c["renk"]) + ("|f" if fiyat else "")
+
+
+def urun_kimlikleri(veri):
+    """Shopify ürün kimlikleri (eşitleme kaydının anahtarları): üretici bunları varyant kimliği (data-v) saymaz. Yoksa boş."""
+    e = veri.get("esitleme") if isinstance(veri, dict) else None
+    u = e.get("urunler") if isinstance(e, dict) else None
+    return frozenset(str(k) for k in u) if isinstance(u, dict) else frozenset()
 
 
 def secenekler():
@@ -397,18 +406,20 @@ def temalar():
         return [{"ad": "canli", "baslik": "Canlı", "aciklama": "", "varsayilan": True}]
 
 
-def kitap(veri, tema=None, kapak=None, renk=None):
-    """-> {meta, html, css, sayfa_sayisi, dizin, aileler, tema, kapak, renk, …}"""
+def kitap(veri, tema=None, kapak=None, renk=None, fiyat=False):
+    """-> {meta, html, css, sayfa_sayisi, dizin, aileler, tema, kapak, renk, …}. fiyat=True: fiyatlı düzen (ayrı önbellek)."""
     y = yapi(veri)
     c = tasarim(tema, kapak, renk)
     ad = c["tema"]
+    fiyat = bool(fiyat)
 
     def uret():
         fn = _uretici("katalog_uret", "kitap_uret")
         sonuc, uyari = None, None
         if fn is not None:
             try:
-                sonuc = fn(y, veri["urunler"], gorsel="cdn", tema=ad, kapak=c["kapak"] or None, renk=c["renk"] or None)
+                sonuc = fn(y, veri["urunler"], gorsel="cdn", tema=ad, kapak=c["kapak"] or None, renk=c["renk"] or None,
+                           urun_kimlikleri=urun_kimlikleri(veri), **({"fiyat": True} if fiyat else {}))
                 if not isinstance(sonuc, dict) or not isinstance(sonuc.get("html"), str):
                     raise ValueError("kitap_uret biçimi")
             except Exception as e:  # noqa: BLE001
@@ -422,7 +433,7 @@ def kitap(veri, tema=None, kapak=None, renk=None):
         return sonuc
     # sayfalar veri sürümüne göre önbelleklenir; meta (kaynak, zaman) her istekte o anki veriden yazılır:
     # yedek kopya ile Shopify verisi aynı sürümdeyse önbellekteki "yedek" damgası canlı yanıta taşınmaz
-    sonuc = dict(_onbellekli("kitap:%s|%s|%s" % (ad, c["kapak"], c["renk"]), veri, uret))
+    sonuc = dict(_onbellekli("kitap:%s|%s|%s" % (ad, c["kapak"], c["renk"]) + ("|f" if fiyat else ""), veri, uret))
     uyari = sonuc.pop("_uyari", None)
     m = _meta(veri, y)
     m["sayfa_sayisi"] = sonuc.get("sayfa_sayisi")
@@ -455,10 +466,10 @@ def kitap_onbellekte(veri, tema=None, kapak=None, renk=None):
         return None
 
 
-def ornek(veri, tema=None, kapak=None, renk=None):
+def ornek(veri, tema=None, kapak=None, renk=None, fiyat=False):
     """Tasarım karşılaştırması: kitabın kapak, bant açılışı, içerik ve sipariş sayfaları (tam kitaptan, önbellekli)."""
     import re
-    k = kitap(veri, tema, kapak, renk)
+    k = kitap(veri, tema, kapak, renk, fiyat)
     o = k.get("ornek") if isinstance(k.get("ornek"), dict) else {}
     sayfalar = {}
     for sec in re.findall(r'<section class="sayfa[^>]*>.*?</section>(?=<section class="sayfa|$)', k.get("html") or "", re.S):
@@ -478,36 +489,38 @@ def ornek(veri, tema=None, kapak=None, renk=None):
             "html": "".join(sayfalar[n] for n in sorted({n for _a, n in secim}))}
 
 
-def _site(veri, tema=None, renk=None):
+def _site(veri, tema=None, renk=None, fiyat=False):
     y = yapi(veri)
     c = tasarim(tema, None, renk)
     ad = c["tema"]
+    fiyat = bool(fiyat)
 
     def uret():
         fn = _uretici("web_uret", "site_uret")
         if fn is not None:
             try:
-                s = fn(y, veri["urunler"], tema=ad, renk=c["renk"] or None)
+                s = fn(y, veri["urunler"], tema=ad, renk=c["renk"] or None, urun_kimlikleri=urun_kimlikleri(veri),
+                       **({"fiyat": True} if fiyat else {}))
                 if isinstance(s, dict) and isinstance(s.get("ana"), str):
                     return s
             except Exception:  # noqa: BLE001
                 pass
         return _yedek_site(y, veri["urunler"])
-    return _onbellekli("site:%s|%s" % (ad, c["renk"]), veri, uret)
+    return _onbellekli("site:%s|%s" % (ad, c["renk"]) + ("|f" if fiyat else ""), veri, uret)
 
 
-def bant(veri, n, tema=None, renk=None):
+def bant(veri, n, tema=None, renk=None, fiyat=False):
     """n: 1–8 -> harf bandının liste görünümü parçası; böyle bir bant yoksa None."""
     try:
         key = "bant-%d" % int(str(n).replace("bant-", ""))
     except ValueError:
         return None
-    v = _site(veri, tema, renk).get(key)
+    v = _site(veri, tema, renk, fiyat).get(key)
     return v if isinstance(v, str) else None
 
 
-def ana(veri, tema=None, renk=None):
-    return _site(veri, tema, renk).get("ana") or ""
+def ana(veri, tema=None, renk=None, fiyat=False):
+    return _site(veri, tema, renk, fiyat).get("ana") or ""
 
 
 def arama(veri):
@@ -517,8 +530,8 @@ def arama(veri):
     return a if isinstance(a, str) else "[]"
 
 
-def liste_css(veri, tema=None, renk=None):
-    return _site(veri, tema, renk).get("css") or ""
+def liste_css(veri, tema=None, renk=None, fiyat=False):
+    return _site(veri, tema, renk, fiyat).get("css") or ""
 
 
 def iletisim(veri):

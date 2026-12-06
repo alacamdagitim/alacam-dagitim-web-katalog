@@ -19,6 +19,11 @@
       "maxDuration": 10,
       "includeFiles": "{canli/**,veri/yedek/**}",
       "excludeFiles": "{site/**,marka/**,scripts/**}"
+    },
+    "api/toptan.py": {
+      "maxDuration": 30,
+      "includeFiles": "{canli/**,veri/yedek/**}",
+      "excludeFiles": "{site/**,marka/**,scripts/**,canli/toptan/SOZLESME.md,canli/sablon_kitap.html}"
     }
   },
   "headers": [
@@ -94,6 +99,10 @@
     {
       "source": "/llms.txt",
       "destination": "/api/katalog?p=llms"
+    },
+    {
+      "source": "/toptan/donus",
+      "destination": "/api/toptan?i=donus"
     }
   ]
 }

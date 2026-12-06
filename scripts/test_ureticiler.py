@@ -718,7 +718,9 @@ def atmosfer_v2_kontrolleri(out):
 # tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
 TARAYICI_TASARIMLARI = (list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK] +
                         ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["atmosfer|atmosfer|sakin", "atmosfer|raf|marka", "atmosfer|cerceve|sakin", "secki|atmosfer|sakin", "yatay|serit|marka", "yatay|kartlar|marka",
-                                                                             "urunkarti|serit|marka", "satir|kartlar|sakin"])
+                                                                             "urunkarti|serit|marka", "satir|kartlar|sakin"] +
+                        # fiyatlı düzen (?f=1): fiyat sütunu ve fiyat yeri ile de taşma yok
+                        ["atmosfer+fiyat", "klasik+fiyat"])
 
 
 def tarayici_denetimi(out):
@@ -753,11 +755,11 @@ def tarayici_denetimi(out):
         for tema in TARAYICI_TASARIMLARI:
             for vad, y, ur in (veriler if "|" not in tema else veriler[:1]):
                 t0 = time.time()
-                tm, kp, rn = tasarim_parca(tema)
-                r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tm, kapak=kp, renk=rn)
+                tm, kp, rn = tasarim_parca(tema.replace("+fiyat", ""))
+                r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tm, kapak=kp, renk=rn, fiyat=tema.endswith("+fiyat"))
                 doc = ('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>' + r["css"] + ku.CSS_BELGE + '</style></head><body>' +
                        r["html"] + '<script src="/qrcode.min.js"></script><script src="/zemin.js"></script><script>' + ku.JS + '</script></body></html>')
-                f = tmp / ("k-%s.html" % tema.replace("|", "-"))
+                f = tmp / ("k-%s.html" % tema.replace("|", "-").replace("+", "-"))
                 f.write_text(doc, encoding="utf-8")
                 prof = tmp / ".profil"
                 res = subprocess.run([chrome, *CHROME_EK, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(prof),
@@ -1173,6 +1175,124 @@ def gorsel_olcum_testi(out):
     out.append(("görsel ölçüm · artımlı yenileme", "ek", 0, round(time.time() - t0, 2), len(c_g["temiz"]), hatalar))
 
 
+FY_SINIF = re.compile(r'class="(?:[^"]*\s)?fy(?:\s[^"]*)?"')
+LT_TABLO = re.compile(r'<table class="(lt(?: [^"]*)?)">(.*?)</table>', re.S)
+
+
+def _lt_tablolari(h):
+    """-> [(sınıf, thead'in son satırı, [(tr öznitelikleri, tr içi)])]: satırlı / matris tabloları (tr.sg hariç)."""
+    out_ = []
+    for m in LT_TABLO.finditer(h):
+        th = re.search(r"<thead>(.*?)</thead>", m.group(2), re.S)
+        son = re.findall(r"<tr[^>]*>(.*?)</tr>", th.group(1), re.S)[-1] if th else ""
+        tb = re.search(r"<tbody>(.*?)</tbody>", m.group(2), re.S)
+        satir = [(a, b) for a, b in re.findall(r"<tr([^>]*)>(.*?)</tr>", tb.group(1) if tb else "", re.S)
+                 if not re.search(r'class="sg[ "]', a)]
+        out_.append((m.group(1), son, satir))
+    return out_
+
+
+def fiyat_duzeni_testi(out):
+    """Toptan fiyat yeri. Herkese açık düzen: sipariş verilebilen her öğe (satırlı tablo satırı, matris hücresi, tek ürün satırı) varyant
+    kimliğini taşır (data-v; kimlik kümesi = girdideki satırlar), fy sınıflı öğe ve CSS kuralı yok. Fiyatlı düzen (fiyat=True): her
+    satırlı tablonun başlığında th.fy "Fiyat" ve her satırında bağlantı okundan hemen önce BOŞ td.fy (data-v satırınkiyle aynı),
+    matris yok, her tek ürün satırında span.fy; önbellek anahtarları ayrı. Varyant kimliği kuralı (Ctx.varyant)."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from canli import derle
+    t0 = time.time()
+    hatalar = []
+    kimlikler = {str(r.get("id")) for p in URUNLER for r in (p.get("rows") or []) if isinstance(r, dict)}
+    sayi = {}
+    for tema in (None, "klasik"):
+        ad = tema or "varsayılan"
+        acik = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema=tema)
+        fy = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema=tema, fiyat=True)
+        sa = wu.site_uret(YAPI, URUNLER, tema=tema)
+        sf = wu.site_uret(YAPI, URUNLER, tema=tema, fiyat=True)
+        acik_parca = [("kitap", acik["html"])] + [("liste " + k, v) for k, v in sa.items() if k == "ana" or k.startswith("bant-")]
+        fy_parca = [("kitap", fy["html"])] + [("liste " + k, v) for k, v in sf.items() if k == "ana" or k.startswith("bant-")]
+        # herkese açık: fy yok, data-v her öğede
+        for yer, h in acik_parca:
+            if FY_SINIF.search(h):
+                hatalar.append("%s · %s: herkese açık düzende fy sınıflı öğe" % (ad, yer))
+        if ".fy" in acik["css"] or ".fy" in sa["css"]:
+            hatalar.append("%s: herkese açık CSS'te .fy kuralı" % ad)
+        for gorunum, parcalar in (("kitap", acik_parca[:1]), ("liste", acik_parca[1:])):
+            h = "".join(x for _y, x in parcalar)
+            eksik = 0
+            for _cls, _son, satirlar in _lt_tablolari(h):
+                eksik += sum(1 for a, _b in satirlar if "data-v=" not in a and 'class="mc"' not in _b)
+            eksik += len(re.findall(r'<td class="mc"><a', h))
+            eksik += len(re.findall(r'<(?:div class="blk (?:dar )?fam fam--s|article class="fm fm--s")(?:(?!data-v=)[^>])*>', h))
+            gorulen = set(re.findall(r' data-v="([0-9]+)"', h))
+            if eksik:
+                hatalar.append("%s · %s: data-v taşımayan sipariş öğesi %d" % (ad, gorunum, eksik))
+            if tema is None and gorulen != kimlikler:
+                hatalar.append("%s · %s: data-v kümesi girdiden farklı (eksik %d, fazla %d)" % (ad, gorunum, len(kimlikler - gorulen),
+                                                                                         len(gorulen - kimlikler)))
+            sayi[(ad, gorunum)] = len(gorulen)
+        # fiyatlı: her satırlı tabloda başlık ve boş hücre, matris yok, tek ürün satırında fiyat yeri
+        for yer, h in fy_parca:
+            n_tablo = n_satir = 0
+            for cls, son, satirlar in _lt_tablolari(h):
+                if "lt--mx" in cls or " mx" in cls:
+                    hatalar.append("%s · %s: fiyatlı düzende matris" % (ad, yer))
+                    continue
+                n_tablo += 1
+                if son and not re.search(r'<th class="fy" scope="col">Fiyat</th><th (?:class="go"|scope="col" class="go")', son):
+                    hatalar.append("%s · %s: fiyat başlığı yok ya da yerinde değil: %s" % (ad, yer, son[-160:]))
+                for a, b in satirlar:
+                    n_satir += 1
+                    hucre = re.findall(r'<td class="fy"([^>]*)>(.*?)</td>', b, re.S)
+                    v = re.search(r'data-v="([0-9]+)"', a)
+                    if len(hucre) != 1 or not re.search(r'<td class="fy"[^>]*></td><td class="go"', b):
+                        hatalar.append("%s · %s: satırda fiyat hücresi %d (okun önünde değil): %s" % (ad, yer, len(hucre), b[-120:]))
+                    elif hucre[0][1]:
+                        hatalar.append("%s · %s: fiyat hücresi boş değil" % (ad, yer))
+                    elif (re.search(r'data-v="([0-9]+)"', hucre[0][0]) or v) and (
+                            (re.search(r'data-v="([0-9]+)"', hucre[0][0]) or [None, None])[1] != (v.group(1) if v else None)):
+                        hatalar.append("%s · %s: fiyat hücresinin data-v'si satırınkinden farklı" % (ad, yer))
+            tek = len(re.findall(r'<(?:div class="blk (?:dar )?fam fam--s|article class="fm fm--s")', h))
+            tek_fy = len(re.findall(r'<span class="fy"(?: data-v="[0-9]+")?></span>', h))
+            if tek != tek_fy:
+                hatalar.append("%s · %s: tek ürün satırı %d, fiyat yeri %d" % (ad, yer, tek, tek_fy))
+            if yer == "kitap":
+                sayi[(ad, "fiyatlı tablo")] = n_tablo
+                sayi[(ad, "fiyatlı satır")] = n_satir
+        if ".lt td.fy" not in fy["css"] or ".lt td.fy" not in sf["css"]:
+            hatalar.append("%s: fiyatlı CSS'te .fy kuralı yok" % ad)
+        if (fy.get("yedek_cizim") or {}).get("toplam"):
+            hatalar.append("%s: fiyatlı kitapta yedek çizim %s" % (ad, fy["yedek_cizim"]))
+        sayi[(ad, "sayfa")] = "%d -> %d" % (acik["sayfa_sayisi"], fy["sayfa_sayisi"])
+    # varyant kimliği kuralı: yalnız rakam, Shopify verisi, normalleştirme yedeği değil, ürün kimliği değil
+    ur = [{"handle": "a", "source": "shopify", "rows": [{"id": "111"}, {"id": "gid-x"}]}, {"handle": "b", "source": "yedek", "rows": [{"id": "222"}]},
+          {"handle": "c", "source": "shopify", "_hata": "normalleştirme", "rows": [{"id": "333"}]},
+          {"handle": "d", "source": "shopify", "rows": [{"id": "444"}]}]
+    ctx = ku.Ctx({"bolumler": []}, ur, urun_kimlikleri={"444"})
+    got = [ctx.varyant({"id": k}) for k in ("111", "gid-x", "222", "333", "444", "999")]
+    if got != ["111", None, None, None, None, None]:
+        hatalar.append("Ctx.varyant: %s" % got)
+    # önbellek anahtarları ayrı
+    if derle.anahtar() == derle.anahtar(fiyat=True) or not derle.anahtar(fiyat=True).endswith("|f"):
+        hatalar.append("derle.anahtar fiyatlı düzeni ayırmıyor")
+    v = {"urunler": URUNLER, "kaynak": "yedek", "surum": "test-fiyat-1"}
+    try:
+        k1, k2 = derle.kitap(v), derle.kitap(v, fiyat=True)
+        n = next(i for i in range(1, 9) if derle.bant(v, i) is not None)
+        s1, s2 = derle.bant(v, n), derle.bant(v, n, fiyat=True)
+        anah = [k for k in derle._onbellek if k[1] == "test-fiyat-1"]
+        if len([k for k in anah if k[0].startswith("kitap:")]) != 2 or len([k for k in anah if k[0].startswith("site:")]) != 2:
+            hatalar.append("derle önbelleği: %s" % anah)
+        if FY_SINIF.search(k1["html"] + s1) or not FY_SINIF.search(k2["html"]) or not FY_SINIF.search(s2):
+            hatalar.append("derle: fiyatlı / herkese açık düzen karıştı")
+    finally:
+        for k in [k for k in derle._onbellek if k[1] == "test-fiyat-1"]:
+            derle._onbellek.pop(k, None)
+    out.append(("fiyat yeri (data-v, ?f=1)", "ek", sayi.get(("varsayılan", "sayfa"), 0), round(time.time() - t0, 2),
+                "%s/%s" % (sayi.get(("varsayılan", "fiyatlı tablo")), sayi.get(("varsayılan", "fiyatlı satır"))), hatalar))
+
+
 def katalog_yili_testi(out):
     """T9: katalog yılı tasarim.json > katalog_yili'dan; yoksa İstanbul saatiyle Ekim–Aralık'ta gelecek yıl. Kitapta ve liste
     görünümünde yıl elle yazılmaz (başka bir yıl verilince 2027 hiçbir yerde kalmaz)."""
@@ -1228,6 +1348,10 @@ def main():
         satir_kumesi_testi(out)
     except Exception as ex:
         out.append(("satır kümesi", "kitap", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        fiyat_duzeni_testi(out)
+    except Exception as ex:
+        out.append(("fiyat yeri", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         katalog_yili_testi(out)
     except Exception as ex:

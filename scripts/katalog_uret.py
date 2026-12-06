@@ -177,6 +177,9 @@ COL_CASE_UNIT = 18.0
 COL_BOXDIM = 22.0         # Koli ebatı cm
 COL_BOXKG = 12.0          # Koli kg
 COL_BARCODE = 25.0        # Barkod
+# Toptan fiyat sütunu (yalnız fiyatlı düzende, ?f=1): "123.456,78 TL" tablo yazısıyla (2,4 mm, %87, 600: 14,3 mm) + iç boşluk
+# 2,4 mm = 16,7 mm. Hücre boş gelir; fiyatı görüntüleyici yazar. Tek ürün satırında fiyat yeri de bu genişlikte ayrılır.
+COL_PRICE = 17.0
 COL_LABEL_MIN = 42.0      # etiket sütunu en az
 COL_SPEC_MIN, COL_SPEC_MAX = 11.0, 34.0
 COL_TEXT_MAX = 26.0      # metin teknik sütunu (renk, materyal…) en çok; taşan kısım üç noktayla kesilir
@@ -616,7 +619,8 @@ TEMALAR = {
                    "dolgu_sutun": 6, "dolgu_satir": 4},
     },
 }
-TEMA_SU = {"ad": "canli", "t": TEMALAR["canli"], "iletisim": None, "kapak": "canli", "renk": "canli", "palet": PALETLER["canli"]}
+TEMA_SU = {"ad": "canli", "t": TEMALAR["canli"], "iletisim": None, "kapak": "canli", "renk": "canli", "palet": PALETLER["canli"],
+           "fiyat": False}
 _TEMA_KILIT = threading.RLock()
 _TASARIM = {"mtime": None, "veri": {}}
 
@@ -709,8 +713,9 @@ def secenekler():
 
 
 @contextlib.contextmanager
-def tema_baglami(ad, kapak=None, renk=None):
-    """Üretim süresince temanın ölçülerini (modül sabitleri), kapağını ve renk paletini etkin kılar; çıkışta geri alır."""
+def tema_baglami(ad, kapak=None, renk=None, fiyat=False):
+    """Üretim süresince temanın ölçülerini (modül sabitleri), kapağını ve renk paletini etkin kılar; çıkışta geri alır.
+    fiyat=True: fiyatlı düzen (toptan girişi, ?f=1): satırlı tablolarda boş fiyat sütunu, tek ürün satırında fiyat yeri, matris yok."""
     with _TEMA_KILIT:
         c = tasarim_coz(ad, kapak, renk)
         t = TEMALAR[c["tema"]]
@@ -718,7 +723,8 @@ def tema_baglami(ad, kapak=None, renk=None):
         eski = {k: g[k] for k in t["olcu"]}
         eski_su = dict(TEMA_SU)
         g.update(t["olcu"])
-        TEMA_SU.update(ad=c["tema"], t=t, iletisim=iletisim(), kapak=c["kapak"], renk=c["renk"], palet=PALETLER[c["renk"]])
+        TEMA_SU.update(ad=c["tema"], t=t, iletisim=iletisim(), kapak=c["kapak"], renk=c["renk"], palet=PALETLER[c["renk"]],
+                       fiyat=bool(fiyat))
         try:
             yield t
         finally:
@@ -729,6 +735,36 @@ def tema_baglami(ad, kapak=None, renk=None):
 
 def bayrak(k, varsayilan=None):
     return TEMA_SU["t"]["bayrak"].get(k, varsayilan)
+
+
+# ---- Toptan fiyat yeri (giriş yapan müşteri; fiyatlar sayfaya görüntüleyicide, varyant kimliğiyle yazılır)
+# Herkese açık düzen fiyat taşımaz; yalnız sipariş verilebilen her öğe varyant kimliğini taşır (data-v): satırlı tablonun satırı
+# (tr), matris hücresi (td.mc) ve tek ürün satırı (.fam--s / article.fm--s). Fiyatlı düzen (fiyat=True, ?f=1) yalnız yer açar:
+#   1. her satırlı tabloda bağlantı okundan hemen önce boş fiyat sütunu (th.fy "Fiyat", td.fy data-v); genişliği COL_PRICE, sütun
+#      sığdırma kuralına zorunlu sütun olarak girer (önce barkod düşer, sonra tablo bölünür; ikinci tablo da fiyat sütunu taşır),
+#   2. tek ürün satırında ad satırının sonunda fiyat yeri (span.fy data-v; ad kesilmesin diye yarım genişlik ölçüsüne eklenir),
+#   3. matris çizilmez: matris olacak aile satırlı tablo olur (matris hücresinde fiyata yer yok).
+# Düzen fiyatın kendisini hiçbir zaman içermez; herkese açık önbelleklenebilir.
+def fiyatli():
+    return bool(TEMA_SU.get("fiyat"))
+
+
+def fiyat_sutunu(n):
+    """Satırlı tablonun fiyat sütunu (değerleri boş; hücre görüntüleyicide dolar)."""
+    return dict(key="fy", head="Fiyat", w=COL_PRICE, cls="fy", vals=[""] * n, must=True)
+
+
+def fiyat_ekle(cols):
+    """Fiyatlı düzende sütun listesinin sonuna fiyat sütunu (bir kez); herkese açık düzende liste aynen döner."""
+    if not fiyatli() or any(c.get("key") == "fy" for c in cols):
+        return cols
+    n = max([len(c.get("vals") or []) for c in cols] + [0])
+    return list(cols) + [fiyat_sutunu(n)]
+
+
+def dv(kimlik):
+    """data-v özniteliği (varyant kimliği yoksa boş)."""
+    return ' data-v="' + kimlik + '"' if kimlik else ""
 
 
 # ---- Veriye göre kademe (sahip, 6 Aralık 2026: "2 tane veriye sahipse yarı olabilir, daha fazlaysa tam genişlik; orta
@@ -1585,9 +1621,12 @@ def alt_satir_temizle(sub, size):
 class Ctx:
     """Veri kaynakları: ürünler (handle), satırlar (id)."""
 
-    def __init__(self, yapi, products, web=False):
+    def __init__(self, yapi, products, web=False, urun_kimlikleri=None):
         self.yapi = yapi
         self.web = web            # web liste görünümü: tablo genişliği sınırı yok (bkz. Family._fit)
+        # Shopify ürün kimlikleri (eşitleme kaydından; bilinmiyorsa boş): varyantsız ürünün satırı ürün kimliğini taşır, o
+        # kimlik varyant kimliği sayılmaz (bkz. varyant)
+        self.urun_kimlikleri = frozenset(str(k) for k in (urun_kimlikleri or ()))
         products = [p for p in (products or []) if isinstance(p, dict)]
         self.products = {p.get("handle"): p for p in products if p.get("handle")}
         self.prow = {}
@@ -1624,6 +1663,21 @@ class Ctx:
 
     def product(self, row):
         return self.products.get(row.get("handle"))
+
+    def varyant(self, row):
+        """Satırın Shopify varyant kimliği (data-v) ya da None. Yalnız: kimlik ürün verisindeki bir satırın kimliği, yalnız
+        rakam, ürün Shopify verisinden (source), ürün normalleştirmede yedeğe düşmemiş (_hata; satırı varyanttan değil) ve kimlik
+        bilinen bir ürün kimliği değil (varyantsız ürünün tek satırı ürün kimliğini taşır)."""
+        if not isinstance(row, dict):
+            return None
+        k = str(row.get("id") or "")
+        pr = self.prow.get(k)
+        if pr is None or not re.fullmatch(r"[0-9]+", k) or k in self.urun_kimlikleri:
+            return None
+        p = pr[0]
+        if p.get("source") != "shopify" or p.get("_hata"):
+            return None
+        return k
 
 
 def fmt_box_dims(v):
@@ -1813,11 +1867,19 @@ def fit_split(cols, photo_w, label_min=COL_LABEL_MIN, width=None, photo_w2=0.0):
     ana tablo (stok kodu, etiket, sığan ilk teknik sütunlar) + 'Ölçü ve ambalaj' (stok kodu, etiket, kalanlar).
     width: tablo genişliği (varsayılan gövde, BODY_W; atmosfer temasının dar denemesi DAR_W)."""
     W = BODY_W if width is None else width
-    cols = [c for c in cols if c["key"] == "nm" or any(v not in (None, "") for v in c["vals"])]
+    # fiyat sütunu (fiyatlı düzen) zorunludur ve boştur: boş sütun kuralına girmez, genişliği her denemede ayrılır, her tablonun
+    # (ana ve "Ölçü ve ambalaj") sonunda, bağlantı okundan önce durur
+    fy = [c for c in cols if c["key"] == "fy"][:1]
+    fy_w = sum(c["w"] for c in fy)
+    cols = [c for c in cols if c["key"] != "fy" and (c["key"] == "nm" or any(v not in (None, "") for v in c["vals"]))]
     dropped = []
+    main_, second_, dropped_ = _fit_split(cols, photo_w, label_min, width, photo_w2, W, fy_w, dropped)
+    return main_ + fy, (second_ + fy if second_ is not None else None), dropped_
 
+
+def _fit_split(cols, photo_w, label_min, width, photo_w2, W, fy_w, dropped):
     def width_(cs, pw, lm):
-        return pw + COL_GO + sum(c["w"] for c in cs if c["w"]) + lm
+        return pw + COL_GO + fy_w + sum(c["w"] for c in cs if c["w"]) + lm
 
     if width_(cols, photo_w, label_min) > W:
         bc = next((c for c in cols if c["key"] == "barcode"), None)
@@ -2019,7 +2081,9 @@ class Family:
         return None
 
     def _fit(self, cols, photo_w, label_min=COL_LABEL_MIN):
-        """Web görünümünde sayfa genişliği sınırı yok: her zaman tek tablo, düşen sütun yok. v3: ikinci tablo da görsel sütunu taşır."""
+        """Web görünümünde sayfa genişliği sınırı yok: her zaman tek tablo, düşen sütun yok. v3: ikinci tablo da görsel sütunu taşır.
+        Fiyatlı düzende fiyat sütunu burada eklenir (her satırlı tablo bu yoldan geçer)."""
+        cols = fiyat_ekle(cols)
         if self.ctx.web:
             return fit_split(cols, -1e9, label_min)
         main, second, dropped = fit_split(cols, photo_w, label_min, photo_w2=photo_w if bayrak("satir_gorsel") == "her" else 0.0)
@@ -2371,7 +2435,8 @@ class Family:
             if not self.single_img or self.quote:
                 return "tam"
             deger = sum(yazi_w(str(a) + " " + str(v), "props") for a, v in self.single_bits) + OZELLIK_ARA * max(0, len(self.single_bits) - 1)
-            self.kademe_need = SXI + 3.0 + max(yazi_w(self.title, "sxn") + 6.0, deger)
+            # fiyatlı düzende ad satırının sonunda fiyat yeri (COL_PRICE): ad kesilmesin diye yarım genişlik ölçüsüne girer
+            self.kademe_need = SXI + 3.0 + max(yazi_w(self.title, "sxn") + 6.0 + (COL_PRICE if fiyatli() else 0.0), deger)
             return "yarim" if self.kademe_need <= YARIM_W else "tam"
         if self.layout not in ("liste", "satir") or self.dropped or not self.segs:
             return "tam"
@@ -2392,6 +2457,9 @@ class Family:
                         ad = max([yazi_w(c["head"], "th")] + [yazi_w(v or DASH, "b" if subs else "nm") for v in c["vals"]] +
                                  [yazi_w(x, "small") for x in subs]) + KADEME_PAY
                         w += ad
+                        cols.append(c)
+                    elif c["key"] == "fy":
+                        w += c["w"]                       # fiyat sütunu: içeriği sonradan gelir, genişliği sabit
                         cols.append(c)
                     else:
                         cw = icerik_w(c)
@@ -2467,6 +2535,8 @@ class Family:
         self.dar_marka = bool(b) and not t.startswith(b) and not bayrak("v3")     # v3 (H.1): marka etiketi hiç yazılmaz
         # aile başı adı 4,6 mm (1,95 mm / karakter); tek ürün satırının adı 4,0 mm (aynı oranla 1,70 mm / karakter)
         bas = (1.70 if self.layout == "single" else 1.95) * len(self.title) + ((1.5 * len(self.brand) + 4.0) if self.dar_marka else 0.0)
+        if self.layout == "single" and fiyatli():
+            bas += COL_PRICE           # ad satırının sonundaki fiyat yeri
         if bas > DAR_W - 18.0:
             return False
         if self.layout == "single":
@@ -2491,7 +2561,7 @@ class Family:
         subs = [s_ for s_ in (nm.get("subs") or []) if s_]
         if subs:
             ad_w = max(ad_w, max(len(s_) for s_ in subs) * 0.8 * CH_VAL + CELL_PAD)
-        main, second, dropped = fit_split([dict(c) for c in cols], photo_w, ad_w, width=DAR_W)
+        main, second, dropped = fit_split([dict(c) for c in fiyat_ekle(cols)], photo_w, ad_w, width=DAR_W)
         if second is not None or dropped:
             return False
         if [c["key"] for c in main] != [c["key"] for c in self.cols]:
@@ -2569,7 +2639,10 @@ def two_col_seg(items, cols, photo):
 
 
 def build_matrix(eksenler, rows, img_of, fam):
-    """A: iki ya da daha çok eksenli, en az 12 satırlı ve çapraz çarpımın ≥ %75'ini dolduran grup -> matris."""
+    """A: iki ya da daha çok eksenli, en az 12 satırlı ve çapraz çarpımın ≥ %75'ini dolduran grup -> matris.
+    Fiyatlı düzende matris yok (hücrede fiyata yer yok): grup satırlı tablo olur."""
+    if fiyatli():
+        return None
     allx = list(eksenler or [])
     if len(rows) < MATRIX_MIN_ROWS or any(len(r.get("eksen") or []) != len(allx) for r in rows):
         return None
@@ -3972,6 +4045,9 @@ def colgroup(cols, photo_w):
 def thead(cols, has_img):
     th = '<th class="im c1"></th>' if has_img else ""
     for k, c in enumerate(cols):
+        if c["key"] == "fy":
+            th += '<th class="fy" scope="col">' + e(c["head"]) + '</th>'
+            continue
         th += '<th class="' + c["cls"] + (" c1" if k == 0 and not has_img else "") + '">' + e(c["head"]) + '</th>'
     return '<thead><tr' + (' class="th2"' if baslik_h(cols) != TH_H else '') + '>' + th + '<th class="go"></th></tr></thead>'
 
@@ -4001,6 +4077,7 @@ def table_html(fam, seg, units, R):
         r = u["row"]
         i = fam.row_index[id(r)]
         href = fam.href(r)
+        vk = fam.ctx.varyant(r)
         tds = ""
         if her:
             bx = round(photo.box, 2)
@@ -4018,6 +4095,9 @@ def table_html(fam, seg, units, R):
             else:
                 tds += '<td class="im c1"></td>'
         for k, c in enumerate(cols):
+            if c["key"] == "fy":
+                tds += '<td class="fy"' + dv(vk) + '></td>'       # boş: fiyatı görüntüleyici yazar
+                continue
             v = c["vals"][i]
             cls = c["cls"] + (" c1" if k == 0 and not has_img else "") + (" bc" if c["key"] in ("barcode", "cb") else "")
             if c["key"] == "nm":
@@ -4039,7 +4119,7 @@ def table_html(fam, seg, units, R):
         if u.get("sar"):
             rc = (rc + " r2").strip()     # T3: etiket iki satıra sarar
         st = (' style="height:' + fmt_mm(u["h"]) + '"') if u.get("sar") and u["h"] > u.get("h_ilk", u["h"]) + 0.01 else ""
-        body.append('<tr' + (' class="' + rc + '"' if rc else "") + st + '>' + tds + '</tr>')
+        body.append('<tr' + dv(vk) + (' class="' + rc + '"' if rc else "") + st + '>' + tds + '</tr>')
     return ('<table class="lt"><colgroup>' + colgroup(cols, photo.col_w if has_img else 0) + '</colgroup>' + thead(cols, has_img) +
             '<tbody>' + "".join(body) + '</tbody></table>')
 
@@ -4112,7 +4192,7 @@ def matrix_html(fam, seg, units, R):
                 tds += '<td class="mc"></td>'
             else:
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
-                tds += '<td class="mc"><a href="' + e(fam.href(r)) + '">' + inner + '</a></td>'
+                tds += '<td class="mc"' + dv(fam.ctx.varyant(r)) + '><a href="' + e(fam.href(r)) + '">' + inner + '</a></td>'
         rc = ("r8" if u["h"] > ROW_H + 0.01 else "") + (" z" if bayrak("v3") and len(body) % 2 == 1 else "")
         body.append('<tr' + (' class="' + rc.strip() + '"' if rc.strip() else "") + '>' + tds + '</tr>')
     return '<table class="lt lt--mx"><colgroup>' + cg + '</colgroup>' + th + '<tbody>' + "".join(body) + '</tbody></table>'
@@ -4184,6 +4264,8 @@ def single_block(b, R):
     fam = b["fam"]
     r = fam.rows[0]
     href = fam.href(r)
+    vk = fam.ctx.varyant(r)
+    fy = ('<span class="fy"' + dv(vk) + '></span>') if fiyatli() else ""      # fiyatlı düzen: ad satırının sonunda fiyat yeri
     if bayrak("dar"):
         # atmosfer v2 (A.4): 14 mm tek ürün satırı; 11 mm görsel, ad (tek satır) + bağlantı, altında değerler, sağda 8,6 mm QR
         dar = getattr(fam, "dar", False)
@@ -4194,21 +4276,21 @@ def single_block(b, R):
             inner = (aile_kurali() + '<div class="sx sx--t' + (" vr" if vr else "") + '"><span class="sxk kare">' +
                      kare_gorsel(fam.single_img, SXI, R, r.get("handle"), "sxi") + '</span>'
                      '<div class="sxt"><div class="sxa"><a class="sxn" href="' + e(href) + '">' + e(fam.title) + '</a><a class="ar" href="' +
-                     e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></div>' +
+                     e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a>' + fy + '</div>' +
                      (props_line(fam.single_bits) if fam.single_bits else "") + '</div></div>')
-            return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
+            return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk))
         inner = ('<div class="sx sx--t' + (" vr" if vr else "") + '">' +
                  R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(SXI, SXI), handle=r.get("handle")) +
                  '<div class="sxt"><div class="sxa"><a class="sxn" href="' + e(href) + '">' + e(fam.title) + '</a><a class="ar" href="' +
-                 e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a>' + marka + '</div>' +
+                 e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a>' + marka + fy + '</div>' +
                  (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' +
                  qr(fam.qr, fam.qr_label, "qr--c" + (" qr--y" if dar else "")) + '</div>')
-        return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
+        return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk))
     inner = ('<div class="sx">' + R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(13, 13), handle=r.get("handle")) +
              '<div class="sxt"><div class="fh"><h3><a href="' + e(href) + '">' + e(fam.title) + '</a> <a class="ar" href="' + e(href) +
-             '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></h3><span class="br">' + e(fam.brand) + '</span></div>' +
+             '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></h3><span class="br">' + e(fam.brand) + '</span>' + fy + '</div>' +
              (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' + qr(fam.qr, fam.qr_label, "qr--c") + '</div>')
-    return blk("fam fam--s", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam))
+    return blk("fam fam--s", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk))
 
 
 def hero_block(b, R):
@@ -4328,9 +4410,12 @@ def fallback_block(b):
             inner = '<div class="fh"><h3>' + title + '</h3></div>'
             cls = "fam fam--d" if b.get("type") != "leaf" else "lf"
         else:
+            ctx = getattr(fam, "ctx", None)
+            vks = [ctx.varyant(r) if ctx is not None else None for r in rows]
             inner = '<table class="lt"><tbody>' + "".join(
-                '<tr><td class="sk c1">' + e(r.get("sku") or DASH) + '</td><td class="nm"><a href="' + e(with_utm(r.get("url") or SITE, "pdf")) +
-                '">' + e(label_of(r) or DASH) + '</a></td></tr>' for r in rows) + '</tbody></table>'
+                '<tr' + dv(vk) + '><td class="sk c1">' + e(r.get("sku") or DASH) + '</td><td class="nm"><a href="' + e(with_utm(r.get("url") or SITE, "pdf")) +
+                '">' + e(label_of(r) or DASH) + '</a></td>' + ('<td class="fy"' + dv(vk) + '></td>' if fiyatli() else "") + '</tr>'
+                for r, vk in zip(rows, vks)) + '</tbody></table>'
             cls = "tb"
         return blk(cls + " yedek", b.get("gap", 0), b.get("h", 0), inner, aile_attr(fam) if fam is not None else "")
     except Exception as ex:
@@ -5386,7 +5471,7 @@ def how_serit(ex, R):
             t = re.sub(r'(<th class="nm[^"]*">)', r'\1<b class="mk">2</b> ', t, count=1)
             t = re.sub(r'(<th class="(?:n|tx)">)', r'\1<b class="mk">3</b> ', t, count=1)
             tbl = tbl.replace(th.group(0), t)
-        tbl = re.sub(r'(<tr class="[^"]*\bvr\b[^"]*"><td class="[^"]*\bim\b[^"]*">)', r'\1<b class="mk mk--vr">4</b>', tbl, count=1)
+        tbl = re.sub(r'(<tr(?: data-v="[0-9]+")? class="[^"]*\bvr\b[^"]*"><td class="[^"]*\bim\b[^"]*">)', r'\1<b class="mk mk--vr">4</b>', tbl, count=1)
         fam_ad = '<p class="hs-f">' + e(fam.title) + '</p>'
     lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b_) + '</strong> ' +
                  e(c.replace("sayfanın sağında büyük görselle", "tablonun solunda büyük görselle") if bayrak("kademe") else c) +
@@ -5424,8 +5509,13 @@ def how_to_read(ctx, R, fams):
     if spec:
         hdr.append('<th class="n">' + e(spec["head"]) + '</th>')
         cg += '<col style="width:22mm">'
-    hdr += ['<th class="n"><b class="mk">3</b> Paket içi</th>', '<th class="n">Koli içi</th>', '<th class="go"><b class="mk">4</b></th>']
-    cg += '<col style="width:22mm"><col style="width:18mm"><col style="width:6mm">'
+    hdr += ['<th class="n"><b class="mk">3</b> Paket içi</th>', '<th class="n">Koli içi</th>']
+    cg += '<col style="width:22mm"><col style="width:18mm">'
+    if fiyatli():
+        hdr.append('<th class="fy" scope="col">Fiyat</th>')
+        cg += '<col style="width:' + fmt_mm(round(COL_PRICE * 2.6 / 2.4 + 0.5, 1)) + '">'     # örnek tablo 2,6 mm yazıyla (.how-ex .lt)
+    hdr.append('<th class="go"><b class="mk">4</b></th>')
+    cg += '<col style="width:6mm">'
     case_col = next(c for c in ex.cols if c["key"] == "case") if any(c["key"] == "case" for c in ex.cols) else None
     trs = ""
     for r in rows:
@@ -5434,10 +5524,13 @@ def how_to_read(ctx, R, fams):
         cells = ['<td class="sk c1">' + e(r.get("sku")) + '</td>', '<td class="nm"><a href="' + e(href) + '">' + e(label_of(r)) + '</a></td>']
         if spec:
             cells.append('<td class="n">' + e(spec["vals"][i] or DASH) + '</td>')
+        vk = ex.ctx.varyant(r)
         cells += ['<td class="n">' + e(fmt_num(r.get("packSize")) or DASH) + '</td>',
-                  '<td class="n">' + e((case_col["vals"][i] if case_col else "") or DASH) + '</td>',
-                  '<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>']
-        trs += ('<tr class="z">' if bayrak("v3") and "<tr" in trs else '<tr>') + "".join(cells) + '</tr>'
+                  '<td class="n">' + e((case_col["vals"][i] if case_col else "") or DASH) + '</td>']
+        if fiyatli():
+            cells.append('<td class="fy"' + dv(vk) + '></td>')
+        cells.append('<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>')
+        trs += ('<tr' + dv(vk) + ' class="z">' if bayrak("v3") and "<tr" in trs else '<tr' + dv(vk) + '>') + "".join(cells) + '</tr>'
     tbl = '<table class="lt lt--ex"><colgroup>' + cg + '</colgroup><thead><tr>' + "".join(hdr) + '</tr></thead><tbody>' + trs + '</tbody></table>'
     img = ex.head_imgs[0] if ex.head_imgs else (ex.f.get("gorsel"))
     head = ('<div class="fx fx--img"><div class="fh"><h3>' + e(ex.title) + '</h3><span class="br">' + e(ex.brand) + '</span></div>'
@@ -6241,7 +6334,7 @@ def css():
            "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA, "@ZEBRA_BASKI@": ZEBRA_BASKI,
            # v3 çizgileri: aile çizgisi, üst şerit kılı, devam kılı; hizalar Instrument Sans ölçülerinden (cap_ust, x_orta_alt)
            "@FAM_KURAL@": fmt_mm(FAM_KURAL), "@FAM_KURAL_ARA@": fmt_mm(FAM_KURAL_ARA), "@FAM_KURAL_RENK@": FAM_KURAL_RENK,
-           "@HERO_H@": fmt_mm(HERO_H),
+           "@HERO_H@": fmt_mm(HERO_H), "@FY_YER@": fmt_mm(COL_PRICE - CELL_PAD),
            "@FK_ARA_FH@": fmt_mm(FAM_KURAL_ARA - cap_ust(FH_BOY, FH_SATIR)), "@FH_CAP@": fmt_mm(cap_ust(FH_BOY, FH_SATIR)),
            "@FK_ARA_SX@": fmt_mm(FAM_KURAL_ARA - cap_ust(SXN_BOY, SXN_SATIR)), "@SX_CAP@": fmt_mm(cap_ust(SXN_BOY, SXN_SATIR)),
            "@RH_KIL@": fmt_mm(RH_KIL), "@RH_KIL_ARA@": fmt_mm(RH_KIL_ARA), "@RH_KIL_RENK@": RH_KIL_RENK,
@@ -6260,6 +6353,8 @@ def css():
     if bayrak("yatay"):
         c = c.replace("@page{size:A4;margin:0}", "@page{size:A4 landscape;margin:0}") + YATAY_CSS
     c += palet_css()
+    if fiyatli():
+        c += FIYAT_CSS
     for k, v in rep.items():
         c = c.replace(k, v)
     return c
@@ -6805,6 +6900,23 @@ KAPAK_CSS["cerceve"] = r"""
 .pg--cover-c .fb-r{position:absolute;left:0;right:0;bottom:0;height:8mm;background:var(--vurgu,var(--yellow));display:flex;align-items:center;
   justify-content:space-between;padding:0 16mm}
 .pg--cover-c .fb-t{font-size:2mm;font-weight:600;letter-spacing:.08em;color:#111}
+"""
+# Fiyatlı düzen (?f=1; yalnız o zaman CSS'e eklenir): boş fiyat sütunu ve tek ürün satırındaki fiyat yeri. Değeri görüntüleyici yazar;
+# satır yüksekliği değişmez (tek satır, kesilirse üç nokta). Fiyat stok kodundan biraz kalın, rakamlar eş genişlikte. Tek ürün
+# satırında yer ayrılması (.sxa .fy, en az COL_PRICE - iç boşluk) yalnız atmosfer düzeninde: orada ad kesilmesin diye yarım genişlik
+# ölçüsü fiyat yerini sayar (Family._kademe_olc). Eski temaların başlık satırında (.fh) boş fiyat yeri yer kaplamaz; dolunca uzun ad
+# üç noktayla kısalabilir.
+FIYAT_CSS = r"""
+/* fiyatlı düzen */
+.lt th.fy{text-align:right}
+.lt td.fy{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600;color:var(--m1,#111)}
+.sxa .fy,.fam--s .fh .fy{flex:none;margin-left:auto;text-align:right;white-space:nowrap;font-family:var(--fb);font-stretch:87%;
+  font-size:2.4mm;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--m1,#111)}
+.sxa .fy{min-width:@FY_YER@}
+.sxa .br+.fy{margin-left:2mm}
+.fam--s .fh .br{margin-left:auto}
+.fam--s .fh .br+.fy{margin-left:0}
+.fam--s .fh .fy:empty{display:none}
 """
 ATMOSFER_V3_CSS = r"""
 /* ===== atmosfer v3 (oneriler/atmosfer-v3-sartname.md): sekiz basamak, tek çizgi türü, üç renk ailesi ===== */
@@ -7603,14 +7715,14 @@ def _dizin(band_info, starts, renk):
     return out, bantlar
 
 
-def _kitap(yapi, urunler, gorsel, plain, tema=None, kapak=None, renk=None):
-    with tema_baglami(tema, kapak, renk):
-        return _kitap_ic(yapi, urunler, gorsel, plain)
+def _kitap(yapi, urunler, gorsel, plain, tema=None, kapak=None, renk=None, fiyat=False, urun_kimlikleri=None):
+    with tema_baglami(tema, kapak, renk, fiyat):
+        return _kitap_ic(yapi, urunler, gorsel, plain, urun_kimlikleri)
 
 
-def _kitap_ic(yapi, urunler, gorsel, plain):
+def _kitap_ic(yapi, urunler, gorsel, plain, urun_kimlikleri=None):
     y = temiz_yapi(yapi)
-    ctx = Ctx(y, temiz_urunler(urunler))
+    ctx = Ctx(y, temiz_urunler(urunler), urun_kimlikleri=urun_kimlikleri)
     pages, band_info, starts, fams = paginate(ctx, plain=plain)
     renk = bolum_renkleri(y["bolumler"])
     cdn = gorsel != "yerel"
@@ -7656,7 +7768,7 @@ def _kitap_ic(yapi, urunler, gorsel, plain):
                           **({"barsos": starts[("t", "bar-sos")]} if ("t", "bar-sos") in starts else {}), **R_.ornek), "dolgu": list(R_.dolgu)}
 
 
-def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None, kapak=None, renk=None):
+def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None, kapak=None, renk=None, fiyat=False, urun_kimlikleri=None):
     """Sayfa çevirmeli görünümün bütün A4 sayfaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
     tema: TEMALAR'dan biri (secki, canli, klasik, vitrin, gorsel); verilmezse ya da bilinmiyorsa varsayılan tema (tasarim.json).
     kapak: KAPAKLAR'dan biri (sade, serit, kartlar, …); renk: PALETLER'den biri (sakin, gecis, marka, canli, …); verilmezse temanın
@@ -7664,23 +7776,27 @@ def kitap_uret(yapi, urunler, *, gorsel="cdn", tema=None, kapak=None, renk=None)
     döner: {"html", "css", "sayfa_sayisi", "dizin", "bantlar", "ozel", "aileler", "tema", "kapak", "renk", "temalar", "iletisim", "ornek",
     "dolgu", "yedek_cizim"}
     yedek_cizim: {"toplam": N, "tur": {tür: n}, "ornek": [ilk 10: {tür, kimlik, istisna türü}]}: bu üretimde sessizce yedeğe dönülen
-    çizimler (blok, sayfa, aile, bant, panel, dolgu …; bkz. yedek_say). Gerçek veriyle 0 olmalı."""
+    çizimler (blok, sayfa, aile, bant, panel, dolgu …; bkz. yedek_say). Gerçek veriyle 0 olmalı.
+    fiyat=True: fiyatlı düzen (bkz. fiyatli: boş fiyat sütunu ve fiyat yeri, matris yok); fiyat içermez. Baskı / PDF herkese açık
+    düzeni kullanır (fiyat=False). urun_kimlikleri: Shopify ürün kimlikleri (eşitleme kaydı); data-v'nin ürün kimliği taşımaması için."""
     with yedek_sayaci() as kayit:
-        r = _kitap_dene(yapi, urunler, gorsel, tema, kapak, renk)
+        r = _kitap_dene(yapi, urunler, gorsel, tema, kapak, renk, fiyat, urun_kimlikleri)
     r["yedek_cizim"] = yedek_ozeti(kayit)
+    if fiyat:
+        r["fiyat"] = 1          # fiyatlı düzen (fiyat yeri var, fiyat yok)
     return r
 
 
-def _kitap_dene(yapi, urunler, gorsel, tema, kapak, renk):
+def _kitap_dene(yapi, urunler, gorsel, tema, kapak, renk, fiyat=False, urun_kimlikleri=None):
     for plain in (False, True):
         try:
-            return _kitap(yapi, urunler, gorsel, plain, tema, kapak, renk)
+            return _kitap(yapi, urunler, gorsel, plain, tema, kapak, renk, fiyat, urun_kimlikleri)
         except Exception as ex:
             yedek_say("kitap", "plain" if plain else "tam", ex)
             continue
     # son çare: kapak ve sipariş sayfası
     try:
-        return _kitap({"bolumler": []}, [], gorsel, True, tema, kapak, renk)
+        return _kitap({"bolumler": []}, [], gorsel, True, tema, kapak, renk, fiyat)
     except Exception as ex:
         yedek_say("kitap", "bos", ex)
         c = tasarim_coz(tema, kapak, renk)

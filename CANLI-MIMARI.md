@@ -376,3 +376,76 @@ Kart ve panel açıkken Tab içeride döner, sayfanın tuşları çalışmaz (ki
 ### Tasarım arşivi yayından çıkarıldı (6 Aralık 2026, sahibin kararı: "Evet, gizle")
 
 Arşiv sayfası reddedilen tasarımları gerekçeleriyle gösteriyordu ve müşteriye açıktı. "Tasarım seçenekleri" bağlantısı iki görünümden de kaldırıldı (içindekiler çekmecesinin altı, liste görünümünün alt bilgisi). `tasarimlar.html`, `arsiv/`, `kapak-adaylari/`, `v2-ornek/` yayın klasöründen (`site/`) depo kökündeki `arsiv-tasarim/` klasörüne taşındı: depoda durur, sitede yoktur (adresleri 404 verir). Yerelde görmek için: `python3 -I scripts/yerel_sunucu.py` çalışırken `http://127.0.0.1:8780/tasarimlar.html` (sunucu `site/` içinde bulamadığı dosyayı `arsiv-tasarim/` içinde arar). Bu belgenin yukarısında `site/tasarimlar.html` diye geçen yerler o günkü durumu anlatır. Temaların kendisi (`?tema=`, `?kapak=`, `?renk=`) çalışmaya devam eder; yalnız onlara götüren sayfa yayında değildir.
+
+## Toptan giriş (dal: toptan-giris)
+
+Herkese açık katalog fiyatsız kalır. Toptan müşteri e-postasıyla giriş yapar; e-posta, Shopify'da toptan kataloğu atanmış bir şirketin kişisiyse o katalogun fiyatları yalnız ona, kişiye özel yanıtlarla açılır ve sipariş listesi şirket adına taslak sipariş olarak Shopify'a gider. Şirketi yoksa başvuru formu doldurur, başvuru Shopify'a düşer. Başka veritabanı ya da e-posta servisi yoktur; kalıcı depo da yoktur (yalnız süreç belleği). Sunucu–tarayıcı sözleşmesi: `canli/toptan/SOZLESME.md`.
+
+### Akış
+1. Tarayıcı her açılışta `GET /api/toptan?i=ben` sorar. `hazir: false` ise giriş düğmesi hiç çizilmez (özellik uykudadır).
+2. `GET /api/toptan?i=giris&don=/yol[&eposta=…]` → PKCE doğrulayıcısı (S256), `state`, `nonce` ve dönüş yolu 10 dakikalık imzalı bir çereze (`alacam_toptan_giris`, HttpOnly) yazılır; 302 ile Shopify müşteri girişine gidilir (Shopify e-postaya tek kullanımlık kod yollar). Ek parametreler: `login_hint` (e-posta verildiyse), `locale=tr`.
+3. Shopify `/toptan/donus`'e döner (`vercel.json` rewrite → `/api/toptan?i=donus`). `state` çerezdekiyle sabit zamanlı karşılaştırılır; kod, istemci gizli değeri olmadan doğrulayıcıyla belirtece çevrilir; müşteri GraphQL'inden e-posta, ad ve şirket kişileri (konumlarıyla) okunur; Shopify belirteci atılır. Durum belirlenir, oturum çerezi yazılır, `don#toptan=<durum>` adresine dönülür (hata: `#toptan=hata`).
+4. Fiyatlar ekrandaki varyantlar için tembelce istenir (`POST i=fiyat`, en çok 120 kimlik), `i=urun` satırın paket/koli seçeneklerini verir, `i=ozet` Shopify'ın hesapladığı tutarları, `i=siparis` taslak siparişi oluşturur, `i=basvuru` başvuruyu kaydeder, `POST i=cikis` çerezleri siler.
+
+### Durumlar
+- `toptan`: şirket kişisi; konumlarından birinde ACTIVE, fiyat listeli bir katalog var. Birden çok konumda ilk katalogu olan seçilir (`ortak.toptan_konumlari` hepsini üretir; ileride müşteriye seçtirilebilir).
+- `bekliyor`: şirket kişisi ama katalog yok, ya da bu e-postanın başvuru taslağı (`basvuru-e-<özet>` etiketi) var.
+- `tanimsiz`: şirket kaydı yok → başvuru formu.
+- Oturum 6 saatten eskiyse (`s` alanı; `bekliyor` / `tanimsiz` oturumda 15 dakika, sahibin onayı çabuk görünsün) şirket üyeliği ve katalog Shopify'da yeniden denetlenir; **taslak siparişten önce her zaman**. Sahip müşteriyi şirketten çıkarırsa ya da katalogu kaldırırsa oturum yeni duruma düşer (fiyat uçları 403 `toptan_degil`).
+- Hazır olma: `currentAppInstallation.accessScopes` içinde `customer_read_customers` varsa (süreç içinde 5 dk önbellek; hata → `hazir: false`, 1 dk sonra yeniden sorulur). Sahipten yeni ortam değişkeni istenmez.
+
+### Dosyalar ve Shopify çağrılarının yeri
+| Dosya | Görev |
+|---|---|
+| `api/toptan.py` | ince işleyici (GET, HEAD, POST) |
+| `canli/toptan/http.py` | `?i=` yönlendirmesi, oturum bağlamı, yeniden denetim, yanıt başlıkları |
+| `canli/toptan/kimlik.py` | Customer Account API: keşif (`/.well-known/openid-configuration`, `/.well-known/customer-account-api`), yetki adresi, kod değişimi, müşteri sorgusu |
+| `canli/toptan/magaza.py` | **bütün Admin GraphQL belgeleri dosyanın başında**: yetki, konum + katalog, fiyat (`nodes` + `contextualPricing`, 40'lık parçalar), ürün varyantları, müşterinin şirket kişileri, taslak arama / oluşturma / hesaplama, şirket oluşturma + kişi atama |
+| `canli/toptan/ortak.py` | arka uçtan bağımsız mantık: durum, kuruş, kademe, miktar kuralı, satır seçenekleri (`canli/urunler.py` Adet/Miktar/Paket Seçimi kuralı), süreç içi önbellek (fiyat 3 dk, konum 5 dk, konum başına) |
+| `canli/toptan/siparis.py`, `basvuru.py` | `i=ozet`, `i=siparis`; `i=basvuru` |
+| `canli/toptan/oturum.py` | imzalı çerezler |
+| `canli/toptan/koruma.py` | köken, içerik türü, 20 KB, alan doğrulama, istek sınırları |
+| `canli/toptan/deneme.py` | yerel deneme arka ucu |
+| `scripts/test_toptan.py` | sahte Shopify'a karşı testler (CI'da `test` iş akışında) |
+
+### Oturum ve güvenlik
+- Oturum durumsuz, imzalı bir çerezdir (`alacam_toptan`, HttpOnly, Secure, SameSite=Lax, Path=/, 30 gün): sıkı JSON → base64url + HMAC-SHA256 imzası, sabit zamanlı karşılaştırma. Anahtar HMAC-SHA256(`SHOPIFY_CLIENT_SECRET`, sabit etiket); çerez türü başına alt anahtar. Gizli değer değişirse bütün oturumlar düşer. İçinde okunabilir kişisel bilgi vardır (e-posta, ad, firma, Shopify kimlikleri); fiyat ya da belirteç yoktur. Yanında tarayıcının okuyabildiği `alacam_t=1` işareti durur (bilgi içermez). Yalnız yerelde, düz http ile 127.0.0.1'de `Secure` konmaz.
+- Oturum sunucu tarafında iptal edilemez (depo yok): çıkış çerezi siler; çalınmış bir çerez süresince geçerlidir, ama 6 saatte bir ve her siparişten önce Shopify'daki üyelik yeniden denetlenir. Shopify'ın kendi müşteri oturumu (giriş alanında) çıkışta kapatılmaz.
+- id_token imzası doğrulanmaz (standart kütüphanede RSA yok); belirteç TLS ile doğrudan belirteç adresinden alınır, kimlik yalnız müşteri GraphQL yanıtından okunur.
+- `don` yalnız aynı sitede bir yoldur (tek `/` ile başlar; şema, `//`, ters bölü, boşluk, denetim karakteri yok; `#` sonrası atılır), yoksa `/`.
+- Her POST: aynı köken (Origin'in sunucusu = Host / X-Forwarded-Host; `Sec-Fetch-Site: cross-site` reddedilir), `Content-Type: application/json`, gövde en çok 20 KB. Başvuruda görünmeyen `web` alanı bot tuzağıdır. Bütün alanlar sıkı doğrulanır (uzunluk, denetim karakteri, varyant kimliği yalnız rakam, miktar 1–2³¹−1 tam sayı, uuid v4, vergi no 10–11 rakam).
+- Her yanıt `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`, `Vary: Cookie`; `Access-Control-Allow-Origin` yoktur. Service worker `/api/toptan` ve `/toptan/` isteklerine dokunmaz. Fiyat hiçbir önbelleklenebilir yanıta girmez; fiyat sütunlu sayfa düzeni (`f=1`) boştur.
+- Günlüğe yalnız hata kodu ve `shopify.temizle()`'den geçmiş kısa metin yazılır; gizli değer, belirteç, ham Shopify hata gövdesi yanıtlara ve günlüğe girmez.
+- **İstek sınırları süreç (Vercel örneği) başınadır**: kayan pencere sayaçları bellektedir (adres ve oturum anahtarları süreç tuzuyla özetlenir); iki örnek birbirini görmez, soğuk başlangıç sıfırlar. İstemci adresi Vercel'de yalnız `x-vercel-forwarded-for`'dan (IPv6 /64 tek sayılır). Sınırlar `koruma.KURALLAR`'da (ör. sipariş: adres başına 10 dakikada 20, oturum başına 10 dakikada 10 / günde 40; başvuru: oturum başına 10 dakikada 5); sipariş ve başvuru hakkı yalnız geçerli gövdede harcanır. Asıl güvence Shopify'dadır: taslak siparişi yalnız katalogu olan şirket kişisi, kendi şirketi adına oluşturabilir.
+
+### Sipariş
+- `draftOrderCreate` girdisi `purchasingEntity.purchasingCompany {companyId, companyContactId, companyLocationId}` ve fiyatsız satırlar (`variantId`, `quantity`): katalog fiyatını ve ödeme koşullarını Shopify kendisi uygular, fiyat üzerine yazılmaz. Etiketler `Dijital Katalog`, `Sipariş Talebi`, `talep-<uuid>`; özellikler `talep_kodu`, `musteri`, `kaynak`; not Türkçe özet ve müşterinin notu.
+- Oluşturmadan önce: üyelik/katalog yeniden denetimi, seçili varyantların fiyatı ve miktar kuralı önbelleksiz yeniden okunur, kademe uygulanır ve müşterinin gördüğü `k` ile karşılaştırılır. Sıra: `katalogda_yok`, `tukendi`, `miktar`, `fiyat_degisti` (409, bütün kalemlerin güncel değerleriyle).
+- Yineleme koruması depo olmadan: süreç içi kayıt + Shopify'da `talep-<uuid>` etiketli taslak araması (başka müşterinin koduysa 400). Belirteç değiştirme isteğinden önce alınır; değiştirme isteği gönderildikten sonra ağ hatası / zaman aşımı / 5xx / okunamayan 200 → `sonuc_belirsiz` (409) ve bu talep kodu bir daha **oluşturulmaz**, yalnız etiketle sorulur. Kesin hatalar (THROTTLED, erişim, GraphQL hatası, userErrors) kaydı siler; aynı kodla yeniden gönderilebilir.
+- `i=ozet`: aynı girdiyle `draftOrderCalculate` (hiçbir şey oluşturmaz); katalogda olmayan kalem hesaptan çıkarılır, kural/tükenme uyarıları ve Shopify'ın `warnings` iletileri `uyari`'ya eklenir.
+
+### Başvuru
+- `write_companies` (ya da `write_customers`) varsa: `companyCreate` (şirket + konum, `externalId: basvuru-<uuid>`, not, vergi no, adres; kişisiz) ardından `companyAssignCustomerAsContact` ile giriş yapan müşteri kişi olarak atanır (giriş yapan müşteri Shopify'da zaten vardır; kişi e-postasıyla oluşturma o durumda başarısız olur). Şirket katalogsuzdur: başvuran `bekliyor` olur; **sahibin Shopify yönetiminde şirkete toptan katalogu ataması onaydır**.
+- Yetki yoksa ya da şirket kesin olarak oluşturulamazsa: tek özel satırlı (0 TL, "Toptan başvurusu") taslak sipariş; etiketler `Dijital Katalog`, `Toptan Başvurusu`, `basvuru-<uuid>`, `basvuru-e-<e-posta özeti>`; bütün alanlar, sipariş listesi ve talep kodu notta okunur Türkçe düzende. Tarayıcı iki durumda da `{"durum":"alindi"}` görür. E-posta başına tek başvuru (kişi varsa ya da etiketli taslak varsa yeniden oluşturulmaz).
+
+### Gerçek mağazada DENENMEDİ (ilk gerçek girişten sonra doğrulanacak)
+- Customer Account API: keşif adreslerinin myshopify alanında yanıt vermesi; public client belirteç isteğinin `Origin` başlığı isteyip istemediği (gönderiliyor); müşteri sorgusundaki `companyContacts { locations }` alanları; Customer Account müşteri kimliğinin Admin müşteri kimliğiyle aynı sayı olması.
+- Admin: `companyLocation.catalogs` (Plus olmayan planlarda kataloglar B2B pazarlar üzerinden atanabilir: bu durumda konumda katalog görünmeyebilir, gerçek mağazada doğrulanmalı), `contextualPricing { quantityRule quantityPriceBreaks }`, `product.publishedOnPublication` ile katalogda olmayan varyantın ayıklanması, `Customer.companyContactProfiles` ve `CompanyContact.roleAssignments`, `draftOrderCalculate` alanları (`approximateDiscountedUnitPriceSet`, `warnings`), `purchasingCompany` ile fiyatın Shopify tarafından uygulanması, `companyCreate` girdisi (`taxRegistrationId` yeni sürümlerde `taxSettings { taxRegistrationId }` olabilir; telefon +90 biçiminde), `companies(query: "external_id:…")`, `companyAssignCustomerAsContact`, taslakta `originalUnitPriceWithCurrency`.
+- Belgeler tek yerde: `canli/toptan/magaza.py` (Admin) ve `canli/toptan/kimlik.py` (`MUSTERI_SORGUSU`).
+
+### Canlıya almadan önce sahibin Shopify'da yapacakları
+1. Uygulamanın yeni sürümünde yetkiler: `customer_read_customers`, `customer_read_companies`, `customer_read_locations` (giriş), `write_companies` (şirketle başvuru; yoksa başvuru taslak sipariş olur), `read_customers` (yeniden denetimde müşterinin şirket kişilerini okumak; yoksa yalnız oturumdaki kişi denetlenir). Bugün var olanlar: `read_products`, `read_publications`, `read_companies`, `read_draft_orders`, `write_draft_orders`.
+2. `shopify.app.toml`: `[customer_authentication] redirect_uris = ["https://alacam-dagitim-web-katalog.vercel.app/toptan/donus"]` (HTTPS, önceden kayıtlı; localhost olmaz, önizleme adresleri çalışmaz).
+3. Korunan müşteri verisi erişimi (protected customer data: ad, e-posta) uygulama ayarlarında istenmeli.
+4. Yeni yetkiler mağazada onaylanmalı (uygulamayı yeniden yetkilendirme). Onaylanınca `i=ben` kendiliğinden `hazir: true` döner.
+5. Toptan katalogu (fiyat listeli, ACTIVE) şirket konumlarına atanmalı; başvuruların onayı bu atamadır.
+
+### Yerel deneme
+`python3 -I scripts/yerel_sunucu.py` Shopify ayarı yoksa toptan girişi yerel deneme arka ucuyla açar (Vercel'de açılamaz: `VERCEL` değişkeni varsa reddeder, etkinse de yanıt vermez). İmza anahtarı her açılışta üretilir. `i=giris` "Örnek giriş: yerel deneme, Shopify'a bağlı değil" sayfasına gider (hazır hesaplar `toptan@ornek.test`, `bekliyor@ornek.test`, `yeni@ornek.test`; başka bir e-posta şirketsiz müşteri olur), ardından aynı `/toptan/donus` ve oturum kodu çalışır. Fiyatlar varyant kimliğinden türetilir, gerçek değildir (`i=ben` → `deneme: true`); bazı varyantlarda kademe, koli içinden miktar kuralı, üstü çizili fiyat, tükenmiş ve katalogda olmayan varyant vardır. `i=urun` seçenekleri `veri/yedek/urunler.json` satırlarından kurulur (koli içi olan satıra uydurma koli varyantı: kimlik = satır kimliği + "9"). Taslak siparişler ve başvurular sistem geçici klasöründeki `alacam-toptan-deneme.json` dosyasına (ya da `--deneme-dosya YOL`) yazılır; `http://127.0.0.1:8780/api/toptan?i=deneme-kutu` "Shopify'a düşecek kayıtlar: yerel deneme" sayfasında listelenir.
+
+### Fiyat yeri (üretici; genel kurallar)
+- Sipariş verilebilir her öğe her çıktıda (herkese açık dahil) `data-v` taşır: satır tablosunun `tr`'si, işaret tablosunun varyant hücresi, tek ürün bloğu. Kimlik satırın birincil varyantıdır; yalnız rakamdan oluşan, Shopify kaynaklı ve ürün kimliği olmayan satırlara yazılır (ürün kimlikleri eşitleme kaydından gelir, liste değildir).
+- `f=1` (`/api/katalog?p=kitap|ornek|ana|bant-N|css`) fiyatlı düzeni verir; kendi önbellek anahtarıyla (`|f`) durur. İçinde fiyat yoktur, bu yüzden herkese açık düzenle aynı başlıklarla önbelleklenir. Baskı kipi ve PDF `f` göndermez: fiyatsız kalır.
+- Fiyatlı düzende her satır tablosu bağlantı okundan önce zorunlu, boş bir "Fiyat" sütunu alır (`th.fy`, `td.fy[data-v]`); sütun var olan sığdırma sırasından geçer (önce barkod düşer, sonra tablo bölünür; iki tablo da sütunu taşır). Tek ürün satırında ad satırının sonunda `span.fy[data-v]` durur. İşaret tablosu kurulmaz: o aileler satır tablosu olur.
+- Sabit girdiler: sütun genişliği `COL_PRICE` 17 mm ("123.456,78 TL" tablo yazısında 14,3 mm + hücre boşluğu), başlık metni "Fiyat", liste görünümünde sütunun en az genişliği 7em (fiyat dolunca tablo kaymasın).
+- Ölçüm (6 Aralık 2026, yedek veri): kitap 115 sayfadan 135 sayfaya çıkar; 382 tablonun hepsi sütunu taşır; taşan, sayfa dışına çıkan ya da herkese açık düzene göre daha çok kesilen hücre yok; barkodu fiyat yüzünden düşen tablo yok, 6 aile ikinci tabloya bölünür, 11 işaret tablosu satır tablosu olur.

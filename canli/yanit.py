@@ -257,23 +257,29 @@ def _kitap_govdesi(k, h, parca, on=0):
     return _json({"meta": k.get("meta"), "parca": i, "parca_sayisi": len(parcalar), "html": parcalar[i - 1]})
 
 
+def fiyat_istendi(q):
+    """?f=1: fiyatlı düzen (toptan girişi; boş fiyat sütunu ve fiyat yerleri, fiyatın kendisi yok). Başka her değer: herkese açık."""
+    return (q.get("f") or "").strip() == "1"
+
+
 def _katalog_uret(h, p, q, veri):
     """-> (durum, gövde, tür). ?tema=<ad>&kapak=<ad>&renk=<ad> kitap ve ornek için; tema ve renk ana, bant-N ve css için
-    (bilinmeyen ad: temanın varsayılanı)."""
+    (bilinmeyen ad: temanın varsayılanı). ?f=1 kitap, ornek, ana, bant-N ve css için fiyatlı düzen."""
     c = derle.tasarim(q.get("tema"), q.get("kapak"), q.get("renk"))
     tema, kapak, renk = c["tema"], c["kapak"] or None, c["renk"] or None
+    f = fiyat_istendi(q)
     if p == "kitap":
-        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk), h, q.get("parca"), _on_sayisi(q)), JSON_T
+        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk, f), h, q.get("parca"), _on_sayisi(q)), JSON_T
     if p == "ornek":
-        return 200, _json(derle.ornek(veri, tema, kapak, renk)), JSON_T
+        return 200, _json(derle.ornek(veri, tema, kapak, renk, f)), JSON_T
     if p == "temalar":
         return 200, _json(derle.secenekler()), JSON_T
     if p == "ana":
-        return 200, derle.ana(veri, tema, renk), HTML_T
+        return 200, derle.ana(veri, tema, renk, f), HTML_T
     if p == "arama":
         return 200, derle.arama(veri), JSON_T
     if p == "css":
-        return 200, derle.liste_css(veri, tema, renk), CSS_T
+        return 200, derle.liste_css(veri, tema, renk, f), CSS_T
     if p == "iletisim":
         return 200, derle.iletisim(veri), HTML_T
     # makinelerin okuyabildiği çıktılar (canli/duz.py): /urunler, /urunler.json, /robots.txt, /sitemap.xml, /llms.txt (vercel.json)
@@ -291,7 +297,7 @@ def _katalog_uret(h, p, q, veri):
         return 200, duz.llms(veri, taban), "text/plain; charset=utf-8"
     m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
-        b = derle.bant(veri, m.group(1), tema, renk)
+        b = derle.bant(veri, m.group(1), tema, renk, f)
         if b is None:
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
@@ -303,8 +309,9 @@ def katalog_get(h):
     t0 = time.monotonic()
     q = _sorgu(h)
     p = (q.get("p") or "kitap").strip().lower()
+    # fiyatlı düzen (?f=1) ayrı anahtarla (derle.anahtar "|f" ekler); düzen fiyat içermediği için başlıklar aynıdır
     anahtar = ((p if p != "kitap" else "kitap:%s:%d" % (q.get("parca") or "1", _on_sayisi(q))) + "|" +
-               derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk")))
+               derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk"), fiyat_istendi(q)))
     try:
         if p == "veri" and h.headers.get(IC_BASLIK):
             # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın

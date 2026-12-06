@@ -12,7 +12,8 @@ function tp(k){return(qs.get(k)||"").toLowerCase().replace(/[^a-z]/g,"").slice(0
 var TEMA=tp("tema"),KAPAK=tp("kapak"),RENK=tp("renk");
 /* tasarım parametreleri sırayla (tema, kapak, renk); boş olanlar yazılmaz */
 function tpar(){var a=[];if(TEMA)a.push("tema="+TEMA);if(KAPAK)a.push("kapak="+KAPAK);if(RENK)a.push("renk="+RENK);return a}
-function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
+/* parça ve CSS isteklerinin ek parametreleri: tasarım, bayi girişliyse fiyat sütunlu düzen (f=1; karar sayfa başındaki betikte ve toptan.js'te) */
+function tq(){var a=tpar();if(W.__fiyatli)a.push("f=1");return a.length?"&"+a.join("&"):""}
 function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 /* hazır PDF (GitHub Actions veri ya da kod değişince üretir, 5 dakikada bir yoklar; vercel.json /katalog.pdf'i GitHub sürüm dosyasına yönlendirir). Yalnız varsayılan tasarımın dosyası var. */
 var PDF_DOSYA="/katalog.pdf",PDF_AD="alacam-dagitim-katalog.pdf";
@@ -387,6 +388,13 @@ function init(){
   d.addEventListener("click",tik);
   initSearch();pdfKur();iletisimYukle();
   W.addEventListener("hashchange",function(){goster(rota())});
+  // bayi girişi (toptan.js): oturum istenen düzene uymuyorsa (f=1 ya da herkese açık) parçalar ve CSS yeniden istenir, okur yerinde kalır
+  d.addEventListener("alacam-toptan",function(e){
+    if(!e.detail||e.detail.tur!=="duzen")return;
+    parcaBellek={};cssHazir=null;simdiki=null;
+    try{history.replaceState({y:Math.round(W.scrollY)},"")}catch(x){}
+    goster(rota());
+  });
   goster(rota(),true).then(function(){if(qs.get("test")==="etkilesim")testi()});
 }
 

@@ -1,0 +1,45 @@
+# Toptan giriş · sunucu–tarayıcı sözleşmesi (dal: toptan-giris)
+
+Herkese açık katalog fiyatsızdır ve öyle kalır. Fiyatlar yalnız girişten sonra, kişiye özel yanıtlarda gider.
+Bütün yanıtlar JSON, `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`. Hata gövdesi: `{"kod": "...", "ileti": "Türkçe açıklama"}`.
+POST istekleri: aynı köken (Origin sunucusu = Host; `Sec-Fetch-Site: cross-site` reddedilir), `Content-Type: application/json`, gövde en çok 20 KB.
+Para değerleri kuruş cinsinden tam sayıdır (125000 = 1.250,00 TL). Varyant kimlikleri Shopify varyant numarasıdır (rakam dizisi; sayfada `data-v`).
+
+## Oturum
+- `GET /api/toptan?i=ben`
+  - giriş yok: `{"hazir": true|false, "giris": false}` — `hazir: false` ise giriş henüz kurulmamıştır, arayüz giriş düğmesini hiç göstermez.
+  - giriş var: `{"hazir": true, "giris": true, "durum": "toptan"|"bekliyor"|"tanimsiz", "eposta": "...", "ad": "...", "firma": "..."|null, "konum": "..."|null, "para": "TRY", "kdv_dahil": true|false|null, "deneme": true|false}`
+    - `toptan`: e-posta, toptan kataloğu tanımlı bir şirketin kişisi; fiyatlar açılır.
+    - `bekliyor`: şirket kaydı var ama katalog tanımlı değil (başvuru inceleniyor).
+    - `tanimsiz`: şirket kaydı yok; başvuru formu gösterilir.
+- `GET /api/toptan?i=giris&don=/yol[&eposta=...]` → 302 ile kimlik doğrulamaya gider (Shopify müşteri girişi: e-postaya tek kullanımlık kod; yerel denemede örnek giriş sayfası). Dönüşte `don` adresine (yalnız aynı sitedeki yol) 302; adresin sonuna `#toptan=toptan|bekliyor|tanimsiz|hata` eklenir.
+- `POST /api/toptan?i=cikis` → `{"giris": false}`
+- Sunucu oturumla birlikte tarayıcının okuyabildiği `alacam_t=1` çerezini de koyar (içinde bilgi yoktur; ilk boyamada fiyat sütunlu düzeni istemek için). Oturum çerezi `HttpOnly`'dir.
+
+## Fiyat (yalnız `durum: toptan`; yoksa 401 `giris_gerekli` / 403 `toptan_degil`)
+- `POST /api/toptan?i=fiyat` gövde `{"v": ["50897567711538", ...]}` (en çok 120 kimlik) →
+  `{"para": "TRY", "kdv_dahil": true|false|null, "f": {"<v>": {"k": 125000, "e": 150000|null, "min": 1, "art": 1, "mak": null, "kd": [[10, 118000], [50, 110000]]} | null}}`
+  - `k` birim fiyat, `e` üstü çizili karşılaştırma fiyatı, `min/art/mak` miktar kuralı (en az, artış, en çok), `kd` miktar kademeleri (adet ve üstü için birim fiyat).
+  - `null`: varyant bu müşterinin kataloğunda yok; sayfada "—" görünür.
+- `GET /api/toptan?i=urun&v=<v>` → `{"v": "<v>", "secenekler": [{"v": "...", "ad": "1 Koli (150 Adet)", "sku": "...", "k": ..., "e": ..., "min": ..., "art": ..., "mak": ..., "kd": [...]}]}` — satırın ürünündeki, o satıra ait bütün varyantlar (satırın kendi varyantı ilk sırada; paket ve koli seçenekleri). Tek varyant varsa tek öğe.
+
+## Sipariş (yalnız `durum: toptan`)
+- `POST /api/toptan?i=ozet` gövde `{"kalemler": [{"v": "...", "adet": 12}]}` → `{"kalemler": [{"v", "adet", "k", "tutar"}], "ara": ..., "kdv": ...|null, "toplam": ..., "uyari": ["..."]}` — Shopify'ın hesapladığı tutarlar; hiçbir şey oluşturmaz.
+- `POST /api/toptan?i=siparis` gövde `{"talep": "<uuid v4>", "kalemler": [{"v": "...", "adet": 12, "k": 125000}], "not": "..."}` (1–50 kalem, not en çok 500 karakter)
+  - 201 `{"durum": "olustu", "ad": "#D1234", "talep": "..."}` — Shopify'da şirket adına taslak sipariş.
+  - 200 aynı gövde: aynı `talep` kodu daha önce oluşturulmuş (yinelenen gönderim ikinci taslağı oluşturmaz).
+  - 409 `{"kod": "fiyat_degisti"|"miktar"|"katalogda_yok"|"tukendi", "ileti": "...", "kalemler": [{"v": "...", "k": ..., "min": ..., "art": ..., "mak": ...}]}` — güncel değerlerle; kullanıcı onaylayıp yeniden gönderir.
+  - 409 `{"kod": "sonuc_belirsiz", "ileti": "...", "talep": "..."}` — yeniden gönderilmez, aynı `talep` koduyla sorulur.
+  - 429 / 503 `{"kod": "...", "ileti": "...", "bekle": saniye}`
+
+## Başvuru (giriş var, `durum: tanimsiz`)
+- `POST /api/toptan?i=basvuru` gövde
+  `{"talep": "<uuid v4>", "firma": "...", "ad": "...", "soyad": "...", "telefon": "...", "vergi_dairesi": "...", "vergi_no": "...", "il": "...", "ilce": "...", "adres": "...", "posta_kodu": "...", "isletme_turu": "...", "not": "...", "liste": [{"ad": "...", "kod": "...", "adet": 3}], "web": ""}`
+  - e-posta gövdede yoktur: oturumdaki doğrulanmış e-posta kullanılır. `web` görünmeyen bot tuzağıdır, boş olmalıdır.
+  - zorunlu: firma, ad, soyad, telefon, vergi_no (10 ya da 11 rakam), il, adres. `liste` isteğe bağlı: başvuranın o anki sipariş listesi (en çok 50 satır).
+  - 201 `{"durum": "alindi"}`; sonraki `i=ben` yanıtı `bekliyor` döner.
+  - 400 `{"kod": "gecersiz", "ileti": "...", "alanlar": {"vergi_no": "10 ya da 11 rakam olmalı"}}`
+
+## Sayfa (üretici)
+- Sipariş verilebilir her öğe `data-v="<varyant>"` taşır: satır tablolarında `tr`, işaret tablosunda varyant hücresi (`td`), tek ürün bloğu.
+- `f=1` parametresi (`/api/katalog?p=kitap|ana|bant-N|css`) fiyat sütunlu düzeni verir: başlık `th.fy` "Fiyat", gövde `td.fy[data-v]` boş; tek ürün bloğunda `span.fy[data-v]` boş. Bu düzende fiyat yoktur (herkese açık önbelleklenir); hücreleri tarayıcı `i=fiyat` yanıtıyla doldurur.

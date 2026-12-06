@@ -12,7 +12,8 @@ function tp(k){return(qs.get(k)||"").toLowerCase().replace(/[^a-z]/g,"").slice(0
 var TEMA=tp("tema"),KAPAK=tp("kapak"),RENK=tp("renk");
 /* tasarım parametreleri sırayla (tema, kapak, renk); boş olanlar yazılmaz */
 function tpar(){var a=[];if(TEMA)a.push("tema="+TEMA);if(KAPAK)a.push("kapak="+KAPAK);if(RENK)a.push("renk="+RENK);return a}
-function tq(){var a=tpar();return a.length?"&"+a.join("&"):""}
+/* kitap isteklerinin ek parametreleri: tasarım, bayi girişliyse fiyat sütunlu düzen (f=1; karar sayfa başındaki betikte ve toptan.js'te, baskıda hiç) */
+function tq(){var a=tpar();if(W.__fiyatli&&!YAZDIR)a.push("f=1");return a.length?"&"+a.join("&"):""}
 function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 var IKON_OK='<svg class="k-ok-i" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 var API=de.getAttribute("data-api")||"/api/katalog";
@@ -1186,6 +1187,10 @@ function degistirDene(){
   S.yenilendi=(S.yenilendi||0)+1;
 }
 
+function duzenYenile(n){   // kitap kurulana (ya da süren yenileme bitene) kadar bekler; en çok n deneme
+  if(!S.hazir||S.kismi||tazeSuruyor){if(n>0)setTimeout(function(){duzenYenile(n-1)},800);return}
+  tazele(true);
+}
 function baslangicSayfasi(){
   var m=/^#(?:s|p-)(\d+)$/.exec(location.hash);
   var n=m?+m[1]:parseInt(qs.get("s")||"",10);
@@ -1369,6 +1374,8 @@ function baslat(){
     W.addEventListener("message",function(e){   // üst sayfa isterse sayfaya git: {alacamKatalog:{sayfa:N}}
       var m=e.data&&e.data.alacamKatalog;if(m&&m.sayfa&&S.hazir)git(m.sayfa);
     });
+    // bayi girişi (toptan.js): oturum istenen düzene uymuyorsa (f=1 ya da herkese açık) kitap yerinde yenilenir, okur aynı sayfada kalır
+    d.addEventListener("alacam-toptan",function(e){if(e.detail&&e.detail.tur==="duzen")duzenYenile(80)});
     if(TEST==="iskelet")return;
   }
   yukle();

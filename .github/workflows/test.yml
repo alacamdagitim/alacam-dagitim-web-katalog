@@ -1,4 +1,4 @@
-# Üç test takımı: main'e her push'ta ve her çekme isteğinde.
+# Dört test takımı: main'e her push'ta ve her çekme isteğinde.
 # katalog-pdf iş akışı push'tan sonra bu işin sonucunu bekler (workflow_run): testler geçmezse yeni PDF yayımlanmaz.
 # Vercel ise her push'u testlerden bağımsız yayına alır (README > "Testler (CI)").
 name: test
@@ -31,6 +31,9 @@ jobs:
 
       - name: Eşitleme
         run: python3 -I scripts/test_esitleme.py
+
+      - name: Toptan giriş
+        run: python3 -I scripts/test_toptan.py
 
       - name: Üreticiler + tarayıcı denetimi (headless Chrome)
         run: |

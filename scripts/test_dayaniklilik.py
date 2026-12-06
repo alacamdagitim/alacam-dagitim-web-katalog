@@ -392,5 +392,67 @@ class Dayaniklilik(unittest.TestCase):
         self.kontrol(out, ad="normalleştirilmiş bozuk ham")
 
 
+class FiyatDuzeniYaniti(unittest.TestCase):
+    """/api/katalog ?f=1: fiyatlı düzen ayrı anahtarla önbelleklenir (süreç içi ve son sağlam yanıt), başlıklar herkese açık düzenle
+    aynı; f yoksa ya da 1 değilse yanıt herkese açık düzendir. Shopify'a ve ağa gidilmez (veri: yedek dosya)."""
+
+    class _Istek:
+        def __init__(self, yol):
+            import io
+            self.path, self.command, self.headers = yol, "GET", {}
+            self.durum, self.basliklar, self.wfile = None, {}, io.BytesIO()
+
+        def send_response(self, d):
+            self.durum = d
+
+        def send_header(self, k, v):
+            self.basliklar[k] = v
+
+        def end_headers(self):
+            pass
+
+    def test_fiyatli_duzen_ayri_onbellek(self):
+        sys.path.insert(0, str(ROOT))
+        from canli import derle, yanit
+        v = derle.yedek_oku()
+        v.update(kaynak="shopify", surum="test-fiyat-yanit")       # sağlam veri gibi: yanıt önbelleğe girer
+        eski = yanit.hazir_veri
+        yanit.hazir_veri = lambda h, zaman_asimi=3.0, sabir=0.0: (v, False)
+        try:
+            sonuc = {}
+            for yol in ("p=kitap", "p=kitap&f=1", "p=kitap&f=0", "p=css", "p=css&f=1", "p=bant-1", "p=bant-1&f=1", "p=ana&f=1"):
+                h = self._Istek("/api/katalog?" + yol)
+                yanit.katalog_get(h)
+                self.assertEqual(h.durum, 200, yol)
+                sonuc[yol] = (h.wfile.getvalue().decode("utf-8"), h.basliklar)
+            fy = re.compile(r'class="(?:[^"]*\s)?fy(?:\s[^"]*)?"')
+            kitap = json.loads(sonuc["p=kitap"][0])
+            kitap_f = json.loads(sonuc["p=kitap&f=1"][0])
+            self.assertIsNone(fy.search(kitap["html"]), "herkese açık kitapta fy")
+            self.assertIn('<th class="fy" scope="col">Fiyat</th>', kitap_f["html"])
+            self.assertEqual(sonuc["p=kitap&f=0"][0], sonuc["p=kitap"][0], "f=0 herkese açık düzen olmalı")
+            self.assertNotIn(".fy", sonuc["p=css"][0])
+            self.assertIn(".lt td.fy", sonuc["p=css&f=1"][0])
+            self.assertIsNone(fy.search(sonuc["p=bant-1"][0]))
+            self.assertIsNotNone(fy.search(sonuc["p=bant-1&f=1"][0]))
+            self.assertIsNone(re.search(r'<td class="fy"[^>]*>[^<]', kitap_f["html"] + sonuc["p=bant-1&f=1"][0]), "fiyat hücresi boş değil")
+            for yol in sonuc:
+                self.assertEqual(sonuc[yol][1].get("Cache-Control"), yanit.ONBELLEK, yol)
+            # son sağlam yanıt ve süreç önbelleği: ayrı anahtarlar
+            for p in ("kitap:1:0", "css", "bant-1"):
+                acik = [k for k in yanit._son_saglam if k.startswith(p + "|") and not k.endswith("|f")]
+                fiyatli = [k for k in yanit._son_saglam if k.startswith(p + "|") and k.endswith("|f")]
+                self.assertTrue(acik and fiyatli, "%s: %s" % (p, sorted(yanit._son_saglam)))
+            ic = [k[0] for k in derle._onbellek if k[1] == "test-fiyat-yanit"]
+            self.assertTrue(any(k.startswith("kitap:") and k.endswith("|f") for k in ic), ic)
+            self.assertTrue(any(k.startswith("kitap:") and not k.endswith("|f") for k in ic), ic)
+            self.assertTrue(any(k.startswith("site:") and k.endswith("|f") for k in ic), ic)
+        finally:
+            yanit.hazir_veri = eski
+            for k in [k for k in derle._onbellek if k[1] == "test-fiyat-yanit"]:
+                derle._onbellek.pop(k, None)
+            yanit._son_saglam.clear()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

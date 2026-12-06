@@ -16,10 +16,20 @@
 <link rel="stylesheet" href="liste.css">
 <link rel="stylesheet" href="galeri.css">
 <link rel="stylesheet" href="sepet.css">
+<link rel="stylesheet" href="toptan.css">
 <script>if(/[?&]gomulu=1(&|$)/.test(location.search))document.documentElement.className+=" gm";window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})</script>
+<script>/* bayi girişi (toptan.js): oturum çerezi (alacam_t) varsa fiyat sütunlu düzen (f=1) istenir; girişten dönüşteki #toptan=… adresten
+   silinir, okurun girişten önceki yeri (#/b3…) geri konur. Gömülü kipte yok. */
+(function(){var W=window,q=location.search,c=document.documentElement.classList;if(/[?&](yazdir|gomulu)=1(&|$)/.test(q))return;
+var t=/(?:^|;\s*)alacam_t=1(?:;|$)/.test(document.cookie);W.__fiyatli=t;if(t)c.add("t-fiyatli","t-yer");
+try{if(localStorage.getItem("alacam-toptan-hazir")==="1")c.add("t-yer")}catch(e){}
+var m=/^#toptan=(toptan|bekliyor|tanimsiz|hata)$/.exec(location.hash);if(!m)return;W.__toptanDonus=m[1];var h="";
+try{h=sessionStorage.getItem("alacam-toptan-don")||"";sessionStorage.removeItem("alacam-toptan-don")}catch(e){}
+if(!/^#[\w\/.%-]*$/.test(h))h="";try{history.replaceState(null,"",location.pathname+q+h)}catch(e){}})()</script>
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="arama-ek.js" defer></script>
+<script src="toptan.js" defer></script>
 <script src="liste.js" defer></script>
 <script src="sepet.js" defer></script>
 </head>

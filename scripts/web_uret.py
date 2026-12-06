@@ -191,6 +191,9 @@ def table_html(fam, seg, stack, primary):
     ncols = len(cols) + 1 + (1 if has_img else 0)
     th = '<th scope="col" class="im"><span class="vh">Görsel</span></th>' if has_img else ""
     for c in cols:
+        if c["key"] == "fy":
+            th += '<th class="fy" scope="col">' + e(c["head"]) + '</th>'
+            continue
         th += '<th scope="col" class="' + c["cls"] + '">' + e(c["head"]) + '</th>'
     th += '<th scope="col" class="go"><span class="vh">Bağlantı</span></th>'
     body = []
@@ -207,6 +210,7 @@ def table_html(fam, seg, stack, primary):
         r = u["row"]
         i = fam.row_index[id(r)]
         href = e(web_link(fam.href(r)))
+        vk = fam.ctx.varyant(r)
         tds = ""
         cls = []
         if primary:
@@ -224,6 +228,10 @@ def table_html(fam, seg, stack, primary):
             else:
                 tds += '<td class="im"></td>'
         for c in cols:
+            if c["key"] == "fy":
+                # fiyatlı düzen: boş hücre, fiyatı görüntüleyici yazar (data-h: telefonda yığılan satırın etiketi)
+                tds += '<td class="fy"' + ku.dv(vk) + ' data-h="' + e(c["head"]) + '"></td>'
+                continue
             v = c["vals"][i]
             if c["key"] == "nm":
                 sub = c["subs"][i] if c.get("subs") else ""
@@ -238,7 +246,7 @@ def table_html(fam, seg, stack, primary):
         zi += 1
         if zebra and zi % 2 == 0:
             cls.append("z")
-        body.append('<tr' + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
+        body.append('<tr' + ku.dv(vk) + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
     tcls = "lt" + (" lt--s" if stack else "") + (" lt--p" if has_img else "") + (" lt--r" if seg.extra.get("satir") else "")
     return ('<div class="tw"><table class="' + tcls + '"><thead><tr>' + th + '</tr></thead><tbody>' + "".join(body) +
             '</tbody></table></div>')
@@ -294,7 +302,7 @@ def matrix_html(fam, seg):
             else:
                 count_row(r)
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
-                tds += ('<td class="mc"><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
+                tds += ('<td class="mc"' + ku.dv(fam.ctx.varyant(r)) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
                         e(v + ", " + " ".join(k) + (" · " + r["sku"] if r.get("sku") else "")) + '">' + inner + '</a></td>')
         body.append(('<tr class="z">' if ku.bayrak("v3") and len(body) % 2 == 1 else '<tr>') + tds + '</tr>')
     return ('<div class="tw"><table class="lt mx' + (" mx--p" if photos else "") + '">' + thead + '<tbody>' + "".join(body) +
@@ -324,10 +332,12 @@ def single_html(fam):
     r = fam.rows[0]
     count_row(r)
     href = e(web_link(fam.href(r)))
-    return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"><div class="sx">' +
+    vk = fam.ctx.varyant(r)
+    fy = ('<span class="fy"' + ku.dv(vk) + '></span>') if ku.fiyatli() else ""      # fiyatlı düzen: ad satırında fiyat yeri
+    return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"' + ku.dv(vk) + '><div class="sx">' +
             img(fam.single_img, CELL_W, 64, "vi", handle=r.get("handle")) +
             '<div class="sxt"><div class="fh"><h3><a class="r" href="' + href + '"' + NEW + '>' + e(fam.title) + ' <i>' + OK + '</i></a></h3>' +
-            ('<span class="br">' + e(fam.brand) + '</span>' if fam.brand else "") + '</div>' +
+            ('<span class="br">' + e(fam.brand) + '</span>' if fam.brand else "") + fy + '</div>' +
             (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' + store_link(fam) + '</div></article>')
 
 
@@ -554,9 +564,9 @@ def search_index(secs, fam_list):
 # ==========================================================================
 # Ana akış
 # ==========================================================================
-def _hazirla(yapi, urunler):
+def _hazirla(yapi, urunler, urun_kimlikleri=None):
     y = ku.temiz_yapi(yapi)
-    ctx = ku.Ctx(y, ku.temiz_urunler(urunler), web=True)
+    ctx = ku.Ctx(y, ku.temiz_urunler(urunler), web=True, urun_kimlikleri=urun_kimlikleri)
     secs = y["bolumler"]
     fam_list, fams_by_leaf = [], {}
     for sec in secs:
@@ -575,12 +585,13 @@ def _hazirla(yapi, urunler):
     return ctx, secs, fam_list, fams_by_leaf, brands
 
 
-def _parcalar(yapi, urunler, kip, tema=None, renk=None):
-    """Ana sayfa ve bant parçaları, arama dizini. kip: 'dosya' (web/ klasörü) ya da 'canli' (#/bN bağlantıları)."""
-    with _KILIT, ku.tema_baglami(tema, None, renk):
+def _parcalar(yapi, urunler, kip, tema=None, renk=None, fiyat=False, urun_kimlikleri=None):
+    """Ana sayfa ve bant parçaları, arama dizini. kip: 'dosya' (web/ klasörü) ya da 'canli' (#/bN bağlantıları).
+    fiyat=True: fiyatlı düzen (katalog_uret.fiyatli)."""
+    with _KILIT, ku.tema_baglami(tema, None, renk, fiyat):
         _BAG["kip"] = kip
         try:
-            ctx, secs, fam_list, fams_by_leaf, brands = _hazirla(yapi, urunler)
+            ctx, secs, fam_list, fams_by_leaf, brands = _hazirla(yapi, urunler, urun_kimlikleri)
             _BAG["ctx"] = ctx
             _BAG["renk"] = ku.bolum_renkleri(secs)
             Out.rows = Counter()
@@ -599,33 +610,36 @@ def _parcalar(yapi, urunler, kip, tema=None, renk=None):
             _BAG["kip"], _BAG["ctx"], _BAG["renk"] = "dosya", None, {}
 
 
-def liste_css(tema=None, renk=None):
-    """Liste görünümünün CSS'i: taban + temanın ekleri + renk paletinin sabit değişkenleri."""
+def liste_css(tema=None, renk=None, fiyat=False):
+    """Liste görünümünün CSS'i: taban + temanın ekleri + renk paletinin sabit değişkenleri (+ fiyatlı düzende fiyat yerleri)."""
     with ku.tema_baglami(tema, None, renk):
-        return CSS.strip() + "\n" + WEB_TEMA_CSS.get(ku.TEMA_SU["ad"], "").strip() + "\n" + ku.palet_css(":root")
+        return (CSS.strip() + "\n" + WEB_TEMA_CSS.get(ku.TEMA_SU["ad"], "").strip() + "\n" + ku.palet_css(":root") +
+                (WEB_FIYAT_CSS if fiyat else ""))
 
 
-def site_uret(yapi, urunler, *, tema=None, renk=None):
+def site_uret(yapi, urunler, *, tema=None, renk=None, fiyat=False, urun_kimlikleri=None):
     """Liste görünümünün parçaları. Saf işlev: dosya okumaz/yazmaz, ağ kullanmaz, istisna fırlatmaz.
     tema: katalog_uret.TEMALAR'dan biri; renk: katalog_uret.PALETLER'den biri; verilmezse varsayılan seçim.
-    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "css": metin, "js": metin, "iletisim": html, "tema": ad, "renk": ad}"""
+    döner: {"ana": html, "bant-1": html, …, "arama": json metni, "css": metin, "js": metin, "iletisim": html, "tema": ad, "renk": ad}
+    fiyat=True: fiyatlı düzen (satırlı tablolarda boş fiyat sütunu, tek ürün satırında fiyat yeri, matris yok; fiyat içermez).
+    urun_kimlikleri: Shopify ürün kimlikleri (data-v ürün kimliği taşımasın)."""
     c = ku.tasarim_coz(tema, None, renk)
     ad = c["tema"]
     renk = c["renk"]
     try:
-        secs, _fl, ana, bantlar, idx = _parcalar(yapi, urunler, "canli", ad, renk)
+        secs, _fl, ana, bantlar, idx = _parcalar(yapi, urunler, "canli", ad, renk, fiyat, urun_kimlikleri)
         out = {"ana": ana}
         for no, h in bantlar.items():
             out["bant-%d" % no] = h
         out["arama"] = json.dumps(idx, ensure_ascii=False, separators=(",", ":"))
-        out["css"] = ku.font_css(ku.CANLI_FONT) + liste_css(ad, renk)
+        out["css"] = ku.font_css(ku.CANLI_FONT) + liste_css(ad, renk, fiyat)
         out["js"] = JS.strip() + "\n"
         out["iletisim"] = iletisim_html()
         out["tema"] = ad
         out["renk"] = renk
         return out
     except Exception:
-        return {"ana": "", "arama": json.dumps({"s": [], "f": [], "r": []}), "css": liste_css(ad, renk), "js": JS.strip() + "\n",
+        return {"ana": "", "arama": json.dumps({"s": [], "f": [], "r": []}), "css": liste_css(ad, renk, fiyat), "js": JS.strip() + "\n",
                 "iletisim": "", "tema": ad, "renk": renk}
 
 
@@ -1111,6 +1125,18 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 """
 
 # Temaların liste görünümü ekleri (katalog_uret.TEMALAR ile aynı adlar)
+# Fiyatlı düzen (?f=1; yalnız o zaman CSS'e eklenir): fiyat sütunu ve tek ürün satırındaki fiyat yeri. Değeri görüntüleyici yazar.
+# Telefonda yığılan satırda boş fiyat hücresi gizlenir (dolunca "Fiyat 1.250,00 TL" olarak görünür).
+WEB_FIYAT_CSS = r"""
+.lt thead th.fy,.lt td.fy{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* fiyat sonradan dolar: sütun baştan yerini alsın ki dolunca tablo kaymasın (yığılmış telefon düzeninde hücre blok, etkisiz) */
+@media (min-width:640px){.lt thead th.fy,.lt td.fy{min-width:7em}}
+.lt td.fy{font-weight:600;color:var(--i)}
+.fm--s .fh .br{margin-left:auto}
+.fm--s .fh .fy{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--i)}
+.fm--s .fh .fy:empty{display:none}
+@media (max-width:639.98px){.lt--s td.fy{text-align:left}.lt--s td.fy:empty{display:none}}
+"""
 WEB_TEMA_CSS = {
     "secki": "",
     "canli": "",

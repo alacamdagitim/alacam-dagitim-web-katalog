@@ -97,3 +97,98 @@
 /* liste görünümü dar ekranda hücreler alt alta dizilir: zemin satırın kendisine de verilir, aralarda boşluk kalmaz */
 #l-icerik tr.sp-secili{background:#FFF1BF!important}
 #l-icerik tr.sp-acik{background:#FFE48A!important}
+
+/* ---------- bayi girişi "toptan" (site/toptan.js): kartta fiyat ve seçenekler, panelde tutarlar ve taslak sipariş ---------- */
+.sp-kart--t{max-height:calc(100dvh - 12px - env(safe-area-inset-top,0px));overflow:auto}
+.sp-kart--t>.sp-fiyat,.sp-kart--t>.sp-sec,.sp-kart--t>.sp-tutar,.sp-kart--t>.sp-not{grid-column:1/-1}
+.sp-fiyat{min-height:24px}
+.sp-fiyat p{margin:0}
+.sp-birim{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.sp-birim b{font:700 21px/1.15 var(--fb,system-ui);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sp-birim s{font:500 14px/1 var(--fb,system-ui);color:#6b6f78;font-variant-numeric:tabular-nums}
+.sp-birim>span{font:500 12px/1 var(--fb,system-ui);color:#6b6f78}
+.sp-kd,.sp-kural{margin-top:4px!important;font:500 13px/1.35 var(--fb,system-ui);color:#3a3e47;font-variant-numeric:tabular-nums}
+.sp-yok{font:500 14px/1.35 var(--fb,system-ui);color:#6b6f78}
+.sp-sec{margin:0;padding:0;border:0;min-width:0}
+.sp-sec[hidden]{display:none}
+.sp-sec legend{padding:0 0 6px;font:600 11px var(--fb,system-ui);letter-spacing:.1em;text-transform:uppercase;color:#6b6f78}
+.sp-sec-s{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid #e2e2de;margin-top:-1px;
+  font:500 14px/1.3 var(--fb,system-ui);cursor:pointer}
+.sp-sec-s:has(input:checked){border-color:#16181D;position:relative;background:#f6f5f1}
+.sp-sec-s b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-sec-s input{-webkit-appearance:none;appearance:none;width:18px;height:18px;margin:0;border:1.5px solid #16181D;border-radius:0;background:#fff;cursor:pointer}
+.sp-sec-s input:checked{background:#16181D;box-shadow:inset 0 0 0 3px #fff}
+.sp-sec-s input:focus-visible{outline:2px solid #16181D;outline-offset:2px}
+.sp-adet--t input{width:56px;height:44px;margin:0;padding:0;border:0;border-radius:0;background:#fff;color:#16181D;text-align:center;
+  font:600 16px/1 var(--fb,system-ui);font-variant-numeric:tabular-nums;-webkit-appearance:none;appearance:none}
+.sp-adet--t input:focus{outline:2px solid #FEC61F;outline-offset:0;box-shadow:inset 0 0 0 1px #16181D}
+.sp-adet button[disabled]{color:#c9c9c4;cursor:default}
+.sp-tutar{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0;font:500 13px/1.3 var(--fb,system-ui);color:#3a3e47;font-variant-numeric:tabular-nums}
+.sp-tutar b{font:700 16px/1.2 var(--fb,system-ui);color:#16181D}
+.sp-tutar:empty,.sp-not:empty{display:none}
+.sp-not{margin:0;font:500 12.5px/1.35 var(--fb,system-ui);color:#3a3e47}
+/* panel */
+.sp-govde{flex:1;min-height:0;overflow:auto}
+.sp-govde ul{overflow:visible;flex:none}
+.sp-panel li .sp-adet--t input{width:42px;height:36px;font-size:14px}
+.sp-satir{grid-column:2/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0 0;font:500 12.5px/1.3 var(--fb,system-ui);color:#3a3e47;font-variant-numeric:tabular-nums}
+.sp-satir b{font:600 14px/1.2 var(--fb,system-ui);color:#16181D;white-space:nowrap}
+.sp-satir-not{grid-column:2/-1;margin:0;font:500 12px/1.35 var(--fb,system-ui);color:#9A4A2A}
+.sp-satir-not:empty{display:none}
+.sp-panel li.sp-degisti{box-shadow:inset 3px 0 0 #FEC61F}
+.sp-panel li.sp-haric .sp-satir span{color:#9A4A2A}
+.sp-panel footer .sp-ara{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0;font:600 14px/1.2 var(--fb,system-ui);color:#16181D}
+.sp-panel footer .sp-ara b{font:700 19px/1.1 var(--fb,system-ui);font-variant-numeric:tabular-nums}
+.sp-panel footer .sp-ara-not{margin:-4px 0 0}
+.sp-panel footer .sp-ara-not:empty,.sp-panel footer .sp-durum:empty{display:none}
+.sp-ana{height:48px;padding:0 18px;border:0;border-radius:0;background:#FEC61F;color:#16181D;font:700 15px/1 var(--fb,system-ui);cursor:pointer}
+.sp-ana[disabled]{opacity:.5;cursor:default}
+.sp-ikinci{height:42px;border:1px solid #16181D;background:#fff;color:#16181D;font:600 14px/1 var(--fb,system-ui);cursor:pointer}
+.sp-bag{align-self:flex-start;border:0;background:none;padding:4px 0;font:500 13px/1 var(--fb,system-ui);color:#3a3e47;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sp-panel footer .sp-durum{margin:0;font:500 13px/1.4 var(--fb,system-ui);color:#3a3e47}
+.sp-uyari{padding:12px 18px;background:#f6f5f1;box-shadow:inset 3px 0 0 #FEC61F;border-bottom:1px solid #e2e2de}
+.sp-uyari p{margin:0;font:400 13.5px/1.45 var(--fb,system-ui)}
+.sp-uyari .sp-ana{height:40px;margin-top:10px;font-size:14px}
+.sp-ozet,.sp-sonuc{padding:16px 18px 18px}
+.sp-ozet h3,.sp-sonuc h3{margin:0 0 6px;font:700 18px/1.25 var(--fb,system-ui);outline:0}
+.sp-sonuc p{margin:0 0 8px;font:400 14.5px/1.5 var(--fb,system-ui)}
+.sp-ince{margin:0 0 12px;font:400 13px/1.45 var(--fb,system-ui);color:#6b6f78}
+.sp-ozet dl{margin:0 0 12px}
+.sp-ozet dl div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #eeeeea;font:500 14px/1.3 var(--fb,system-ui)}
+.sp-ozet dt{color:#3a3e47}
+.sp-ozet dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.sp-ozet .sp-toplam{border-bottom:0;border-top:1.5px solid #16181D;font-size:16px}
+.sp-ozet .sp-toplam dd{font-weight:700}
+.sp-uyarilar{margin:0 0 12px;padding:0 0 0 18px;font:400 13px/1.45 var(--fb,system-ui);color:#3a3e47}
+.sp-panel .sp-uyarilar li,.sp-panel .sp-haric-not li{display:list-item;padding:0;border:0}
+.sp-haric-not{margin:0 0 12px;font:400 13px/1.45 var(--fb,system-ui);color:#9A4A2A}
+.sp-haric-not p{margin:0 0 4px}
+.sp-haric-not ul{margin:0;padding:0 0 0 18px;list-style:disc}
+.sp-haric-not small{color:#6b6f78}
+.sp-not-l{display:block;margin:4px 0 5px;font:600 13px/1.3 var(--fb,system-ui)}
+.sp-not-l small{font-weight:500;color:#6b6f78}
+.sp-ozet textarea{display:block;width:100%;min-height:72px;margin:0;padding:8px 10px;border:1px solid #c9c9c4;border-radius:0;background:#fff;color:#16181D;
+  font:400 15px/1.4 var(--fb,system-ui);resize:vertical;-webkit-appearance:none;appearance:none}
+.sp-ozet textarea:focus{outline:2px solid #FEC61F;outline-offset:0;box-shadow:inset 0 0 0 1px #16181D}
+.sp-sayac{display:block;margin-top:4px;text-align:right;font:500 12px/1 var(--fb,system-ui);color:#6b6f78;font-variant-numeric:tabular-nums}
+.sp-gecmis{border-top:1px solid #e2e2de}
+.sp-gecmis summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;list-style:none;cursor:pointer;font:600 14px/1.2 var(--fb,system-ui)}
+.sp-gecmis summary::-webkit-details-marker{display:none}
+.sp-gecmis summary span{color:#6b6f78;font-weight:500;font-variant-numeric:tabular-nums}
+.sp-gecmis summary::after{content:"+";margin-left:auto;font:400 20px/1 var(--fb,system-ui)}
+.sp-gecmis[open] summary::after{content:"\2013"}
+.sp-gecmis ul{padding:0 18px 10px}
+.sp-panel .sp-gecmis li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eeeeea}
+.sp-gecmis li b{display:block;font:600 14px/1.25 var(--fb,system-ui)}
+.sp-gecmis li small{display:block;font:500 12px/1.3 var(--fb,system-ui);color:#6b6f78}
+.sp-yeniden{flex:none;border:0;background:none;padding:6px 0;font:600 13px/1 var(--fb,system-ui);color:#16181D;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sp-kart .sp-sec-s:focus-within,.sp-panel textarea:focus-visible{outline:0}
+.sp-panel .sp-ana:focus-visible,.sp-panel .sp-ikinci:focus-visible,.sp-panel .sp-bag:focus-visible,.sp-panel summary:focus-visible,.sp-kart .sp-adet--t input:focus-visible{outline:2px solid #16181D;outline-offset:2px}
+@media (pointer:coarse){
+  .sp-panel li .sp-adet--t input{width:44px;height:40px;font-size:16px}
+  .sp-ozet textarea{font-size:16px}
+  .sp-bag,.sp-yeniden{min-height:40px;padding:0}
+  .sp-adet--t input{font-size:16px}
+}
+.sp-diger{display:flex;flex-direction:column;gap:10px;padding:14px 18px 16px;border-top:1px solid #e2e2de}
+.sp-diger p{margin:0;font:500 12.5px/1.3 var(--fb,system-ui);color:#6b6f78}

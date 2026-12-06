@@ -2,6 +2,8 @@
    İlke: bağlantı varken her şey her zaman ağdan gelir (katalog canlıdır, eski sayfa gösterilmez); yalnız ağ yanıt vermezse
    en son başarılı kopya kullanılır. Ürün görselleri (Shopify CDN, adresleri sürümlüdür) önce önbellekten gelir.
    Yalnız aşağıdaki istekler ele alınır; geri kalan her şey (PDF, /api/durum, /api/katalog?p=veri …) tarayıcıya bırakılır.
+   Bayi girişi: /api/toptan ve /toptan/ altındaki istekler hiç ele alınmaz (kişiye özel; doğrudan ağa gider, önbelleğe girmez).
+   Fiyat sütunlu düzen (?f=1) fiyat taşımaz; herkese açık düzen gibi ele alınır, adresi farklı olduğu için ayrı kayıttır.
    Sürümü değiştirmek eski önbellekleri siler. */
 var SURUM = "alacam-1", KABUK = SURUM + "-kabuk", GORSEL = SURUM + "-gorsel", GORSEL_SINIR = 900;
 var SAYFA = /^\/(?:index\.html|liste\.html)?$/;
@@ -39,8 +41,9 @@ function onbellekOnce(istek) {
     });
   });
 }
+function kisiselMi(u) { return u.pathname === "/api/toptan" || u.pathname.indexOf("/toptan/") === 0; }
 function kabukMu(u) {
-  if (u.origin !== self.location.origin || /[?&](?:yazdir|test)=/.test(u.search)) return false;
+  if (u.origin !== self.location.origin || /[?&](?:yazdir|test)=/.test(u.search) || kisiselMi(u)) return false;
   return SAYFA.test(u.pathname) || DOSYA.test(u.pathname) && u.pathname !== "/sw.js" || u.pathname === "/api/katalog" && API.test(u.search);
 }
 /* İlk ziyaret: sayfa, service worker kurulmadan yüklendiği için istekleri buradan geçmedi. Sayfa yüklediklerinin adreslerini bildirir;
@@ -64,6 +67,7 @@ self.addEventListener("fetch", function (e) {
   var u;
   try { u = new URL(r.url); } catch (x) { return; }
   if (u.origin === self.location.origin) {
+    if (kisiselMi(u)) return;
     if (kabukMu(u)) e.respondWith(agOnce(r));
     return;
   }

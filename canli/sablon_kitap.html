@@ -17,12 +17,21 @@
 <link rel="stylesheet" href="kitap.css">
 <link rel="stylesheet" href="galeri.css">
 <link rel="stylesheet" href="sepet.css">
+<link rel="stylesheet" href="toptan.css">
 <script>(function(){var q=location.search,c=document.documentElement.classList;c.add("k-bekliyor");if(/[?&]gomulu=1(&|$)/.test(q))c.add("gm");if(/[?&]yazdir=1(&|$)/.test(q))c.add("yz");window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})})()</script>
+<script>/* bayi girişi (toptan.js): oturum çerezi (alacam_t) varsa fiyat sütunlu düzen (f=1) istenir; girişten dönüşteki #toptan=… adresten
+   silinir, okurun girişten önceki yeri (#sN) geri konur. Baskıda ve gömülü kipte yok. */
+(function(){var W=window,q=location.search,c=document.documentElement.classList;if(/[?&](yazdir|gomulu)=1(&|$)/.test(q))return;
+var t=/(?:^|;\s*)alacam_t=1(?:;|$)/.test(document.cookie);W.__fiyatli=t;if(t)c.add("t-fiyatli","t-yer");
+try{if(localStorage.getItem("alacam-toptan-hazir")==="1")c.add("t-yer")}catch(e){}
+var m=/^#toptan=(toptan|bekliyor|tanimsiz|hata)$/.exec(location.hash);if(!m)return;W.__toptanDonus=m[1];var h="";
+try{h=sessionStorage.getItem("alacam-toptan-don")||"";sessionStorage.removeItem("alacam-toptan-don")}catch(e){}
+if(!/^#[\w\/.%-]*$/.test(h))h="";try{history.replaceState(null,"",location.pathname+q+h)}catch(e){}})()</script>
 <script>/* Kitap isteği sayfanın başında başlar (betikler inerken o da iner); kitap.js > yukle, getir bu yanıtları kullanır.
    Önce küçük ilk parça (?on=6: kapak ve ilk sayfalar), sonra kitabın tamamı (düşük öncelikle). Baskıda (PDF), belirli bir
    sayfaya açılan bağlantıda ve tema denemelerinde ilk parça istenmez. */
 (function(){var W=window,q=location.search;if(!W.fetch||/[?&](test|tema|kapak|renk)=/.test(q))return;
-var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=kitap",c=W.AbortController?new AbortController():null,
+var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=kitap"+(W.__fiyatli?"&f=1":""),c=W.AbortController?new AbortController():null,
 o={credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}},k={url:u,ctl:c};
 try{if(!/[?&](yazdir|s)=/.test(q)&&location.hash.length<2){k.ilk=fetch(u+"&on=6",o);k.ilk.catch(function(){});o.priority="low"}
 k.p=fetch(u,o);k.p.catch(function(){});W.__kitapOn=k}catch(e){}})()</script>
@@ -40,6 +49,7 @@ if("serviceWorker" in navigator&&!/[?&](yazdir|test|gomulu)=/.test(location.sear
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="arama-ek.js" defer></script>
+<script src="toptan.js" defer></script>
 <script src="kitap.js" defer></script>
 <script src="sepet.js" defer></script>
 <script src="tara.js" defer></script>

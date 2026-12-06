@@ -1,0 +1,457 @@
+"""Shopify arka ucu: toptan girişin BÜTÜN Admin GraphQL belgeleri bu dosyanın başındadır (ilk gerçek çalıştırmadan sonra
+tek yerden düzeltilebilsin diye). canli/shopify.Istemci kullanılır, o dosya değiştirilmez.
+
+Alan adları Shopify belgelerinden (API 2026-10) alınmıştır; "DENENMEDİ" işaretli her belge gerçek mağazada sınanmalıdır.
+Yetkiler: bugün var olanlar read_products, read_publications, read_companies, read_draft_orders, write_draft_orders;
+girişin açılması için customer_read_customers (+ customer_read_companies, customer_read_locations), şirketle başvuru için
+write_companies (yoksa başvuru taslak sipariş olarak kaydedilir), yeniden denetimde müşteri okuması için read_customers.
+"""
+import re
+import threading
+import time
+
+from canli import shopify
+from canli.shopify import ShopifyHatasi
+from canli.toptan import kimlik
+from canli.toptan.ortak import Belirsiz, eposta_ozeti, kurus
+
+SURE = 25.0               # bir istekte Shopify'a ayrılan süre (işlev 30 sn)
+YETKI_OMRU, YETKI_HATA_OMRU = 300, 60
+FIYAT_PARCASI = 40        # nodes(ids:) başına varyant: kademeler (first: 10) ile maliyet ~15/varyant, sınır 1000
+
+# ======================================================================================================================
+# GraphQL belgeleri (Admin API 2026-10) — DENENMEDİ işaretliler gerçek mağazada doğrulanmalı
+# ======================================================================================================================
+YETKI = "query ToptanYetki { shop { taxesIncluded } currentAppInstallation { accessScopes { handle } } }"
+
+# DENENMEDİ: companyLocation.catalogs, catalog.priceList / publication
+KONUM = """query ToptanKonum($id: ID!) {
+  companyLocation(id: $id) {
+    id name company { id name }
+    catalogs(first: 5) { nodes { id title status priceList { id currency } publication { id } } }
+  }
+}"""
+
+# DENENMEDİ: contextualPricing alt alanları (quantityRule, quantityPriceBreaks). Katalog yayını varsa ürünün o yayında
+# olup olmadığı da sorulur (contextualPricing katalogda olmayan varyantta da taban fiyatı verebilir).
+_FIYAT_ALANLARI = """contextualPricing(context: {companyLocationId: $loc}) {
+        price { amount currencyCode } compareAtPrice { amount currencyCode }
+        quantityRule { minimum maximum increment }
+        quantityPriceBreaks(first: 10) { nodes { minimumQuantity price { amount currencyCode } } }
+      }"""
+FIYAT = """query ToptanFiyat($ids: [ID!]!, $loc: ID!%(pub_deg)s) {
+  nodes(ids: $ids) {
+    ... on ProductVariant {
+      id sku title availableForSale
+      product { id handle title status%(pub)s }
+      %(fiyat)s
+    }
+  }
+}"""
+URUN = """query ToptanUrun($id: ID!, $loc: ID!%(pub_deg)s) {
+  node(id: $id) {
+    ... on ProductVariant {
+      id
+      product {
+        id handle title status%(pub)s
+        options { name }
+        variants(first: 50) { nodes {
+          id sku title availableForSale selectedOptions { name value }
+          %(fiyat)s
+        } }
+      }
+    }
+  }
+}"""
+_PUB_DEG, _PUB = ", $pub: ID!", " publishedOnPublication(publicationId: $pub)"
+
+# DENENMEDİ: Customer.companyContactProfiles (read_customers gerekir), CompanyContact.roleAssignments
+_KISI_ALANLARI = """id company { id name locations(first: 20) { nodes { id name } } }
+      roleAssignments(first: 20) { nodes { companyLocation { id name } } }"""
+MUSTERI_KISILERI = """query ToptanMusteriKisileri($id: ID!) {
+  customer(id: $id) { id companyContactProfiles { %s } }
+}""" % _KISI_ALANLARI
+KISI = """query ToptanKisi($id: ID!) {
+  companyContact(id: $id) { customer { id } %s }
+}""" % _KISI_ALANLARI
+
+# draftOrders(query: "tag:…") — eski uygulamada çalışıyordu
+TASLAK_BUL = """query ToptanTaslakBul($q: String!) {
+  draftOrders(first: 2, query: $q) { nodes { id name tags customAttributes { key value } } }
+}"""
+# DENENMEDİ: purchasingEntity.purchasingCompany ile Shopify katalog fiyatını ve ödeme koşullarını kendisi uygular
+# (fiyat üzerine yazılmaz).
+TASLAK_OLUSTUR = """mutation ToptanTaslak($input: DraftOrderInput!) {
+  draftOrderCreate(input: $input) { draftOrder { id name } userErrors { field message } }
+}"""
+# DENENMEDİ: CalculatedDraftOrder alanları (approximateDiscountedUnitPriceSet, warnings)
+HESAPLA = """mutation ToptanHesapla($input: DraftOrderInput!) {
+  draftOrderCalculate(input: $input) {
+    calculatedDraftOrder {
+      lineItems {
+        quantity variant { id }
+        approximateDiscountedUnitPriceSet { presentmentMoney { amount currencyCode } }
+        discountedTotalSet { presentmentMoney { amount currencyCode } }
+      }
+      subtotalPriceSet { presentmentMoney { amount currencyCode } }
+      totalTaxSet { presentmentMoney { amount currencyCode } }
+      totalPriceSet { presentmentMoney { amount currencyCode } }
+      warnings { message }
+    }
+    userErrors { field message }
+  }
+}"""
+# DENENMEDİ: companyCreate (write_companies), companies(query: "external_id:…"), companyAssignCustomerAsContact.
+# Not: CompanyLocationInput.taxRegistrationId yeni sürümlerde taxSettings { taxRegistrationId } olabilir.
+SIRKET_BUL = """query ToptanSirketBul($q: String!) {
+  companies(first: 1, query: $q) { nodes { id name contacts(first: 5) { nodes { id customer { id } } } } }
+}"""
+SIRKET_OLUSTUR = """mutation ToptanSirket($input: CompanyCreateInput!) {
+  companyCreate(input: $input) { company { id name } userErrors { field message code } }
+}"""
+KISI_ATA = """mutation ToptanKisiAta($companyId: ID!, $customerId: ID!) {
+  companyAssignCustomerAsContact(companyId: $companyId, customerId: $customerId) {
+    companyContact { id } userErrors { field message }
+  }
+}"""
+# ======================================================================================================================
+
+
+def gid(tur, no):
+    return "gid://shopify/%s/%s" % (tur, no)
+
+
+def kisa(g):
+    s = str(g or "").rsplit("/", 1)[-1]
+    return s if re.fullmatch(r"[1-9]\d{0,19}", s) else None
+
+
+def _para(p):
+    """{amount, currencyCode} ya da {presentmentMoney:{…}} -> (kuruş, para) | (None, None)."""
+    if isinstance(p, dict) and isinstance(p.get("presentmentMoney"), dict):
+        p = p["presentmentMoney"]
+    if not isinstance(p, dict):
+        return None, None
+    return kurus(p.get("amount")), p.get("currencyCode")
+
+
+def _tam(x, en_az=1):
+    return x if isinstance(x, int) and not isinstance(x, bool) and x >= en_az else None
+
+
+def ham_fiyat(n, urun=None, yayin=False):
+    """ProductVariant düğümü -> {k, e, min, art, mak, kd, satista, ad, sku, para} | None (katalogda yok)."""
+    if not isinstance(n, dict) or not kisa(n.get("id")):
+        return None
+    urun = urun if urun is not None else (n.get("product") or {})
+    if (urun.get("status") or "").upper() != "ACTIVE":
+        return None
+    if yayin and urun.get("publishedOnPublication") is not True:
+        return None
+    cp = n.get("contextualPricing")
+    if not isinstance(cp, dict):
+        return None
+    k, para = _para(cp.get("price"))
+    if k is None:
+        return None
+    e, epara = _para(cp.get("compareAtPrice"))
+    if e is None or epara != para or e <= k:
+        e = None
+    kural = cp.get("quantityRule") or {}
+    mn, art, mak = _tam(kural.get("minimum")) or 1, _tam(kural.get("increment")) or 1, _tam(kural.get("maximum"))
+    if mak is not None and mak < mn:
+        mak = None
+    kd = {}
+    for b in ((cp.get("quantityPriceBreaks") or {}).get("nodes") or []):
+        if not isinstance(b, dict):
+            continue
+        esik, (bk, bp) = _tam(b.get("minimumQuantity")), _para(b.get("price"))
+        if esik and bk is not None and bp == para:
+            kd[esik] = bk
+    baslik = n.get("title")
+    ad = str(urun.get("title") or "") + ((" · " + baslik) if baslik and baslik != "Default Title" else "")
+    return {"k": k, "e": e, "min": mn, "art": art, "mak": mak, "kd": sorted([a, b] for a, b in kd.items()),
+            "satista": n.get("availableForSale") is True, "ad": ad[:200], "sku": n.get("sku") or None,
+            "para": para or "TRY"}
+
+
+def _kisiler_coz(profiller):
+    out = []
+    for p in profiller or []:
+        if not isinstance(p, dict) or not kisa(p.get("id")):
+            continue
+        sirket = p.get("company") or {}
+        rol = [((r or {}).get("companyLocation") or {}) for r in ((p.get("roleAssignments") or {}).get("nodes") or [])]
+        konumlar = [l for l in rol if kisa(l.get("id"))] or \
+            [l for l in ((sirket.get("locations") or {}).get("nodes") or []) if isinstance(l, dict) and kisa(l.get("id"))]
+        out.append({"id": kisa(p["id"]), "sirket_id": kisa(sirket.get("id")), "sirket": str(sirket.get("name") or "")[:160],
+                    "konumlar": [{"id": kisa(l["id"]), "ad": str(l.get("name") or "")[:120]} for l in konumlar[:20]]})
+    return out
+
+
+def belirsiz_mi(e):
+    """Değiştirme isteği sırasında gelen hata: gönderildikten sonra mı (sonuç bilinmiyor) yoksa kesin başarısız mı?
+    Istemci.sorgu: ağ hatası / zaman aşımı / 5xx -> shopify_unavailable; 200 ama gövde okunamadı -> query_failed
+    'HTTP 200'. THROTTLED, 401 yenileme, ACCESS_DENIED ve GraphQL hataları değişikliği çalıştırmaz (kesin)."""
+    if e.kod == "shopify_unavailable":
+        return True
+    return e.kod == "query_failed" and (e.shopify_iletisi in (None, "HTTP 200"))
+
+
+class ShopifyArka:
+    deneme = False
+
+    def __init__(self, cfg=None, istemci_yap=None, simdi=time.monotonic):
+        self.cfg = cfg or shopify.ayarlar()
+        self._istemci_yap = istemci_yap or (lambda: shopify.Istemci(self.cfg, son_tarih=time.monotonic() + SURE))
+        self.simdi = simdi
+        self._belirtec = None
+        self._yetki = None             # (zaman, ömür, küme, kdv_dahil)
+        self._kilit = threading.Lock()
+
+    # --- taşıyıcı
+    def _ist(self):
+        ist = self._istemci_yap()
+        with self._kilit:
+            if self._belirtec and hasattr(ist, "_token"):
+                ist._token = self._belirtec     # belirteç süreç içinde yeniden kullanılır (Istemci süresine uyar)
+        return ist
+
+    def _sakla(self, ist):
+        tok = getattr(ist, "_token", None)
+        if tok:
+            with self._kilit:
+                self._belirtec = tok
+
+    def _sor(self, belge, degiskenler=None, tahmini=10):
+        ist = self._ist()
+        try:
+            return ist.sorgu(belge, degiskenler or {}, tahmini=tahmini)
+        finally:
+            self._sakla(ist)
+
+    def _yaz(self, belge, degiskenler, tahmini=10):
+        """Değiştirme: belirteç önceden alınır (hatası kesindir); gönderimden sonraki belirsizlik Belirsiz olur."""
+        ist = self._ist()
+        try:
+            if hasattr(ist, "token"):
+                ist.token()
+            try:
+                return ist.sorgu(belge, degiskenler, tahmini=tahmini, yazma=True)
+            except ShopifyHatasi as e:
+                if belirsiz_mi(e):
+                    raise Belirsiz(e.kod) from None
+                raise
+        finally:
+            self._sakla(ist)
+
+    # --- yetkiler ve hazırlık
+    def _yetki_oku(self):
+        with self._kilit:
+            y = self._yetki
+        if y and self.simdi() - y[0] < y[1]:
+            return y
+        try:
+            d = self._sor(YETKI, tahmini=3)
+            kume = frozenset(h for h in ((s or {}).get("handle") for s in
+                                         ((d.get("currentAppInstallation") or {}).get("accessScopes") or [])) if h)
+            kdv = (d.get("shop") or {}).get("taxesIncluded")
+            y = (self.simdi(), YETKI_OMRU, kume, kdv if isinstance(kdv, bool) else None)
+        except Exception:  # noqa: BLE001 — her hata: giriş kapalı (hazir: false), kısa süre sonra yeniden sorulur
+            y = (self.simdi(), YETKI_HATA_OMRU, frozenset(), None)
+        with self._kilit:
+            self._yetki = y
+        return y
+
+    def yetkiler(self):
+        return self._yetki_oku()[2]
+
+    def hazir(self):
+        return "customer_read_customers" in self.yetkiler()
+
+    def kdv_dahil(self):
+        return self._yetki_oku()[3]
+
+    # --- giriş (Customer Account API)
+    def giris_adresi(self, donus, state, meydan, nonce, eposta=None):
+        k = kimlik.kesif(self.cfg["shop"])
+        return kimlik.yetki_adresi(k, self.cfg["client_id"], donus, state, meydan, nonce, eposta)
+
+    def musteri(self, kod, dogrulayici, donus, koken):
+        k = kimlik.kesif(self.cfg["shop"])
+        tok = kimlik.kod_degistir(k, self.cfg["client_id"], donus, kod, dogrulayici, koken)
+        try:
+            return kimlik.musteri(k, tok)
+        finally:
+            del tok                    # Shopify erişim belirteci girişten sonra atılır
+
+    # --- şirket kişisi ve konum
+    def kisiler(self, musteri_id, kisi_id=None):
+        """Admin API ile yeniden denetim. read_customers yoksa yalnız oturumdaki kişi denetlenir; o da yoksa None."""
+        try:
+            d = self._sor(MUSTERI_KISILERI, {"id": gid("Customer", musteri_id)}, tahmini=30)
+            c = d.get("customer")
+            if c is None:
+                return []
+            return _kisiler_coz(c.get("companyContactProfiles"))
+        except ShopifyHatasi as e:
+            if e.kod != "access_denied":
+                raise
+        if not kisi_id:
+            return None
+        d = self._sor(KISI, {"id": gid("CompanyContact", kisi_id)}, tahmini=30)
+        k = d.get("companyContact")
+        if not isinstance(k, dict) or kisa((k.get("customer") or {}).get("id")) != str(musteri_id):
+            return []                  # kişi silinmiş ya da başka müşteriye geçmiş
+        return _kisiler_coz([k])
+
+    def konum(self, konum_id):
+        d = self._sor(KONUM, {"id": gid("CompanyLocation", konum_id)}, tahmini=10)
+        l = d.get("companyLocation")
+        if not isinstance(l, dict) or not kisa(l.get("id")):
+            return None
+        katalog = None
+        for c in ((l.get("catalogs") or {}).get("nodes") or []):
+            if isinstance(c, dict) and c.get("status") == "ACTIVE" and isinstance(c.get("priceList"), dict):
+                katalog = {"id": kisa(c.get("id")), "ad": c.get("title"), "para": c["priceList"].get("currency") or "TRY",
+                           "yayin": (c.get("publication") or {}).get("id")}
+                break
+        sirket = l.get("company") or {}
+        return {"id": kisa(l["id"]), "ad": str(l.get("name") or "")[:120], "sirket_id": kisa(sirket.get("id")),
+                "sirket": str(sirket.get("name") or "")[:160], "katalog": katalog}
+
+    # --- fiyat
+    def _belge(self, sablon, konum):
+        yayin = (konum.get("katalog") or {}).get("yayin")
+        return sablon % {"pub_deg": _PUB_DEG if yayin else "", "pub": _PUB if yayin else "", "fiyat": _FIYAT_ALANLARI}, yayin
+
+    def fiyatlar(self, konum, ids):
+        belge, yayin = self._belge(FIYAT, konum)
+        out = {}
+        for i in range(0, len(ids), FIYAT_PARCASI):
+            parca = ids[i:i + FIYAT_PARCASI]
+            deg = {"ids": [gid("ProductVariant", v) for v in parca], "loc": gid("CompanyLocation", konum["id"])}
+            if yayin:
+                deg["pub"] = yayin
+            d = self._sor(belge, deg, tahmini=15 * len(parca))
+            for n in d.get("nodes") or []:
+                v = kisa((n or {}).get("id"))
+                if v in parca:
+                    out[v] = ham_fiyat(n, yayin=bool(yayin))
+        return {v: out.get(v) for v in ids}
+
+    def urun(self, konum, v):
+        belge, yayin = self._belge(URUN, konum)
+        deg = {"id": gid("ProductVariant", v), "loc": gid("CompanyLocation", konum["id"])}
+        if yayin:
+            deg["pub"] = yayin
+        d = self._sor(belge, deg, tahmini=800)
+        n = d.get("node")
+        if not isinstance(n, dict) or not isinstance(n.get("product"), dict):
+            return None
+        p = n["product"]
+        adlar = [str((o or {}).get("name") or "") for o in p.get("options") or []]
+        vs = []
+        for x in ((p.get("variants") or {}).get("nodes") or []):
+            if not isinstance(x, dict) or not kisa(x.get("id")):
+                continue
+            by = {(s or {}).get("name"): (s or {}).get("value") for s in x.get("selectedOptions") or []}
+            vs.append({"v": kisa(x["id"]), "sku": x.get("sku") or None, "baslik": x.get("title"),
+                       "degerler": [by.get(a) for a in adlar], "fiyat": ham_fiyat(x, urun=p, yayin=bool(yayin))})
+        return {"secenekler": adlar, "varyantlar": vs}
+
+    # --- taslak sipariş
+    def taslak_bul(self, etiket, talep=None, musteri_id=None):
+        d = self._sor(TASLAK_BUL, {"q": "tag:%s" % etiket}, tahmini=10)
+        for n in ((d.get("draftOrders") or {}).get("nodes") or []):
+            if not isinstance(n, dict) or etiket not in (n.get("tags") or []):
+                continue
+            oz = {(a or {}).get("key"): (a or {}).get("value") for a in n.get("customAttributes") or []}
+            if talep and oz.get("talep_kodu") != talep:
+                continue
+            return {"ad": n.get("name"), "sahip": musteri_id is None or oz.get("musteri") == str(musteri_id)}
+        return None
+
+    def taslak_olustur(self, girdi):
+        d = self._yaz(TASLAK_OLUSTUR, {"input": girdi})
+        r = d.get("draftOrderCreate") or {}
+        if r.get("userErrors"):
+            raise ShopifyHatasi("taslak_reddedildi", "Shopify taslak siparişi kabul etmedi.",
+                                [(e or {}).get("message") for e in r["userErrors"]])
+        t = r.get("draftOrder") or {}
+        if not t.get("name"):
+            raise Belirsiz("yanit_eksik")
+        return {"ad": t["name"]}
+
+    def hesapla(self, girdi):
+        try:
+            d = self._yaz(HESAPLA, {"input": girdi})
+        except Belirsiz:
+            raise ShopifyHatasi("shopify_unavailable", "Shopify hesaplaması alınamadı.") from None
+        r = d.get("draftOrderCalculate") or {}
+        if r.get("userErrors"):
+            raise ShopifyHatasi("hesap_reddedildi", "Shopify tutarları hesaplayamadı.",
+                                [(e or {}).get("message") for e in r["userErrors"]])
+        c = r.get("calculatedDraftOrder")
+        if not isinstance(c, dict):
+            raise ShopifyHatasi("query_failed", "Shopify hesaplaması okunamadı.")
+        kalemler = []
+        for li in c.get("lineItems") or []:
+            if not isinstance(li, dict):
+                continue
+            kalemler.append({"v": kisa((li.get("variant") or {}).get("id")), "adet": li.get("quantity"),
+                             "k": _para(li.get("approximateDiscountedUnitPriceSet"))[0],
+                             "tutar": _para(li.get("discountedTotalSet"))[0]})
+        return {"kalemler": kalemler, "ara": _para(c.get("subtotalPriceSet"))[0],
+                "kdv": _para(c.get("totalTaxSet"))[0], "toplam": _para(c.get("totalPriceSet"))[0],
+                "uyari": [shopify.temizle((w or {}).get("message")) for w in c.get("warnings") or []
+                          if (w or {}).get("message")]}
+
+    # --- başvuru
+    def basvuru_var(self, eposta):
+        return self.taslak_bul("basvuru-e-%s" % eposta_ozeti(eposta)) is not None
+
+    def basvuru_kaydet(self, b):
+        """b: basvuru.kayit() çıktısı. write_companies varsa şirket (katalogsuz: sahibin katalog ataması onaydır),
+        yoksa ya da şirket kesin olarak oluşturulamazsa taslak sipariş. Belirsiz yukarı iletilir."""
+        y = self.yetkiler()
+        if "write_companies" in y or "write_customers" in y:
+            try:
+                if self._sirket_basvurusu(b):
+                    return "sirket"
+            except ShopifyHatasi:
+                pass
+        self._taslak_basvurusu(b)
+        return "taslak"
+
+    def _sirket_basvurusu(self, b):
+        """-> True: şirket var ve müşteri kişisi; False: şirket oluştu ama kişi atanamadı (taslak da yazılır)."""
+        dis = "basvuru-%s" % b["talep"]
+        d = self._sor(SIRKET_BUL, {"q": "external_id:%s" % dis}, tahmini=10)
+        var = next(iter((d.get("companies") or {}).get("nodes") or []), None)
+        if isinstance(var, dict) and kisa(var.get("id")):
+            sirket_id = kisa(var["id"])
+            if any(kisa(((c or {}).get("customer") or {}).get("id")) == str(b["musteri_id"])
+                   for c in ((var.get("contacts") or {}).get("nodes") or [])):
+                return True
+        else:
+            # Giriş yapan müşteri Shopify'da zaten vardır: şirket kişisiz oluşturulur, müşteri sonra kişi olarak atanır.
+            r = (self._yaz(SIRKET_OLUSTUR, {"input": b["sirket_girdisi"]}) or {}).get("companyCreate") or {}
+            if r.get("userErrors") or not kisa((r.get("company") or {}).get("id")):
+                raise ShopifyHatasi("sirket_reddedildi", "Shopify şirketi kabul etmedi.",
+                                    [(e or {}).get("message") for e in r.get("userErrors") or []])
+            sirket_id = kisa(r["company"]["id"])
+        try:
+            r = (self._yaz(KISI_ATA, {"companyId": gid("Company", sirket_id),
+                                      "customerId": gid("Customer", b["musteri_id"])}) or {})
+        except ShopifyHatasi:
+            return False
+        r = r.get("companyAssignCustomerAsContact") or {}
+        return not r.get("userErrors") and bool(r.get("companyContact"))
+
+    def _taslak_basvurusu(self, b):
+        d = self._yaz(TASLAK_OLUSTUR, {"input": b["taslak_girdisi"]})
+        r = d.get("draftOrderCreate") or {}
+        if r.get("userErrors") or not (r.get("draftOrder") or {}).get("name"):
+            raise ShopifyHatasi("taslak_reddedildi", "Shopify başvuruyu kabul etmedi.",
+                                [(e or {}).get("message") for e in r.get("userErrors") or []])
