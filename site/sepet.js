@@ -22,7 +22,17 @@ function yaz(){try{W.localStorage.setItem(ANAHTAR,JSON.stringify(L))}catch(e){}}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}
 function metin(n){return n?n.textContent.replace(/\s+/g," ").trim():""}
-function duyur(s){var a=d.getElementById("k-duyuru");if(a)a.textContent=s}
+/* ekran okuyucu duyurusu: sayfada hazır bölge varsa (kitap: #k-duyuru) o, yoksa (liste görünümü) kendi bölgesi */
+var duyuruEl=null;
+function duyur(s){
+  var a=d.getElementById("k-duyuru")||duyuruEl;
+  if(!a&&d.body){
+    a=duyuruEl=el("div");a.setAttribute("aria-live","polite");a.setAttribute("role","status");
+    a.style.cssText="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0";
+    d.body.appendChild(a);
+  }
+  if(a)a.textContent=s;
+}
 function bul(k){for(var i=0;i<L.length;i++)if(L[i].k===k)return i;return-1}
 
 /* ---- sayfadaki öğeden ürün bilgisi ---- */
@@ -122,6 +132,7 @@ function girisCiz(){
       '<svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9M18 15v6M15 18h6"/></svg><span class="k-etiket" aria-hidden="true">Sipariş listesi</span>')+(n?'<b class="sp-say">'+n+"</b>":"");
   }
   if(n&&!hap){hap=el("button","sp-hap");hap.type="button";hap.addEventListener("click",panelAc);d.body.appendChild(hap)}
+  d.documentElement.classList.toggle("sp-dolu",n>0);   // liste doluyken sağ alttaki düğme sayfanın sonunu örtmesin (sepet.css)
   if(hap){if(n){hap.hidden=false;hap.innerHTML='Sipariş listesi <b class="sp-say">'+n+"</b>";hap.setAttribute("aria-label","Sipariş listesi, "+n+" ürün")}else hap.hidden=true}
 }
 function degisti(){yaz();girisCiz();isaretle()}
@@ -131,11 +142,38 @@ function adetKutusu(n){return'<div class="sp-adet"><button type="button" data-ad
 function kapat(){
   [kartEl,panelEl,perde].forEach(function(e){if(e&&e.parentNode)e.parentNode.removeChild(e)});
   kartEl=panelEl=perde=null;acik=null;
+  d.documentElement.classList.remove("sp-modal");
   var a=d.querySelectorAll(".sp-acik");for(var i=0;i<a.length;i++)a[i].classList.remove("sp-acik");
   if(sonOdak&&sonOdak.focus&&d.contains(sonOdak)){try{sonOdak.focus({preventScroll:true})}catch(e){}}
   sonOdak=null;
 }
-function perdeAc(){perde=el("div","sp-perde");perde.addEventListener("click",kapat);d.body.appendChild(perde)}
+/* Perdeye dokunmak kartı kapatır. Kart dokunuşla açıldıysa ve hemen ardından (330 ms içinde) aynı yere ikinci dokunuş geldiyse
+   bu bir çift dokunuştur: kart kapanır, "alacam-cift-dokunus" olayı yayılır; kitap görünümü orayı yakınlaştırır (site/kitap.js). */
+var acilis=0,sonTur="";
+function perdeTik(e){
+  var cift=!!kartEl&&sonTur!=="mouse"&&Date.now()-acilis<330&&Math.abs(e.clientX-ax)<24&&Math.abs(e.clientY-ay)<24;
+  kapat();
+  if(cift){try{d.dispatchEvent(new CustomEvent("alacam-cift-dokunus",{detail:{x:e.clientX,y:e.clientY}}))}catch(x){}}
+}
+var ax=0,ay=0;
+function perdeAc(){perde=el("div","sp-perde");perde.addEventListener("click",perdeTik);d.body.appendChild(perde);d.documentElement.classList.add("sp-modal")}
+/* kart ve panel "modal" katmandır: Tab içinde döner; açıkken sayfanın kendi tuşları (sayfa çevirme, arama) çalışmaz */
+function odaklanir(kap){
+  return [].filter.call(kap.querySelectorAll('a[href],button:not([disabled]),input,[tabindex]:not([tabindex="-1"])'),function(x){return x.offsetParent!==null||x.getClientRects().length});
+}
+function tus(e){
+  var kap=kartEl||panelEl;if(!kap)return;
+  if(e.key==="Escape"||e.key==="Esc"){e.preventDefault();e.stopPropagation();kapat();return}
+  if(e.key==="Tab"){
+    var o=odaklanir(kap);if(!o.length){e.preventDefault();return}
+    var ilk=o[0],son=o[o.length-1],simdi=d.activeElement;
+    if(!kap.contains(simdi)){e.preventDefault();(e.shiftKey?son:ilk).focus()}
+    else if(e.shiftKey&&simdi===ilk){e.preventDefault();son.focus()}
+    else if(!e.shiftKey&&simdi===son){e.preventDefault();ilk.focus()}
+    return;
+  }
+  if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.stopPropagation();   // sayfanın tuş dinleyicilerine (kitap.js: sayfa çevirme) ulaşmasın; düğmelerin kendi Enter/Boşluk davranışı sürer
+}
 function kartAc(o){
   kapat();sonOdak=d.activeElement;acik=o;
   var i=bul(o.k),var_=i>=0,n=var_?L[i].adet:1;
@@ -217,23 +255,30 @@ function icTik(e){
   if(t.closest(".sp-cikar")&&acik){var j=bul(acik.k);if(j>=0)L.splice(j,1);duyur(acik.ad+" listeden çıkarıldı");kapat();degisti();return}
   if(t.closest(".sp-vazgec")||t.closest(".sp-kapat")){kapat();return}
   var sil=t.closest(".sp-sil");
-  if(sil){L.splice(parseInt(sil.parentNode.getAttribute("data-i"),10),1);degisti();panelCiz();return}
-  if(t.closest(".sp-temizle")){L=[];degisti();panelCiz();duyur("Liste temizlendi");return}
+  if(sil){
+    var si=parseInt(sil.parentNode.getAttribute("data-i"),10),sad=L[si]?L[si].ad:"";
+    L.splice(si,1);degisti();panelCiz();if(sad)duyur(sad+" listeden çıkarıldı");
+    // panel yeniden çizildi: odak sıradaki satırın (yoksa öncekinin) silme düğmesine, liste boşaldıysa "Kapat"a geçer
+    var sl=panelEl.querySelectorAll(".sp-sil"),so=sl[Math.min(si,sl.length-1)]||panelEl.querySelector(".sp-kapat");
+    if(so){try{so.focus({preventScroll:true})}catch(x){}}
+    return;
+  }
+  if(t.closest(".sp-temizle")){L=[];degisti();panelCiz();duyur("Liste temizlendi");var sk=panelEl.querySelector(".sp-kapat");if(sk){try{sk.focus({preventScroll:true})}catch(x){}}return}
   var kop=t.closest(".sp-kop");if(kop)kopyala(kop);
 }
 
 /* ---- sayfadaki dokunuş: sürüklemeden sonra gelen tıklama sayılmaz (sayfa çevirme) ---- */
 var px=0,py=0,kaydi=false;
-d.addEventListener("pointerdown",function(e){px=e.clientX;py=e.clientY;kaydi=false},true);
+d.addEventListener("pointerdown",function(e){px=e.clientX;py=e.clientY;kaydi=false;sonTur=e.pointerType||""},true);
 d.addEventListener("pointerup",function(e){if(Math.abs(e.clientX-px)>8||Math.abs(e.clientY-py)>8)kaydi=true},true);
 d.addEventListener("click",function(e){
   if(kartEl&&kartEl.contains(e.target)||panelEl&&panelEl.contains(e.target)){icTik(e);return}
   if(e.defaultPrevented||e.button>0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||kaydi)return;
   var o=ogeBul(e.target);if(!o)return;
   e.preventDefault();e.stopPropagation();
-  kartAc(o);
+  kartAc(o);acilis=Date.now();ax=e.clientX;ay=e.clientY;
 },true);
-d.addEventListener("keydown",function(e){if((e.key==="Escape"||e.key==="Esc")&&(kartEl||panelEl)){e.stopPropagation();kapat()}},true);
+d.addEventListener("keydown",tus,true);
 W.addEventListener("storage",function(e){if(e.key===ANAHTAR){oku();girisCiz();isaretle();panelCiz()}});
 
 function baslat(){

@@ -758,6 +758,7 @@ ol,ul{margin:0;padding:0;list-style:none}
 
 /* başlık */
 .hd-r{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 12px;border-bottom:2px solid var(--i)}
+.hd-l{display:block;padding:5px 0;margin:-5px 0}
 .hd-l img{height:30px;width:auto}
 .hd-t{font-family:var(--fh);font-weight:600;font-size:14px;color:var(--s);white-space:nowrap}
 .hd-s{padding:16px 0 4px}
@@ -765,7 +766,7 @@ ol,ul{margin:0;padding:0;list-style:none}
 .sr-i{display:block;width:100%;height:48px;margin:0;padding:0 14px;border:1.5px solid var(--i);border-radius:0;background:#fff;color:var(--i);
   font:400 16px var(--fb);-webkit-appearance:none;appearance:none}
 .sr-i::placeholder{color:var(--s)}
-.sr-i:focus{outline:2px solid var(--y);outline-offset:0}
+.sr-i:focus{outline:2px solid var(--y);outline-offset:0;box-shadow:inset 0 0 0 1.5px var(--i)}
 .sr-i::-webkit-search-cancel-button{-webkit-appearance:none}
 .pdf{display:none}
 .sr-p{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1.5px solid var(--i);border-top:0;
@@ -982,6 +983,15 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .fl{display:grid;grid-template-columns:minmax(0,1fr);column-gap:20px;margin-bottom:14px;font-size:14px}
 .fl li{padding:6px 0;border-bottom:1px solid var(--l)}
 .fm--t .tw .lt{min-width:560px}
+
+/* kutusuna sığmayan tablo (site/liste.js > tablolariOlc): önce sıkışır, yine sığmazsa yana kayar ve kayacak yer olan kenarı solar */
+.tw--siki .lt thead th,.tw--siki .lt td,.tw--siki .lt tbody th{padding-left:4px;padding-right:4px}
+.tw--siki .lt:not(.lt--p) tr>:first-child,.tw--siki .lt .im,.tw--siki .lt tr.sg>th{padding-left:0}
+.tw--kayar.tw--sag{-webkit-mask-image:linear-gradient(to left,transparent,#000 36px);mask-image:linear-gradient(to left,transparent,#000 36px)}
+.tw--kayar.tw--sol{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px);mask-image:linear-gradient(to right,transparent,#000 36px)}
+.tw--kayar.tw--sol.tw--sag{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+.tw--kayar:focus-visible{outline-offset:-2px}
 
 /* bölüm sonu */
 .pn{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:48px;border-top:2px solid var(--i);padding-top:12px}

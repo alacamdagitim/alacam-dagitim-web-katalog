@@ -289,7 +289,11 @@ function sayfaKopyasi(no,baski){
   });
   [].forEach.call(el.querySelectorAll("a[href]"),function(a){
     var h=a.getAttribute("href")||"";
-    if(/^https?:/i.test(h)){a.target="_blank";var rel=(a.getAttribute("rel")||"").split(/\s+/);if(rel.indexOf("noopener")<0)rel.push("noopener");a.setAttribute("rel",rel.join(" ").trim())}
+    if(/^https?:/i.test(h)){
+      // sayfaların HTML'i PDF ile ortaktır (utm_medium=pdf); kitap görünümünde tıklanan bağlantı mağaza istatistiğinde "kitap" görünsün. Baskıda (PDF) dokunulmaz.
+      if(!baski&&h.indexOf("utm_medium=pdf")>=0)a.setAttribute("href",h.replace("utm_medium=pdf","utm_medium=kitap"));
+      a.target="_blank";var rel=(a.getAttribute("rel")||"").split(/\s+/);if(rel.indexOf("noopener")<0)rel.push("noopener");a.setAttribute("rel",rel.join(" ").trim())
+    }
   });
   qrCiz(el);
   if(W.AlacamZemin)W.AlacamZemin.uygula(el);   // görsel zemini: önbellekteki karar hemen, yenisi boşta (zemin.js)
@@ -640,6 +644,14 @@ function sonucCiz(q,s){
   if(!toplam)h='<p class="k-sonuc-not">Sonuç yok. Ürün adı, marka, stok kodu ya da barkod deneyin.</p>';
   else if(toplam>say)h+='<button type="button" class="k-hepsi" id="k-hepsi">Tümünü göster ('+toplam+' sonuç)</button>';
   E.sonuc.innerHTML=h;E.sonuc.hidden=false;E.q.setAttribute("aria-expanded","true");E.q.removeAttribute("aria-activedescendant");
+  sonucKonum();
+}
+/* sonuç paneli arama kutusunun altında başlar (sağa taşarsa çubuğun içine çekilir); dar ekranda tam genişliktir (kitap.css) */
+function sonucKonum(){
+  if(E.sonuc.hidden)return;
+  var kutu=E.q.parentNode,sol="";
+  if(W.innerWidth>640&&kutu)sol=Math.max(0,Math.min(kutu.offsetLeft,E.ust.clientWidth-E.sonuc.offsetWidth))+"px";
+  E.sonuc.style.left=sol;
 }
 function aramaYap(q){
   sonSorgu=q;
@@ -675,6 +687,8 @@ function aramaKur(){
     var b=e.target.closest(".k-so");if(b)sonucSec(+b.getAttribute("data-i"));
   });
   E.araSil.addEventListener("click",function(){E.q.value="";E.araSil.hidden=true;aramaKapat();E.q.focus()});
+  E.araSil.addEventListener("keydown",function(e){if(e.key==="Escape"&&!E.sonuc.hidden){e.preventDefault();aramaKapat()}});   // odak düğmede kalır (kutuya dönerse arama yeniden açılır)
+  W.addEventListener("resize",sonucKonum);
   $("k-ara-ac").addEventListener("click",function(){E.ust.classList.add("ara-acik");E.q.focus()});
   $("k-ara-kapa").addEventListener("click",function(){E.ust.classList.remove("ara-acik");aramaKapat()});
   d.addEventListener("pointerdown",function(e){if(!E.sonuc.hidden&&!e.target.closest(".k-sonuc, .k-ara"))aramaKapat()});
@@ -803,9 +817,19 @@ function kaydiriciKur(){
 }
 
 /* ---------- yakınlaştırma ---------- */
-var ZOOM=[1,1.5,2,2.5,3];
+var ZOOM=[1,1.5,2,2.5,3,4],ZMAX=4,OKUMA_PX=11.5;
+/* Çift dokunuşun yakınlaştırma düzeyi: tablo yazısı ekranda en az OKUMA_PX olana kadar (en az 2 kat, en çok ZMAX).
+   Yazının boyu sayfadan ölçülür; geniş ekranda 2 kat yeter, telefonda sayfa küçük göründüğü için daha çok yakınlaşır. */
+function ciftDuzey(){
+  var px=0;
+  try{var td=E.kitap.querySelector(".k-sayfa table.lt tbody td");if(td)px=parseFloat(W.getComputedStyle(td).fontSize)||0}catch(e){}
+  if(!px)px=9.5;
+  var gerek=OKUMA_PX/(px*(S.olcekTemel||1));
+  for(var i=0;i<ZOOM.length;i++)if(ZOOM[i]>=2&&ZOOM[i]>=gerek-.01)return ZOOM[i];
+  return ZMAX;
+}
 function zoomAyarla(z,merkez){
-  z=Math.max(1,Math.min(3,z));
+  z=Math.max(1,Math.min(ZMAX,z));
   if(z===S.zoom)return;
   var k=E.sahneKap,eskiW=E.tuval.offsetWidth,eskiH=E.tuval.offsetHeight;
   var mx=merkez?merkez.x:k.clientWidth/2,my=merkez?merkez.y:k.clientHeight/2;
@@ -813,7 +837,7 @@ function zoomAyarla(z,merkez){
   S.zoom=z;olc();
   k.scrollLeft=fx*E.tuval.offsetWidth-mx;k.scrollTop=fy*E.tuval.offsetHeight-my;
   E.zoomOran.textContent="%"+Math.round(z*100);
-  $("k-uzak").disabled=z<=1;$("k-yakin").disabled=z>=3;
+  $("k-uzak").disabled=z<=1;$("k-yakin").disabled=z>=ZMAX;
   onizlemeGizle();
 }
 function zoomAdim(yon,merkez){
@@ -838,6 +862,7 @@ function tuslar(e){
   if(!S.hazir||e.defaultPrevented)return;
   if(W.AlacamGaleri&&W.AlacamGaleri.acik())return;
   if(E.cekmece.open)return;
+  if(d.documentElement.classList.contains("sp-modal"))return;   // sipariş kartı ya da paneli açık (site/sepet.js)
   if(yazimAlani(e.target))return;
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   var k=e.key;
@@ -904,7 +929,7 @@ function isaretci(){
       var t=Date.now();
       if(t-S.sonDokunus<330){
         S.sonDokunus=0;var r=k.getBoundingClientRect();
-        zoomAyarla(S.zoom>1?1:2,{x:e.clientX-r.left,y:e.clientY-r.top});return;
+        zoomAyarla(S.zoom>1?1:ciftDuzey(),{x:e.clientX-r.left,y:e.clientY-r.top});return;
       }
       S.sonDokunus=t;
     }
@@ -916,6 +941,12 @@ function isaretci(){
   }
   k.addEventListener("pointerup",bit);
   k.addEventListener("pointercancel",bit);
+  // ürün satırına çift dokunuş: ilk dokunuş sipariş kartını açar, ikincisini site/sepet.js bu olayla bildirir
+  d.addEventListener("alacam-cift-dokunus",function(e){
+    if(!e.detail||S.anim)return;
+    var r=k.getBoundingClientRect();S.sonDokunus=0;
+    zoomAyarla(S.zoom>1?1:ciftDuzey(),{x:e.detail.x-r.left,y:e.detail.y-r.top});
+  });
   k.addEventListener("click",sahneTik,true);
   k.addEventListener("dragstart",function(e){if(e.target.tagName==="IMG")e.preventDefault()});
   k.addEventListener("wheel",tekerlek,{passive:false});
@@ -1305,10 +1336,16 @@ function baslat(){
     E.geriBtn.addEventListener("click",geri);E.ileriBtn.addEventListener("click",ileri);
     E.no.addEventListener("focus",function(){E.no.select()});
     E.no.addEventListener("keydown",function(e){
-      if(e.key==="Enter"){e.preventDefault();var n=parseInt(E.no.value,10);if(n>=1)git(n);E.no.blur()}
+      if(e.key==="Enter"){
+        // yalnız 1..N arası tam sayı geçerli ("12abc", "3.7", "0" değil); odak kutuda kalır, geçersizse tarayıcının kendi uyarısı çıkar
+        e.preventDefault();var v=E.no.value.trim(),n=/^\d+$/.test(v)?parseInt(v,10):0;
+        if(n>=1&&n<=S.N){E.no.setCustomValidity("");git(n);E.no.select()}
+        else{E.no.setCustomValidity("1 ile "+S.N+" arasında bir sayfa numarası yazın.");try{E.no.reportValidity()}catch(x){}E.no.select()}
+      }
       else if(e.key==="Escape"){E.no.blur()}
     });
-    E.no.addEventListener("blur",function(){guncelle()});
+    E.no.addEventListener("input",function(){E.no.setCustomValidity("")});
+    E.no.addEventListener("blur",function(){E.no.setCustomValidity("");guncelle()});
     $("k-yakin").addEventListener("click",function(){zoomAdim(1)});
     $("k-uzak").addEventListener("click",function(){zoomAdim(-1)});
     E.zoomOran.addEventListener("click",function(){zoomAyarla(1)});
@@ -1316,7 +1353,7 @@ function baslat(){
     var tam=$("k-tam");
     if(!tamEkranVar()&&!GM)tam.hidden=true;
     tam.addEventListener("click",tamEkran);
-    d.addEventListener("fullscreenchange",function(){tam.setAttribute("aria-label",tamEkranda()?"Tam ekrandan çık":"Tam ekran")});
+    d.addEventListener("fullscreenchange",function(){var ad=tamEkranda()?"Tam ekrandan çık":"Tam ekran";tam.setAttribute("aria-label",ad);tam.title=ad});
     d.addEventListener("keydown",tuslar);
     isaretci();onizleme();aramaKur();cekmeceKur();kaydiriciKur();
     var rz=0;

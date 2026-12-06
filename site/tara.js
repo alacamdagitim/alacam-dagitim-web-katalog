@@ -1,12 +1,17 @@
 /* Alaçam Dağıtım · kamerayla barkod okutma (kitap görünümü)
    Arama kutusunun yanına "Barkod okut" düğmesi koyar; okunan barkod arama kutusuna yazılır, arama kendiliğinden çalışır.
    Tarayıcının yerleşik barkod okuyucusunu kullanır (BarcodeDetector): yoksa (ör. iPhone Safari) düğme hiç çizilmez.
-   Görüntü cihazdan çıkmaz; hiçbir yere gönderilmez. Baskı kipinde çalışmaz. */
+   Görüntü cihazdan çıkmaz; hiçbir yere gönderilmez. Baskı kipinde ve kameraya izin verilmeyen gömülü çerçevede çalışmaz. */
 (function(){
 "use strict";
 var W=window,d=document;
 if(/[?&]yazdir=1(&|$)/.test(location.search))return;
 if(!("BarcodeDetector" in W)||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+/* Gömülü sayfada (iframe) kamera izni çerçevenin "allow" özniteliğine bağlıdır: izin yoksa düğme çizilmez (açılamayacak bir şeyi önermeyelim). */
+try{
+  var izin=d.permissionsPolicy||d.featurePolicy;
+  if(izin&&izin.allowsFeature&&!izin.allowsFeature("camera"))return;
+}catch(e){}
 var ISTENEN=["ean_13","ean_8","upc_a","upc_e","code_128","itf"];
 var kap=null,video=null,akis=null,zaman=0,okuyucu=null,sonOdak=null;
 function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}

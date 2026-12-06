@@ -27,7 +27,16 @@ o={credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"appl
 try{if(!/[?&](yazdir|s)=/.test(q)&&location.hash.length<2){k.ilk=fetch(u+"&on=6",o);k.ilk.catch(function(){});o.priority="low"}
 k.p=fetch(u,o);k.p.catch(function(){});W.__kitapOn=k}catch(e){}})()</script>
 <script>/* çevrimdışı açılma (sw.js): baskıda ve denemelerde kurulmaz */
-if("serviceWorker" in navigator&&!/[?&](yazdir|test|gomulu)=/.test(location.search))window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})</script>
+if("serviceWorker" in navigator&&!/[?&](yazdir|test|gomulu)=/.test(location.search))window.addEventListener("load",function(){
+  var sw=navigator.serviceWorker,ilk=!sw.controller;
+  sw.register("/sw.js").then(function(){
+    if(!ilk)return;   // ilk ziyaret: sayfa service worker kurulmadan yüklendi; yüklenenleri ona bildir, önbelleğe alsın (ikinci ziyareti beklemeden çevrimdışı açılır)
+    return sw.ready.then(function(k){setTimeout(function(){
+      var a=[location.pathname].concat(performance.getEntriesByType("resource").map(function(x){return x.name}));
+      if(k.active)k.active.postMessage({tur:"ilk-ziyaret",adresler:a.slice(0,200)});
+    },2500)});
+  }).catch(function(){});
+})</script>
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="arama-ek.js" defer></script>

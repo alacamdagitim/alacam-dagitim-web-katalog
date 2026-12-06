@@ -19,7 +19,7 @@ telefonda tek sayfa, bilgisayarda çift sayfa gösterir.
 </div>
 ```
 
-- `?gomulu=1` kataloğun kendi logo satırını kaldırır, yalnız ince araç çubuğu kalır.
+- `?gomulu=1` gömülü kipi açar: logo yerine küçük amblem görünür, yalnız ince araç çubuğu kalır; bağlantılar yeni sekmede açılır. Kamerayla barkod okutma düğmesi gömülü çerçevede gösterilmez (çerçevenin kamera izni yoktur).
 - `allowfullscreen` sayesinde katalogdaki **tam ekran** düğmesi çalışır. (Bu satır silinirse düğme kataloğu yeni sekmede açar.)
 - Ürün bağlantıları ve "Mağazada gör" düğmeleri **yeni sekmede** açılır; müşteri katalogdan çıkmış olmaz.
 
@@ -80,13 +80,13 @@ ad: `Katalog`, bağlantı: `https://KATALOG-ADRESI/` › **Kaydet**.
 | `https://KATALOG-ADRESI/liste.html` | Liste görünümü (arama, harf bantları ve türler) |
 | `https://KATALOG-ADRESI/liste.html#/b3` | Liste görünümünde 3. harf bandı (`liste.html?bant=3` de olur) |
 | `https://KATALOG-ADRESI/liste.html#/t/surup` | Liste görünümünde bir tür (`liste.html?tur=surup` de olur) |
-| `https://KATALOG-ADRESI/katalog.pdf` | Hazır katalog PDF'i (saatte bir yeniden üretilir, telefonda doğrudan iner; "PDF indir" düğmesi bunu açar) |
+| `https://KATALOG-ADRESI/katalog.pdf` | Hazır katalog PDF'i (katalog değiştikçe kendiliğinden yeniden üretilir, telefonda doğrudan iner; "PDF indir" düğmesi bunu açar) |
 | `https://KATALOG-ADRESI/index.html?yazdir=1` | Yazdırma / PDF olarak kaydetme sayfası (`?tema=` / `?kapak=` / `?renk=` verilmiş tasarımlarda "PDF indir" bunu açar) |
 | `https://KATALOG-ADRESI/?tema=klasik` | Kataloğu başka bir tasarımla açar: `atmosfer` (varsayılan), `secki`, `satir`, `urunkarti`, `yatay` (yatay sayfa), `canli`, `klasik`, `vitrin`, `gorsel` (liste görünümünde `liste.html?tema=klasik`; gömülü kodda `?gomulu=1&tema=klasik`) |
 | `https://KATALOG-ADRESI/?kapak=serit&renk=gecis` | Kapak (`atmosfer`, `sade`, `serit`, `kartlar`) ve renk (`marka`, `sakin`, `gecis`, `canli`) seçimi; her temayla birleşir, gömülü (`?gomulu=1&…`) ve baskı (`?yazdir=1&…`) kipinde de geçer. Seçenekleri yan yana görmek için `tasarimlar.html` |
-| `https://KATALOG-ADRESI/tasarimlar.html` | Dört tasarımın karşılaştırması (kapak, bant açılışı, içerik, sipariş sayfası) |
+| `https://KATALOG-ADRESI/tasarimlar.html` | Tasarım arşivi: denenen temalar ve kapaklar (kapak, bant açılışı, içerik, sipariş sayfası) |
 
-Varsayılan tasarım `veri/kaynak/tasarim.json` dosyasında (`"varsayilan": "canli"`), iletişim bilgileri
+Varsayılan tasarım `veri/kaynak/tasarim.json` dosyasında (`"varsayilan": "atmosfer"`), iletişim bilgileri
 `veri/kaynak/iletisim.json` dosyasında durur; ikisi de elle düzenlenebilir.
 
 Gömülü kodda da aynısı geçerlidir: `src="https://KATALOG-ADRESI/?gomulu=1#t-surup"` sayfayı doğrudan

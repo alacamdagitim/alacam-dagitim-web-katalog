@@ -102,7 +102,57 @@ function hata(e,yeniden){
   icerik.innerHTML='<div class="w l-hata" role="alert"><h2>Bu sayfa şu an yüklenemedi</h2><p>Bağlantınızı kontrol edip yeniden deneyin. Ürünlerin tamamı mağazamızda da yer alıyor.</p><button type="button">Tekrar dene</button> <a class="mg" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=web" target="_blank" rel="noopener">Mağazaya git <svg class="ik" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg></a><p class="sr-say">'+esc(e&&e.message||"")+'</p></div>';
   icerik.querySelector("button").addEventListener("click",yeniden);
 }
+/* ---------- kaydırma konumu ----------
+   Yenilemede ve geri/ileri gidişte okur kaldığı yere döner: konum her geçmiş kaydına yazılır (history.state.y), içerik geldikten sonra
+   geri yüklenir. Yeni bir bağlantıya gidişte kayıt yoktur: hedefe (ya da sayfanın başına) gidilir.
+   Yazı tipleri içerikten sonra gelip satırları uzatabildiği için konum, okur dokunmadıysa yazı tipleri yüklenince bir kez daha uygulanır. */
+try{if("scrollRestoration" in history)history.scrollRestoration="manual"}catch(e){}
+var konumZ=0,konumAdres="",dokundu=0;
+function konumYaz(){
+  if(konumAdres!==location.href)return;   // bu arada başka kayda geçildi: eski konum yeni kayda yazılmasın
+  try{var st=history.state||{},y=Math.round(W.scrollY);if(st.y!==y)history.replaceState({y:y},"")}catch(e){}
+}
+W.addEventListener("scroll",function(){clearTimeout(konumZ);konumAdres=location.href;konumZ=setTimeout(konumYaz,250)},{passive:true});
+W.addEventListener("pagehide",function(){clearTimeout(konumZ);konumAdres=location.href;konumYaz()});
+["wheel","touchstart","keydown","pointerdown"].forEach(function(t){W.addEventListener(t,function(){dokundu++},{passive:true,capture:true})});
+function kayitliKonum(){var st=history.state;return st&&typeof st.y==="number"&&st.y>=0?st.y:null}
+function sabitle(uygula){
+  var n=dokundu;uygula();
+  if(d.fonts&&d.fonts.ready)d.fonts.ready.then(function(){if(dokundu===n){tablolariOlc();uygula()}});
+}
+
+/* ---------- geniş tablolar ----------
+   Kutusuna sığmayan tablo önce sıkışır (hücre arası boşluk azalır: "tw--siki"); yine sığmıyorsa yana kayar ("tw--kayar") ve kayacak yer
+   olan kenarı solarak biter ("tw--sol", "tw--sag"): okur sağda sütun kaldığını görür. Karar tablonun kendi genişliğiyle verilir. */
+function kenarYaz(tw){
+  var sabit=!!tw.querySelector(".mx");   // ilk sütunu yapışık tabloda sol kenar solmaz (ürün adı okunur kalsın)
+  tw.classList.toggle("tw--sol",!sabit&&tw.scrollLeft>2);
+  tw.classList.toggle("tw--sag",tw.scrollLeft+tw.clientWidth<tw.scrollWidth-2);
+}
+function tasiyor(tw){return tw.scrollWidth>tw.clientWidth+1}
+function tablolariOlc(){
+  if(!icerik)return;
+  var hepsi=[].slice.call(icerik.querySelectorAll(".tw"));
+  hepsi.forEach(function(tw){tw.classList.remove("tw--siki","tw--kayar","tw--sol","tw--sag")});
+  var a=hepsi.filter(tasiyor);                      // 1. ölçüm
+  a.forEach(function(tw){tw.classList.add("tw--siki")});
+  var b=a.filter(tasiyor);                          // 2. ölçüm (sıkışınca sığanlar elenir)
+  b.forEach(function(tw){
+    tw.classList.add("tw--kayar");
+    if(!tw.__kenar){tw.__kenar=1;tw.addEventListener("scroll",function(){kenarYaz(tw)},{passive:true})}
+    tw.setAttribute("tabindex","0");tw.setAttribute("role","region");tw.setAttribute("aria-label","Tablo, yana kaydırılır");
+  });
+  hepsi.forEach(function(tw){if(b.indexOf(tw)<0&&tw.getAttribute("role")==="region"){tw.removeAttribute("tabindex");tw.removeAttribute("role");tw.removeAttribute("aria-label")}});
+  b.forEach(kenarYaz);
+}
+var tabloZ=0,sonGenislik=0;
+W.addEventListener("resize",function(){
+  if(W.innerWidth===sonGenislik)return;   // telefonda adres çubuğunun gizlenmesi yalnız yüksekliği değiştirir
+  sonGenislik=W.innerWidth;clearTimeout(tabloZ);tabloZ=setTimeout(tablolariOlc,150);
+});
+
 function goster(r,ilk){
+  var kayit=kayitliKonum();clearTimeout(konumZ);
   if(r.tur){   // tür bağlantısı: bandını bul, o bandın sayfasında türün başlığına git
     return turBandi(r.tur).then(function(b){
       var hedef=b?rotaAdresi(b,"t-"+r.tur):"#/";
@@ -111,7 +161,7 @@ function goster(r,ilk){
     },function(e){hata(e,function(){goster(r,ilk)})});
   }
   var p=r.bant?"bant-"+r.bant:"ana";
-  if(simdiki&&simdiki.p===p){kimligeGit(r.kimlik,!ilk);return Promise.resolve()}
+  if(simdiki&&simdiki.p===p){if(kayit!=null)W.scrollTo(0,kayit);else kimligeGit(r.kimlik,!ilk);return Promise.resolve()}
   if(!parcaBellek[p])yukleniyor();
   return Promise.all([parcaGetir(p),cssYukle()]).then(function(x){var parca=x[0];
     var h=parcaHazirla(parca);
@@ -124,7 +174,9 @@ function goster(r,ilk){
     d.title=(r.bant?(BANT_AD[r.bant]||"")+" · ":"")+"Alaçam Ürün Kataloğu"+(YIL?" "+YIL:"");
     $kitap();
     navKur();
-    if(r.kimlik)kimligeGit(r.kimlik,false);
+    sonGenislik=W.innerWidth;tablolariOlc();
+    if(kayit!=null)sabitle(function(){W.scrollTo(0,kayit)});          // yenileme, geri/ileri: kalınan yer
+    else if(r.kimlik)sabitle(function(){kimligeGit(r.kimlik,false)});  // hedefli bağlantı
     else{W.scrollTo(0,0);if(!ilk)try{d.getElementById("main").focus({preventScroll:true})}catch(e){}}
   }).catch(function(e){hata(e,function(){goster(r,ilk)})});
 }
@@ -226,6 +278,15 @@ function render(q){
   if(!all.length)h='<p class="sr-e">Sonuç yok. Ürün adı, marka, stok kodu ya da barkod deneyin.</p>';
   else if(!tumu&&all.length>MAX)h+='<button type="button" class="sr-tumu" id="sr-tumu">Tümünü göster ('+all.length+' sonuç)</button>';
   pan.innerHTML=h;pan.hidden=false;inp.setAttribute("aria-expanded","true");inp.removeAttribute("aria-activedescendant");
+  panelBoyu();
+}
+/* sonuç paneli görünen alana sığar: telefonda klavye açılınca panelin sonu (ve "Tümünü göster") klavyenin altında kalmasın. Yalnız küçültür. */
+function panelBoyu(){
+  if(!pan||pan.hidden)return;
+  pan.style.maxHeight="";
+  var vv=W.visualViewport;if(!vv)return;
+  var ust=pan.getBoundingClientRect().top-vv.offsetTop,yer=vv.height-ust-8,css=parseFloat(W.getComputedStyle(pan).maxHeight)||0;
+  if(ust>=0&&yer<css)pan.style.maxHeight=Math.max(140,Math.round(yer))+"px";
 }
 function close(){if(!pan)return;pan.hidden=true;inp.setAttribute("aria-expanded","false");inp.removeAttribute("aria-activedescendant");act=-1}
 function move(k){
@@ -254,7 +315,11 @@ function initSearch(){
     if(ev.target.closest("#sr-tumu")){tumu=true;var st=pan.scrollTop;render(inp.value);pan.scrollTop=st;return}
     var a=ev.target.closest(".sr-o");if(a){ev.preventDefault();go(a)}
   });
-  d.addEventListener("click",function(ev){if(!ev.target.closest(".sr"))close()});
+  d.addEventListener("click",function(ev){
+    if(!ev.target.isConnected)return;   // tıklanan öğe bu tıklamada yeniden çizildi ("Tümünü göster"): dışarı tıklama değil
+    if(!ev.target.closest(".sr"))close();
+  });
+  if(W.visualViewport)W.visualViewport.addEventListener("resize",panelBoyu);
   var q=qs.get("q");
   if(q){inp.value=q;getIdx().then(function(){render(q)},hataGoster)}
 }
@@ -341,7 +406,7 @@ function testi(){
     inp.value="bardak";tumu=false;return getIdx().then(function(){render("bardak")});
   }).then(function(){
     var b=d.getElementById("sr-tumu");var ilk=res.length;if(b)b.click();
-    not("arama tümü",!!b&&res.length>ilk,{once:ilk,sonra:res.length});
+    not("arama tümü",!!b&&res.length>ilk&&!pan.hidden,{once:ilk,sonra:res.length,acik:!pan.hidden});
     var o=d.getElementById("so-5");if(o)go(o);return bekle(1800);
   }).then(function(){
     not("sonuca git",/^#\/b\d\/.+/.test(location.hash)&&d.querySelectorAll(".fm.hit").length>0,{hash:location.hash,hit:d.querySelectorAll(".fm.hit").length});

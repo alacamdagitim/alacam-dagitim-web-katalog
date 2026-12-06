@@ -793,6 +793,30 @@ def icerik_w(c, stil=None):
     return round(w + KADEME_PAY, 1)
 
 
+def metin_sutunlarini_genislet(cols, photo_w, label_min):
+    """Üç noktayla kesilecek metin sütunu (renk, ölçü metni …), etiket sütununun ihtiyacından artan yer kadar genişler.
+    Etiket sütunu en uzun etiketin ölçülen genişliğinden (ve kendi alt sınırından) dar kalmaz: hiçbir etiket bu yüzden
+    kesilmez ya da sarmaz. Artan yer yoksa sütun eskisi gibi COL_TEXT_MAX'ta kalır ve taşan kısım üç noktayla kesilir."""
+    nm = next((c for c in cols if c.get("key") == "nm"), None)
+    if nm is None or nm.get("sar"):
+        return cols
+    subs = [x for x in (nm.get("subs") or []) if x]
+    etiket = max([yazi_w(nm.get("head") or "", "th")] + [yazi_w(v or DASH, "b" if subs else "nm") for v in nm.get("vals") or []] +
+                 [yazi_w(x, "small") for x in subs]) + KADEME_PAY
+    alt = max(etiket, BIRLESIK_ETIKET_MIN if any(c.get("th2") for c in cols) else label_min)
+    artan = BODY_W - (photo_w + COL_GO + sum(c["w"] for c in cols if c.get("w")) + alt)
+    out = []
+    for c in cols:
+        if artan > 0 and c.get("cls") == "tx" and c.get("w"):
+            eksik = max([yazi_w(v if v not in (None, "") else DASH, "n") for v in c.get("vals") or []] + [0]) + KADEME_PAY - c["w"]
+            if eksik > 0:
+                ek = min(eksik, artan)
+                artan -= ek
+                c = dict(c, w=round(c["w"] + ek, 1))
+        out.append(c)
+    return out
+
+
 def bant_rengi(n):
     return TEMA_SU["palet"]["renk"].get(n) or BT.BANT.get(n, BT.BANT[8])["renk"]
 
@@ -1998,7 +2022,10 @@ class Family:
         """Web görünümünde sayfa genişliği sınırı yok: her zaman tek tablo, düşen sütun yok. v3: ikinci tablo da görsel sütunu taşır."""
         if self.ctx.web:
             return fit_split(cols, -1e9, label_min)
-        return fit_split(cols, photo_w, label_min, photo_w2=photo_w if bayrak("satir_gorsel") == "her" else 0.0)
+        main, second, dropped = fit_split(cols, photo_w, label_min, photo_w2=photo_w if bayrak("satir_gorsel") == "her" else 0.0)
+        if bayrak("kademe"):      # harf genişliği tabloları bu temanın yazı tipleriyle ölçüldü
+            main = metin_sutunlarini_genislet(main, photo_w, label_min)
+        return main, second, dropped
 
     # ---- G: alt gruplar aynı makinenin kaplamaları mı?
     def _is_finish_family(self):

@@ -39,14 +39,32 @@ function onbellekOnce(istek) {
     });
   });
 }
+function kabukMu(u) {
+  if (u.origin !== self.location.origin || /[?&](?:yazdir|test)=/.test(u.search)) return false;
+  return SAYFA.test(u.pathname) || DOSYA.test(u.pathname) && u.pathname !== "/sw.js" || u.pathname === "/api/katalog" && API.test(u.search);
+}
+/* İlk ziyaret: sayfa, service worker kurulmadan yüklendiği için istekleri buradan geçmedi. Sayfa yüklediklerinin adreslerini bildirir;
+   kabuğa ait olanlar (sayfa, betik, stil, yazı tipi, katalog verisi) bir kez daha istenip önbelleğe yazılır. Ürün görselleri alınmaz. */
+self.addEventListener("message", function (e) {
+  var v = e.data;
+  if (!v || v.tur !== "ilk-ziyaret" || !Array.isArray(v.adresler)) return;
+  var gorulen = {}, liste = [];
+  v.adresler.slice(0, 200).forEach(function (a) {
+    try { var u = new URL(a, self.location.origin); if (kabukMu(u) && !gorulen[u.href]) { gorulen[u.href] = 1; liste.push(u.href); } } catch (x) {}
+  });
+  e.waitUntil(caches.open(KABUK).then(function (c) {
+    return Promise.all(liste.map(function (a) {
+      return fetch(a, { credentials: "same-origin" }).then(function (y) { if (y && y.ok && y.type === "basic") return c.put(a, y); }).catch(function () {});
+    }));
+  }));
+});
 self.addEventListener("fetch", function (e) {
   var r = e.request;
   if (r.method !== "GET") return;
   var u;
   try { u = new URL(r.url); } catch (x) { return; }
   if (u.origin === self.location.origin) {
-    if (/[?&](?:yazdir|test)=/.test(u.search)) return;
-    if (SAYFA.test(u.pathname) || DOSYA.test(u.pathname) && u.pathname !== "/sw.js" || u.pathname === "/api/katalog" && API.test(u.search)) e.respondWith(agOnce(r));
+    if (kabukMu(u)) e.respondWith(agOnce(r));
     return;
   }
   if (u.hostname === "cdn.shopify.com") e.respondWith(onbellekOnce(r));

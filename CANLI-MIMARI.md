@@ -319,3 +319,57 @@ Kurulmayanlar ve nedeni: **yeni ürün işareti** (veride ürünün eklenme tari
 4. Üçüncü ve sonraki değerler (3 koli, 5 koli gibi katlar) eskisi gibi satır üretmez. Sayı olmayan değerler ("50 kg") eskisi gibi ayrı satırdır.
 
 Sahibin açık onayıyla eklendi ("Evet, ekle"); eşitlemenin veri çekme kısmına dokunulmadı, satır ve ürün sayısı değişmez. Etki (3 Aralık mağaza kopyasıyla): koli içi 534 satırda vardı, 448 satıra daha geldi; bütün çok değerli 982 satır kurala uyuyor. Kitap 114 → 116 sayfa (koli içi sütunu gelen 5 aile yarım genişlikten orta düzene geçti). Çelişen tek veri: "Rubikap Exclusive Prisma" (açıklamada koli içi 36 ve 24, Adet değerleri 1 ve 30): kural gereği 30 yazılır. Test: `scripts/test_esitleme.py` > `AdetKoli` (9 durum).
+
+Yayına alma notu: satır kuralı değiştiği için `canli/esitle.py` içindeki `SEMA` 2'den 3'e çıkarıldı (başka satırına dokunulmadı). Artımlı eşitleme Shopify'da değişmeyen ürünün saklı satırlarını yeniden kullandığından, kural sürüm numarası artmadan eski ürünlere işlemez; artınca bir kez tam okuma yapılır (yaklaşık bir dakika), sonra `gorsel-olcum` iş akışı acil durum kopyasını (`veri/yedek/urunler.json`) yeniler. `canli/urunler.py` içindeki satır kurallarına yapılacak her değişiklik aynı iki adımı ister.
+
+## Genel gözden geçirme (6 Aralık 2026)
+
+Sahip: "genel bir elden geçir her şeyi, mobil uyumuna bak, liste görünümünü incele, her şeyi bir toparla". Üç ayrı inceleme yapıldı (telefonda kitap görünümü, liste görünümü, masaüstü ve genel); doğrulanan sorunlar genel kural olarak düzeltildi. Ürüne, sayfaya ya da cihaza özel liste yok.
+
+### Kitap görünümü, telefon
+
+1. **Öneri çubuğu ile sipariş listesi düğmesi.** Öneri açıkken `<html>` `k-tel-acik` sınıfını taşır, `--k-tel-ust` önerinin üst kenarının alttan uzaklığıdır (`site/telefon.js` ölçer); `.sp-hap` onun 8 px üstünde durur. Eski kural (`.k-tel~.sp-hap`) iki öğenin sayfadaki sırasına bağlıydı: listede ürün varken düğme öneriyi örtüyor, öneri kapatılamıyordu.
+2. **Ürün satırına çift dokunuş.** İlk dokunuş sipariş kartını açar. 330 ms içinde aynı yere (24 px) ikinci dokunuş gelirse `site/sepet.js` kartı kapatır ve `alacam-cift-dokunus` olayını yayar; `site/kitap.js` o noktayı yakınlaştırır. Tek dokunuş gecikmez. Fareyle çift tık eskisi gibidir.
+3. **Çift dokunuşun düzeyi veriye göre** (`ciftDuzey`): tablo yazısı ekranda en az 11,5 px (`OKUMA_PX`) olana kadar, en az 2 kat, en çok 4 kat (`ZMAX`; adımlar 1 · 1,5 · 2 · 2,5 · 3 · 4). Yazının boyu sayfadan ölçülür. 390 px telefonda 3 kat (12,8 px), 768 px tablette 2 kat.
+4. **Güvenli alanlar** (çentik, ana ekran çizgisi): gövde üstten ve alttan `env(safe-area-inset-*)` kadar içeride; üst çubuk, alt çubuk, kenar okları, içindekiler çekmecesi ve görsel galerisi yandaki güvenli alanı sayar.
+5. **Dokunma hedefleri** (`@media (pointer:coarse)`): en az 40 × 40 px. Üst çubuk düğmeleri, sayfa numarası kutusu, aramayı temizle, alt şeridin kaydırıcısı (görünüm aynı, dokunma alanı 40 px), içindekiler alt girişleri, sipariş kartı ve panelindeki bağlantılar, miktar düğmeleri. Bilerek bırakılan: kenar okları telefonda 30 × 52 px (daha geniş olursa sayfanın kenar sütununu örter; sayfa kaydırarak da çevrilir).
+6. **Yazı kutuları dokunmatik ekranda 16 px** (iPhone odaklanınca sayfayı büyütmesin); arama kutusundaki ipucu sığmazsa üç noktayla biter.
+7. **Çekip yenileme yok** (`overscroll-behavior:none`): Android'de sayfa çevirirken tarayıcının yenilemesi araya girmez. Baskı kipinde normal kaydırma sürer.
+8. **Kısa ekran** (yükseklik ≤ 480 px, yatay tutulan telefon): çubuklar incelir (46 ve 30 px). Öneri çubuğu dokunmatik cihazda bu durumda da gösterilir.
+9. **Sipariş listesi paneli, dar ekran** (≤ 480 px): ürün adı iki satıra kadar sarar.
+
+### Tam genişlikteki tabloda metin sütunu
+
+`scripts/katalog_uret.py` > `metin_sutunlarini_genislet`: üç noktayla kesilecek metin sütunu (renk, ölçü metni), etiket sütununun ihtiyacından artan yer kadar genişler; etiket sütunu daralmaz, artan yer yoksa eski üst sınır (`COL_TEXT_MAX`, 26 mm) geçerlidir. Yalnız `kademe` bayraklı temada, baskı yolunda. Ölçüm: kesilen hücre 7 → 0, sayfa sayısı ve kademe dağılımı aynı.
+
+### Liste görünümü
+
+1. **"Tümünü göster" paneli kapatıyordu.** Panel yeniden çizilince tıklanan düğme sayfadan kalkıyor, "dışarı tıklandı" sayılıyordu. Sayfadan kalkmış hedef artık dışarı tıklama sayılmaz (`site/liste.js`); yerleşik sınama panelin açık kaldığını da denetler.
+2. **Kutusuna sığmayan tablo** (`tablolariOlc`): karar ekran genişliğiyle değil tablonun kendi genişliğiyle verilir. Önce sıkışır (`tw--siki`: hücre arası boşluk 8 → 4 px); yine sığmazsa yana kayar (`tw--kayar`) ve kayacak yer olan kenarı solar (`tw--sag`, `tw--sol`), klavyeyle de kaydırılır. Ölçüm (yedek veri): 1280 px ve üstünde yana kayan tablo kalmadı; 1024 px'te 7, 390 px'te 12 tablo kenarı solarak kayıyor. Telefonda satırların alt alta yığılması eskisi gibi 640 px eşiğine bağlıdır; teknik tablolar yığılmaz, yana kayar.
+3. **Kaydırma konumu.** Yenilemede ve geri/ileri gidişte okur kaldığı yere döner (`history.state.y`); yeni bağlantıda hedefe ya da başa gidilir. Hedefli bağlantıda konum, okur dokunmadıysa yazı tipleri yüklenince bir kez daha uygulanır (geç gelen yazı tipi satırları uzatıp hedefi kaydırıyordu).
+4. **Sipariş listesi düğmesi.** 640–820 px arasında iki düğme birden görünüyordu; sağ alttaki düğme artık yalnız üst çubuktaki düğmenin gizlendiği genişlikte çıkar. Düğme görünürken sayfanın alt boşluğu büyür (`html.sp-dolu`), alt bilginin son satırları örtülmez.
+5. **Arama paneli** telefonda görünen alana sığar (klavye açıkken sonu klavyenin altında kalmasın; `visualViewport`). Gerçek klavyeyle sınanmadı.
+6. **Küçük düzeltmeler:** arama kutusunun odak çizgisi (sarı çizgiye koyu iç kenar eklendi; kitap görünümünde de), logonun dokunma alanı 40 px, gömülü kipte geniş ekranda araç çubuğu tam genişlik.
+
+### Sipariş listesi (iki görünümde ortak, `site/sepet.js`)
+
+Kart ve panel açıkken Tab içeride döner, sayfanın tuşları çalışmaz (kitapta ok tuşu arkadaki sayfayı çeviriyordu: `html.sp-modal`). Panelde satır silinince odak sıradaki satıra geçer. Ekran okuyucu duyuruları liste görünümünde de okunur (sayfada hazır bölge yoksa betik kendi bölgesini kurar). Panelde ürün adı iki satıra kadar sarar.
+
+### Kitap görünümü, masaüstü ve genel
+
+1. **Arama sonuç paneli** arama kutusunun altında başlar (eskiden pencerenin sol kenarından); "×" düğmesindeyken Esc paneli kapatır.
+2. **Sayfa numarası kutusu** yalnız 1..N arası tam sayı kabul eder ("12abc" artık 12'ye gitmez); geçersizde tarayıcının kendi uyarısı çıkar, odak kutuda kalır.
+3. **Mağaza bağlantılarının kaynağı.** Sayfaların HTML'i PDF ile ortak olduğu için kitap görünümünden tıklananlar da `utm_medium=pdf` taşıyordu; kitapta `utm_medium=kitap` olur (`sayfaKopyasi`), baskıda (PDF) `pdf` kalır. Mağaza istatistiğinde bu tarihten sonra "kitap" ayrı görünür.
+4. **Barkod düğmesi** kameraya izin verilmeyen gömülü çerçevede çizilmez (`site/tara.js`).
+5. **İlk ziyarette çevrimdışı.** Sayfa, service worker kurulmadan yüklendiği için ilk ziyarette önbelleğe bir şey girmiyordu. Sayfa yüklediklerinin adreslerini service worker'a bildirir, kabuğa ait olanlar önbelleğe yazılır (`site/sw.js` > `message`); ikinci ziyareti beklemeden çevrimdışı açılır.
+6. **`/urunler`** dar ekranda yana taşmaz (uzun stok kodu sarar), sayfa simgesi bağlıdır (`canli/duz.py`).
+7. **Başlıklar** (`vercel.json`): bütün yanıtlarda `X-Content-Type-Options: nosniff` ve `Referrer-Policy: strict-origin-when-cross-origin`.
+8. `site/GOMME.md` kodla eşitlendi (varsayılan tema, PDF'in yenilenme biçimi, gömülü kipin görünümü).
+
+### Bilerek dokunulmayanlar (sahibin kararı ya da ayrı iş)
+
+- "Tasarım seçenekleri" bağlantısı (çekmecenin altı ve liste görünümünün alt bilgisi) ve `site/arsiv/`, `site/kapak-adaylari/`, `site/v2-ornek/`, `site/tasarimlar.html`: müşteriye açık; kaldırılıp kaldırılmayacağı sahibin kararı.
+- Klavyeyle ürün görseline ya da satıra ulaşma (kitapta yalnız fare ve dokunma ile açılıyor): sayfa HTML'ine odaklanabilir düğme eklemek gerekir.
+- Liste görünümünün paylaşım önizlemesi (og etiketleri) ve `canonical` adresleri; paylaşım açıklamasındaki ürün türü sayısının üç yerde farklı okunması (87 / 88 / 89).
+- `/api/durum` herkese açık ve her istekte Shopify'a soruyor; veri beslemelerinin önbellek süresi (bir haftaya kadar eski yanıt); `robots.txt` içindeki `/api/` yasağı.
+- Telefonda kenar okları 30 × 52 px; yatay tutulan telefonda yazı 4 kat yakınlaşmada yaklaşık 9 px.

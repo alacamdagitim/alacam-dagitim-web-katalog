@@ -6,7 +6,8 @@
 html,body{height:100%}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:#fff;color:var(--i);font:400 15px/1.45 var(--fb);overflow:hidden;display:flex;flex-direction:column;
-  height:100vh;height:100dvh}
+  height:100vh;height:100dvh;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+html,body{overscroll-behavior:none}   /* kitap kendi içinde kayar: tarayıcının çekip yenilemesi sayfa çevirirken araya girmesin */
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--i);outline-offset:2px}
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -15,7 +16,7 @@ button,input{font:inherit;color:inherit}
 svg.k-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square}
 
 /* ---------- üst çubuk ---------- */
-.k-ust{position:relative;z-index:20;flex:none;display:flex;align-items:center;gap:4px;height:var(--ust);padding:0 12px;background:#fff;
+.k-ust{position:relative;z-index:20;flex:none;display:flex;align-items:center;gap:4px;height:var(--ust);padding:0 max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));background:#fff;
   border-bottom:2px solid var(--i)}
 .k-logo{display:flex;align-items:center;height:40px;padding-right:12px;margin-right:4px;border-right:1px solid var(--m)}
 .k-logo img{display:block;height:26px;width:auto}
@@ -34,9 +35,9 @@ svg.k-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .k-ara{position:relative;display:flex;align-items:center;width:min(300px,26vw);margin-left:4px}
 .k-ara svg{position:absolute;left:10px;pointer-events:none;color:var(--s)}
 .k-ara input{width:100%;height:40px;margin:0;padding:0 34px 0 36px;border:1.5px solid var(--i);border-radius:0;background:#fff;
-  font:400 15px var(--fb);-webkit-appearance:none;appearance:none}
-.k-ara input::placeholder{color:var(--s)}
-.k-ara input:focus{outline:2px solid var(--y);outline-offset:0}
+  font:400 15px var(--fb);-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
+.k-ara input::placeholder{color:var(--s);text-overflow:ellipsis;font-size:14px}
+.k-ara input:focus{outline:2px solid var(--y);outline-offset:0;box-shadow:inset 0 0 0 1.5px var(--i)}   /* odakta kenar kalınlaşır: sarı çizgi beyaz zeminde tek başına seçilmez */
 .k-ara input::-webkit-search-cancel-button{-webkit-appearance:none}
 .k-ara-sil{position:absolute;right:2px;width:34px;height:36px;border:0;background:none;cursor:pointer;color:var(--s);font-size:18px}
 .k-ara-ac,.k-ara-kapa{display:none}
@@ -125,8 +126,8 @@ html.k-bekliyor .k-ust .k-btn:not(#k-pdf):not(#k-liste),html.k-bekliyor .k-no,ht
 .k-ok svg{width:22px;height:22px;stroke-width:2.2}
 .k-ok:hover{color:var(--y)}
 .k-ok:focus-visible{outline:2px solid var(--y);outline-offset:2px}
-.k-ok--geri{left:14px}
-.k-ok--ileri{right:14px}
+.k-ok--geri{left:max(14px,env(safe-area-inset-left,0px))}
+.k-ok--ileri{right:max(14px,env(safe-area-inset-right,0px))}
 .k-ok[hidden]{display:none}
 
 /* yükleniyor / hata */
@@ -148,7 +149,7 @@ html.k-bekliyor .k-ust .k-btn:not(#k-pdf):not(#k-liste),html.k-bekliyor .k-no,ht
 .k-hata small{display:block;margin-top:14px;color:var(--s);font-size:12px}
 
 /* ---------- alt çubuk: kaydırıcı ---------- */
-.k-alt{position:relative;z-index:10;flex:none;display:flex;align-items:center;gap:14px;height:var(--alt);padding:0 16px;background:#fff;border-top:1px solid var(--l)}
+.k-alt{position:relative;z-index:10;flex:none;display:flex;align-items:center;gap:14px;height:var(--alt);padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:#fff;border-top:1px solid var(--l)}
 .k-serit{position:relative;flex:1;height:24px}
 .k-serit-renk{position:absolute;left:0;right:0;top:10px;height:4px;display:flex;pointer-events:none;transition:height .12s,top .12s}
 .k-serit:hover .k-serit-renk{top:8px;height:8px}
@@ -169,7 +170,8 @@ html.k-bekliyor .k-ust .k-btn:not(#k-pdf):not(#k-liste),html.k-bekliyor .k-no,ht
 .k-yedek[hidden]{display:none}
 
 /* ---------- içindekiler çekmecesi ---------- */
-dialog.k-cekmece{position:fixed;inset:0 auto 0 0;width:min(380px,calc(100vw - 40px));max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;
+dialog.k-cekmece{position:fixed;inset:0 auto 0 0;width:min(calc(380px + env(safe-area-inset-left,0px)),calc(100vw - 40px));max-width:none;height:100%;max-height:none;margin:0;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);border:0;
   background:#fff;color:var(--i);display:flex;flex-direction:column;border-right:2px solid var(--i)}
 dialog.k-cekmece:not([open]){display:none}
 dialog.k-cekmece::backdrop{background:rgba(17,17,17,.38)}
@@ -245,11 +247,11 @@ html.gm .k-ana{background:#f6f6f3}
 }
 @media (max-width:640px){
   :root{--ust:50px;--alt:34px}
-  .k-ust{gap:0;padding:0 4px}
+  .k-ust{gap:0;padding:0 max(4px,env(safe-area-inset-right,0px)) 0 max(4px,env(safe-area-inset-left,0px))}
   .k-logo{padding-right:6px;margin-right:0;border-right:0}
   .k-logo img{display:none}
   .k-logo .k-amblem{display:block;width:26px;height:24px}
-  .k-btn{min-width:38px;padding:0 6px}
+  .k-btn{min-width:40px;padding:0 6px}
   .k-ara{display:none}
   .k-ara-ac{display:inline-flex}
   .k-ust.ara-acik .k-ara{display:flex;position:absolute;inset:0 0 0 0;z-index:3;width:auto;margin:0;padding:5px 48px 5px 6px;background:#fff}
@@ -260,14 +262,38 @@ html.gm .k-ana{background:#f6f6f3}
   .k-no{padding:0 2px;font-size:13px}
   .k-no input{width:3.8em;font-size:14px}
   .k-ok{width:30px;height:52px;margin-top:-26px;opacity:.85}
-  .k-ok--geri{left:0}
-  .k-ok--ileri{right:0}
-  .k-alt{padding:0 10px}
+  .k-ok--geri{left:env(safe-area-inset-left,0px)}
+  .k-ok--ileri{right:env(safe-area-inset-right,0px)}
+  .k-alt{padding:0 max(10px,env(safe-area-inset-right,0px)) 0 max(10px,env(safe-area-inset-left,0px))}
   .k-yedek{display:none}
 }
 
+/* ---------- kısa ekran (yatay tutulan telefon): çubuklar incelir, sayfaya yer kalır ---------- */
+@media (max-height:480px){
+  :root{--ust:46px;--alt:30px}
+  .k-ok{height:56px;margin-top:-28px}
+}
+
+/* ---------- dokunmatik ekran: dokunma hedefi en az 40 px, yazı kutusu 16 px (iPhone odaklanınca sayfayı büyütmesin) ---------- */
+@media (pointer:coarse){
+  .k-ara input,.k-no input{font-size:16px}
+  .k-no input{height:40px}
+  .k-ara input{padding-right:42px}
+  .k-ara-sil{width:40px;height:40px;right:0}
+  .k-serit input{inset:-8px 0;height:auto}
+  .k-dz-g a{align-items:center;min-height:40px;padding:6px 0}
+  .k-dz .k-dz-g>li{margin-top:2px}
+}
+@media (pointer:coarse) and (max-width:640px){
+  .k-no input{width:3.3em}
+}
+@media (max-width:339px){
+  .k-btn{min-width:38px;padding:0 5px}   /* en dar telefon (320 px): üst çubuk taşmasın */
+}
+
 /* ---------- baskı kipi (?yazdir=1) ---------- */
-html.yz,html.yz body{height:auto;overflow:auto}
+html.yz,html.yz body{height:auto;overflow:auto;overscroll-behavior:auto}
+html.yz body{padding:0}
 html.yz body{display:block;background:var(--sahne)}
 .k-baski-cubuk{position:sticky;top:0;z-index:20;display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px;padding:12px 18px;background:#fff;border-bottom:2px solid var(--i)}
 .k-baski-cubuk p{margin:0;font:500 14.5px var(--fb)}
@@ -315,7 +341,7 @@ html.yz body{display:block;background:var(--sahne)}
 .k-tel{position:fixed;left:8px;right:8px;bottom:calc(56px + env(safe-area-inset-bottom,0px));z-index:65;display:flex;align-items:center;gap:10px;padding:10px 6px 10px 12px;
   background:#fff;color:#16181D;border:1px solid #16181D;box-shadow:0 6px 18px rgba(0,0,0,.18);font:500 13px/1.3 var(--fb)}
 .k-tel span{flex:1;min-width:0}
-.k-tel a{flex:none;display:inline-grid;place-items:center;height:36px;padding:0 12px;background:#16181D;color:#fff;font:700 13px/1 var(--fb);text-decoration:none}
-.k-tel button{flex:none;width:36px;height:36px;border:0;background:none;color:#16181D;font:400 20px/1 var(--fb);cursor:pointer}
-.k-tel~.sp-hap{bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+.k-tel a{flex:none;display:inline-grid;place-items:center;height:40px;padding:0 12px;background:#16181D;color:#fff;font:700 13px/1 var(--fb);text-decoration:none}
+.k-tel button{flex:none;width:40px;height:40px;border:0;background:none;color:#16181D;font:400 20px/1 var(--fb);cursor:pointer}
+html.k-tel-acik .sp-hap{bottom:calc(var(--k-tel-ust,124px) + 8px)}   /* öneri açıkken sipariş listesi düğmesi onun üstünde durur; yükseklik site/telefon.js ölçer */
 @media print{.k-tel{display:none!important}}

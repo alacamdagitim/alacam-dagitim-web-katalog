@@ -118,7 +118,8 @@ _STIL = ("body{margin:0 auto;max-width:980px;padding:24px 16px 64px;font:16px/1.
          "h3{font-size:16px;margin:22px 0 6px;padding-left:8px;border-left:4px solid #fec61f}h4{font-size:16px;margin:14px 0 2px}"
          "p{margin:0 0 10px}a{color:#16181d}nav{columns:3 180px;margin:16px 0}nav a{display:block;padding:2px 0}"
          "table{border-collapse:collapse;width:100%;font-size:14px;margin:4px 0 10px}th,td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid #e2e2de}"
-         "th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b6f78}.k{color:#55554f;font-size:14px}")
+         "th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b6f78}.k{color:#55554f;font-size:14px}"
+         "td{overflow-wrap:anywhere}")   # boşluksuz uzun stok kodu dar ekranda sayfayı yana taşırmasın
 
 
 def duz_html(veri, taban):
@@ -137,6 +138,7 @@ def duz_html(veri, taban):
          '<meta name="description" content="Alaçam Dağıtım toptan horeca ürünlerinin tamamı: %d ürün, %d ürün türü. Stok kodu ve barkodlarıyla, mağaza bağlantılarıyla.">'
          % (len(sirali), len(turler)),
          '<link rel="canonical" href="%s/urunler"><link rel="alternate" type="application/json" href="%s/urunler.json">' % (e(taban), e(taban)),
+         '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
          "<style>%s</style>" % _STIL,
          '<script type="application/ld+json">%s</script></head><body>' % _yapili(veri, taban),
          "<h1>%s</h1>" % e(AD),

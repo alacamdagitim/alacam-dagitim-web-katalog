@@ -1,5 +1,6 @@
 /* ürün görsel galerisi (kitap ve liste görünümünde ortak) */
-dialog.g-kutu{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;background:#fff;color:#111;
+dialog.g-kutu{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;box-sizing:border-box;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);border:0;background:#fff;color:#111;
   font:400 15px/1.4 "Instrument Sans","Helvetica Neue",Arial,sans-serif;overflow:hidden}
 dialog.g-kutu[open]{display:flex;flex-direction:column}
 dialog.g-kutu::backdrop{background:#fff}
