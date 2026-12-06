@@ -19,7 +19,7 @@ telefonda tek sayfa, bilgisayarda çift sayfa gösterir.
 </div>
 ```
 
-- `?gomulu=1` gömülü kipi açar: logo yerine küçük amblem görünür, yalnız ince araç çubuğu kalır; bağlantılar yeni sekmede açılır. Kamerayla barkod okutma düğmesi gömülü çerçevede gösterilmez (çerçevenin kamera izni yoktur).
+- `?gomulu=1` gömülü kipi açar: logo yerine küçük amblem görünür, yalnız ince araç çubuğu kalır; bağlantılar yeni sekmede açılır. Kamerayla barkod okutma düğmesi gömülü çerçevede gösterilmez (çerçevenin kamera izni yoktur). **Bayi girişi** düğmesi gömülü katalogda da vardır; bayi e-postasını yazınca toptan fiyatlar çerçevenin içinde açılır.
 - `allowfullscreen` sayesinde katalogdaki **tam ekran** düğmesi çalışır. (Bu satır silinirse düğme kataloğu yeni sekmede açar.)
 - Ürün bağlantıları ve "Mağazada gör" düğmeleri **yeni sekmede** açılır; müşteri katalogdan çıkmış olmaz.
 
@@ -94,5 +94,6 @@ Gömülü kodda da aynısı geçerlidir: `src="https://KATALOG-ADRESI/?gomulu=1#
 Katalog Shopify'daki ürün türüne ve markaya göre dizilir: bir ürünün türünü ya da markasını Shopify'da değiştirmek
 onu katalogda yeni yerine taşır.
 
-Katalog çerez, takip ya da analiz kodu kullanmaz. Ürün görselleri Shopify'ın kendi görsel sunucusundan
+Katalog takip ya da analiz kodu kullanmaz. Bayi girişi gömülü katalogda da çalışır: oturum çerezle değil, sekme açık kaldıkça
+tarayıcının oturum belleğinde tutulur (sekme kapanınca biter). Kataloğun kendi adresinde giriş bir oturum çerezi kullanır. Ürün görselleri Shopify'ın kendi görsel sunucusundan
 (`cdn.shopify.com`) gelir. Mağazada yapılan değişiklikler kataloğa birkaç dakika içinde kendiliğinden yansır.

@@ -52,7 +52,7 @@ def _yaz(h, durum, govde, tur=JSON_T, cerezler=(), ek=None):
         govde = json.dumps(govde, ensure_ascii=False, separators=(",", ":"))
     if isinstance(govde, str):
         govde = govde.encode("utf-8")
-    bas = {"Content-Type": tur, "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie",
+    bas = {"Content-Type": tur, "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie, X-Alacam-Oturum",
            "X-Content-Type-Options": "nosniff", "Content-Length": str(len(govde))}
     if tur == HTML_T:
         bas.update({"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
@@ -102,6 +102,12 @@ def don_dogrula(don):
 # ------------------------------------------------------------------------------------------------
 # İstek bağlamı
 # ------------------------------------------------------------------------------------------------
+# Gömülü kip (katalog başka bir sitenin sayfasındaki çerçevede; ör. Shopify sayfası): tarayıcılar o çerçevede çerezi
+# göndermez. Tarayıcı bu başlığı yollarsa oturum çerezle değil başlıkla taşınır: istekte imzalı oturum değeri (yoksa "0"),
+# yanıtta yeni ya da yenilenmiş değer (çıkışta "0"). Değer çerezdekiyle aynı imzalı metindir; çerez yazılmaz, okunmaz.
+OTURUM_BASLIGI = "X-Alacam-Oturum"
+
+
 class Baglam:
     def __init__(self, h, a):
         self.h, self.arka = h, a
@@ -109,12 +115,37 @@ class Baglam:
         host = koruma.sunucu(h)
         self.guvenli = not (koruma.yerel_host(host) and not koruma.vercelde())
         self.ip = koruma.istemci_adresi(h)
-        self.ot = oturum.oturum_oku(h) if a is not None else None
+        bas = h.headers.get(OTURUM_BASLIGI)
+        self.baslikli = bas is not None and len(bas) <= 4096
+        self.belirtec = None           # başlıklı kipte yanıta yazılacak oturum değeri (değişmediyse None)
+        if a is None:
+            self.ot = None
+        elif self.baslikli:
+            self.ot = oturum.coz(bas.strip(), "oturum") if bas.strip() not in ("", "0") else None
+        else:
+            self.ot = oturum.oturum_oku(h)
 
     def oturum_yaz(self, veri):
         self.ot = veri
+        if self.baslikli:
+            self.belirtec = oturum.imzala(veri, "oturum")
+            return
         self.cerezler = [c for c in self.cerezler if not c.startswith((oturum.OTURUM + "=", oturum.ISARET + "="))]
         self.cerezler += oturum.oturum_cerezleri(veri, self.guvenli)
+
+    def oturum_sil(self):
+        self.ot = None
+        if self.baslikli:
+            self.belirtec = "0"
+        else:
+            self.cerezler = oturum.cikis_cerezleri(self.guvenli)
+
+    def baslik_eki(self, ek=None):
+        """Yanıt başlıkları: başlıklı kipte değişen oturum değeri eklenir."""
+        if self.baslikli and self.belirtec is not None:
+            ek = dict(ek or {})
+            ek[OTURUM_BASLIGI] = self.belirtec
+        return ek
 
     def sinir(self, tur):
         koruma.sinir.al(tur, self.ip, (self.ot or {}).get("c"))
@@ -263,8 +294,7 @@ def _donus(b, q):
 
 
 def _cikis(b, govde):
-    b.cerezler = oturum.cikis_cerezleri(b.guvenli)
-    b.ot = None
+    b.oturum_sil()
     return 200, {"giris": False}
 
 
@@ -355,17 +385,17 @@ def isle(h):
         else:
             sonuc = tablo[i](b, q)
         if sonuc is not None:      # yönlendirme ve HTML yanıtları kendileri yazar
-            _yaz(h, sonuc[0], sonuc[1], cerezler=b.cerezler)
+            _yaz(h, sonuc[0], sonuc[1], cerezler=b.cerezler, ek=b.baslik_eki())
     except Hata as e:
         ek = {"Retry-After": str(int(e.bekle))} if e.bekle is not None else None
         if e.durum == 405:
             ek = dict(ek or {}, Allow="POST" if i in POST else "GET, HEAD")
-        _yaz(h, e.durum, e.govde(), cerezler=b.cerezler if b else (), ek=ek)
+        _yaz(h, e.durum, e.govde(), cerezler=b.cerezler if b else (), ek=b.baslik_eki(ek) if b else ek)
     except ShopifyHatasi as e:
         x = _shopify_hatasi(e)
-        _yaz(h, x.durum, x.govde(), cerezler=b.cerezler if b else (),
-             ek={"Retry-After": str(int(x.bekle))} if x.bekle is not None else None)
+        ek = {"Retry-After": str(int(x.bekle))} if x.bekle is not None else None
+        _yaz(h, x.durum, x.govde(), cerezler=b.cerezler if b else (), ek=b.baslik_eki(ek) if b else ek)
     except Exception as e:  # noqa: BLE001 — ayrıntı yanıta yazılmaz
         _gunluk("beklenmeyen_" + type(e).__name__)
         _yaz(h, 503, {"kod": "gecici", "ileti": "İstek şu anda tamamlanamadı. Biraz sonra yeniden deneyin.", "bekle": 10},
-             cerezler=b.cerezler if b else (), ek={"Retry-After": "10"})
+             cerezler=b.cerezler if b else (), ek=b.baslik_eki({"Retry-After": "10"}) if b else {"Retry-After": "10"})

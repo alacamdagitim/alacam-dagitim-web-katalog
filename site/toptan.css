@@ -35,6 +35,13 @@ html.t-yer:not(.t-var) .k-bos{min-width:44px}
   html.t-yer:not(.gm) .t-giris--l{width:auto;padding:0 10px}
   html.t-yer:not(.gm) .t-giris--l .t-etiket{position:static;width:auto;height:auto;clip:auto;max-width:11em}
 }
+/* gömülü kip (?gomulu=1): logo yok, çubukta yer var; yazı 1024 px'ten başlayarak görünür (düğme yalnız simgeyken fark edilmiyor) */
+@media (min-width:1024px){
+  html.gm.t-yer .k-ust .t-etiket{display:block;max-width:11em}
+  html.gm.t-yer:not(.t-var) .k-bos{min-width:124px}
+  html.gm.t-yer .t-giris--l{width:auto;padding:0 10px}
+  html.gm.t-yer .t-giris--l .t-etiket{position:static;width:auto;height:auto;clip:auto;max-width:11em}
+}
 .t-giris:focus-visible{outline:2px solid var(--i,#111);outline-offset:2px}
 
 /* ---------- kutular ---------- */

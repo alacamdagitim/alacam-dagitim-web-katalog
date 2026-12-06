@@ -1000,6 +1000,69 @@ class Deneme(Taban):
             self.assertEqual(len(a.kayitlar()), 2)
 
 
+class GomuluOturum(Taban):
+    """Gömülü kip (katalog başka bir sitenin çerçevesinde; çerez gönderilmez): oturum X-Alacam-Oturum başlığıyla taşınır."""
+    KIP = "eposta"
+    B = "X-Alacam-Oturum"
+
+    def gir(self, eposta="toptan@ornek.test"):
+        t = Tarayici()
+        h = t.post("eposta", {"eposta": eposta}, basliklar={self.B: "0"})
+        return t, h, h.baslik(self.B)
+
+    def test_giris_cerezsiz(self):
+        t, h, jeton = self.gir()
+        self.assertEqual((h.durum, h.json()), (200, {"giris": True, "durum": "toptan"}))
+        self.assertEqual(h.set_cookie(), {})                          # hiç çerez yazılmaz
+        self.assertEqual(oturum.coz(jeton, "oturum")["e"], "toptan@ornek.test")
+        self.assertIn("X-Alacam-Oturum", h.baslik("Vary"))
+        # başlıksız istek (çerez de yok): oturum yok
+        self.assertEqual(t.get("/api/toptan?i=ben").json()["giris"], False)
+        b = t.get("/api/toptan?i=ben", basliklar={self.B: jeton})
+        self.assertEqual((b.json()["durum"], b.json()["firma"], b.json()["ad"]), ("toptan", "Toptan A.Ş.", ""))
+        self.assertIsNone(b.baslik(self.B))                           # değişmeyen oturum yeniden yazılmaz
+        f = t.post("fiyat", {"v": ["1001"]}, basliklar={self.B: jeton})
+        self.assertEqual(f.json()["f"]["1001"]["k"], 12550)
+        self.assertEqual(t.post("fiyat", {"v": ["1001"]}, basliklar={self.B: "0"}).durum, 401)
+
+    def test_baslik_cerezin_onunde(self):
+        """Başlık geldiyse çerez okunmaz: çerçevede çerez gönderen tarayıcıda da tek kaynak başlıktır."""
+        t = Tarayici()
+        t.post("eposta", {"eposta": "toptan@ornek.test"})             # çerezli oturum
+        self.assertEqual(t.get("/api/toptan?i=ben").json()["giris"], True)
+        self.assertEqual(t.get("/api/toptan?i=ben", basliklar={self.B: "0"}).json()["giris"], False)
+        _t, _h, jeton = self.gir("bekliyor@ornek.test")
+        self.assertEqual(t.get("/api/toptan?i=ben", basliklar={self.B: jeton}).json()["durum"], "bekliyor")
+
+    def test_bozuk_deger(self):
+        _t, _h, jeton = self.gir()
+        t = Tarayici()
+        for kotu in ("", "x", jeton[:-2] + "AA", jeton + "x", "a" * 5000, "0"):
+            self.assertEqual(t.get("/api/toptan?i=ben", basliklar={self.B: kotu}).json()["giris"], False, kotu[:20])
+
+    def test_yenilenen_oturum_basliga_yazilir(self):
+        t, _h, jeton = self.gir("bekliyor@ornek.test")
+        self.m.konumlar["402"]["katalog"] = True                      # sahip katalogu atadı
+        ortak.konum_onbellegi.temizle()
+        v = oturum.coz(jeton, "oturum")
+        v["s"] -= oturum.BEKLEYEN_ARALIGI + 1
+        h = t.get("/api/toptan?i=ben", basliklar={self.B: oturum.imzala(v, "oturum")})
+        self.assertEqual(h.json()["durum"], "toptan")
+        self.assertEqual(oturum.coz(h.baslik(self.B), "oturum")["d"], "toptan")
+        self.assertEqual(h.set_cookie(), {})
+
+    def test_cikis(self):
+        t, _h, jeton = self.gir()
+        h = t.post("cikis", {}, basliklar={self.B: jeton})
+        self.assertEqual((h.durum, h.baslik(self.B), h.set_cookie()), (200, "0", {}))
+
+    def test_siparis_baslikla(self):
+        t, _h, jeton = self.gir()
+        self.m.yetkiler.add("write_draft_orders")
+        h = t.post("ozet", {"kalemler": [{"v": "1001", "adet": 2}]}, basliklar={self.B: jeton})
+        self.assertEqual(h.durum, 200, h.json())
+
+
 class EpostaGiris(Taban):
     """Doğrulamasız giriş (sahibin kararı): POST i=eposta. Kural: e-postanın şirketine etkin katalog atanmışsa fiyat açılır."""
     KIP = "eposta"

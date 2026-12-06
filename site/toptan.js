@@ -7,15 +7,19 @@
    - i=ben "hazir: false" derse ya da bu dosya yüklenmezse hiçbir şey çizilmez, katalog eskisi gibi çalışır.
    Fiyatlı düzen (f=1) kararı sayfa başındaki betikte verilir (alacam_t çerezi: window.__fiyatli); oturum toptan değilse bu dosya
    herkese açık düzene döndürür ("alacam-toptan" olayı, tur "duzen": kitap.js ve liste.js yerinde yeniler).
-   Baskı (?yazdir=1) ve gömülü kipte (?gomulu=1) çalışmaz.
+   Baskıda (?yazdir=1) çalışmaz. Gömülü kipte (?gomulu=1: katalog başka bir sitenin sayfasındaki çerçevede) tarayıcılar çerezi
+   göndermez; oturum orada çerezle değil istek başlığıyla (X-Alacam-Oturum) taşınır: değer bellekte ve sekmenin oturum deposunda
+   (sessionStorage) durur, sekme kapanınca silinir. İçinde fiyat yoktur. Fiyatlı düzen işareti de aynı depodadır (alacam-toptan-f).
    API: AlacamToptan.acik() · .durum() · .fiyat(v) · .fiyatIste([v]) · .bicim(kuruş) · .birim(f,adet) · .kural(f,adet) · .kuralMetni(f) ·
         .kademeMetni(f) · .urun(v) · .istek(i,gövde) · .uuid() · .guncelle(v,değerler) · .kdvMetni() · .girisAc() · .basvuruAc() · .bildir(metin)
    Olay: document > "alacam-toptan" (detail.tur: "durum" | "fiyat" | "duzen") */
 (function(){
 "use strict";
 var W=window,d=document,de=d.documentElement,q=location.search;
-if(/[?&](yazdir|gomulu)=1(&|$)/.test(q))return;
+if(/[?&]yazdir=1(&|$)/.test(q))return;
+var GM=/[?&]gomulu=1(&|$)/.test(q);
 var API="/api/toptan",IPUCU="alacam-toptan-hazir",DON="alacam-toptan-don",TASLAK="alacam-toptan-basvuru";
+var OT_BASLIK="X-Alacam-Oturum",OT_DEPO="alacam-toptan-oturum",F_DEPO="alacam-toptan-f",jeton=null;
 var D={hazir:false,giris:false},F={},URUN={},hataZ={},HATA_SN=15;
 
 /* ---- yardımcılar ---- */
@@ -23,7 +27,25 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
 function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}
 function yerel(){try{return W.localStorage}catch(e){return null}}
 function oturumluk(){try{return W.sessionStorage}catch(e){return null}}
-function cerezVar(){return/(?:^|;\s*)alacam_t=1(?:;|$)/.test(d.cookie)}
+/* fiyatlı düzen işareti: kendi adresinde alacam_t çerezi (sunucu yazar), gömülü kipte sekmenin oturum deposu (bu dosya yazar) */
+function cerezVar(){
+  if(GM){var s=oturumluk();try{return!!(s&&s.getItem(F_DEPO)==="1")}catch(e){return false}}
+  return/(?:^|;\s*)alacam_t=1(?:;|$)/.test(d.cookie);
+}
+function isaretSil(){
+  if(GM){var s=oturumluk();try{if(s)s.removeItem(F_DEPO)}catch(e){}return}
+  try{d.cookie="alacam_t=; Max-Age=0; Path=/; SameSite=Lax"}catch(e){}
+}
+function isaretYaz(){if(!GM)return;var s=oturumluk();try{if(s)s.setItem(F_DEPO,"1")}catch(e){}}
+/* gömülü kip: oturum değeri (sunucunun imzaladığı metin). Depo kapalıysa (gizli sekme, engelli depo) yalnız bellekte kalır. */
+function jetonOku(){
+  if(jeton===null){var s=oturumluk();try{jeton=(s&&s.getItem(OT_DEPO))||""}catch(e){jeton=""}if(!/^[A-Za-z0-9_.-]{20,3000}$/.test(jeton))jeton=""}
+  return jeton;
+}
+function jetonYaz(v){
+  jeton=/^[A-Za-z0-9_.-]{20,3000}$/.test(v||"")?v:"";
+  var s=oturumluk();try{if(s){if(jeton)s.setItem(OT_DEPO,jeton);else s.removeItem(OT_DEPO)}}catch(e){}
+}
 var duyuruEl=null;
 function duyur(s){
   var a=d.getElementById("k-duyuru")||duyuruEl;
@@ -49,8 +71,10 @@ var SVG_KISI='<svg class="t-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx
 /* ---- sunucu ---- */
 function istek(i,govde,ek){
   var o={credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}};
+  if(GM){o.credentials="omit";o.headers[OT_BASLIK]=jetonOku()||"0"}   // gömülü kip: oturum başlıkta, çerez yok
   if(govde!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(govde)}
   return fetch(API+"?i="+encodeURIComponent(i)+(ek||""),o).then(function(r){
+    if(GM){var y=r.headers.get(OT_BASLIK);if(y!==null)jetonYaz(y)}   // yeni ya da yenilenmiş oturum; çıkışta "0"
     return r.text().then(function(m){var v=null;try{v=m?JSON.parse(m):null}catch(e){}return{kod:r.status,v:v&&typeof v==="object"?v:{}}});
   });
 }
@@ -374,7 +398,7 @@ function cikis(b){
   if(b.disabled)return;b.disabled=true;b.textContent="Çıkış yapılıyor…";
   istek("cikis",{}).then(function(y){
     if(y.kod!==200)throw new Error(String(y.kod));
-    try{d.cookie="alacam_t=; Max-Age=0; Path=/; SameSite=Lax"}catch(e){}
+    isaretSil();if(GM)jetonYaz("");
     var s=oturumluk();if(s){try{s.removeItem(TASLAK);s.removeItem("alacam-toptan-talep")}catch(e){}}
     location.reload();   // fiyatlar yalnız bellekteydi; sayfa herkese açık düzenle yeniden açılır
   }).catch(function(){b.disabled=false;b.textContent="Çıkış";bildir("Çıkış yapılamadı. Bağlantınızı kontrol edip yeniden deneyin.")});
@@ -507,7 +531,7 @@ function duzenAyarla(){   // istenen düzen (f=1 ya da herkese açık) oturuma u
   var ister=acik();
   if(!!W.__fiyatli===ister)return;
   W.__fiyatli=ister;de.classList.toggle("t-fiyatli",ister);
-  if(!ister){try{d.cookie="alacam_t=; Max-Age=0; Path=/; SameSite=Lax"}catch(e){}fiyatSil()}
+  if(ister)isaretYaz();else{isaretSil();fiyatSil()}
   yay("duzen");
 }
 function fiyatSil(){   // oturum toptan değilken fiyat ne bellekte ne ekranda kalır (düzen değişimi okur meşgulken gecikebilir; hücreler hemen boşalır)
@@ -522,6 +546,7 @@ function ben(){
     if(y.kod!==200||v.hazir!==true){D={hazir:false,giris:false}}
     else if(v.giris!==true){D={hazir:true,giris:false,kip:v.kip}}
     else{D=v;D.hazir=true;D.giris=true}
+    if(GM&&D.hazir&&D.kip!=="eposta")D={hazir:false,giris:false};   // çerçevede yalnız e-postayla giriş çalışır (Shopify'ın giriş sayfası çerçevede açılmaz)
   },function(){D={hazir:false,giris:false}}).then(function(){
     var ls=yerel();try{if(ls){if(D.hazir)ls.setItem(IPUCU,"1");else ls.removeItem(IPUCU)}}catch(e){}
     if(!D.hazir)de.classList.remove("t-yer");
