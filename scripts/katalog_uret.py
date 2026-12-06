@@ -522,8 +522,9 @@ TEMALAR = {
     "atmosfer": {
         "baslik": "Atmosfer",
         "aciklama": "Sarı kapak, sakin içerik: her satır kendi kare görseliyle başlar; tür renkli bir bantla (ürün kareleri, tür QR'ı) "
-                    "açılır, büyük türlerde üstte ortam fotoğrafı; az sütunlu aileler dar kolonda, sağda bir ürün kum zeminli kutuda "
-                    "künyesiyle öne çıkar. Tek çizgi türü, üç renk ailesi (sarı, petrol, kiremit).",
+                    "açılır, büyük türlerde üstte ortam fotoğrafı; yerleşimi ailenin verisi seçer: az verili aileler iki sütunda akar, orta "
+                    "verili ailede solda büyük ürün görseli ve yanında tablo, çok sütunlu tablo tam genişlikte. Tek çizgi türü, üç renk "
+                    "ailesi (sarı, petrol, kiremit).",
         "palet": "uclu",
         "olcu": {"TUR_H": 70.0, "TUR_H_B": 26.0, "TUR_H_C": 13.0, "TUR_GAP": 9.0, "TUR_AFTER": 5.0, "TUR_FREE_ZONE": 60.0,
                  "ROW_H": 7.0, "ROW_PH_H": 7.0, "PHOTO_BOX_1": 6.0, "PHOTO_BOX_2": 6.0, "PHOTO_BOX_3": 6.0,
@@ -541,7 +542,7 @@ TEMALAR = {
                  "DEVAM_KIL": 0.2, "DEVAM_KIL_ARA": 3.0},
         "bayrak": {"kapak": "sade", "acilis": "atmosfer", "tur": "bant", "kafa": "rubikap", "hucre": "satir", "serit": "atmosfer",
                    "dar": True, "kenar": None, "acilis_foto": 1, "kapak_foto": 0, "dolgu_sutun": 6, "dolgu_satir": 0,
-                   "v3": True, "satir_gorsel": "her", "qr_esik": 6, "b_degisken": True},
+                   "v3": True, "satir_gorsel": "her", "qr_esik": 6, "b_degisken": True, "kademe": True},
     },
     "satir": {
         "baslik": "Satır",
@@ -728,6 +729,68 @@ def tema_baglami(ad, kapak=None, renk=None):
 
 def bayrak(k, varsayilan=None):
     return TEMA_SU["t"]["bayrak"].get(k, varsayilan)
+
+
+# ---- Veriye göre kademe (sahip, 6 Aralık 2026: "2 tane veriye sahipse yarı olabilir, daha fazlaysa tam genişlik; orta
+# derecedeyse görsel 1/3 kadarını kaplar, satırlar onun yanına girer"). Kademeyi ailenin tablosunun istediği genişlik seçer:
+#   az veri  (tablo <= YARIM_W): aileler iki sütunda akar (bkz. akis_yerlestir)
+#   orta veri (tablo <= ORTA_W, görseli var, en az ORTA_MIN_SATIR satır): solda büyük görsel, sağda tablo
+#   çok veri: tam genişlik
+# Tek başına kalan kısa az verili aile (yanı boş kalırdı) yarım çizilmez: orta ya da tam.
+YARIM_ARA = 7.0                                  # iki sütun arası
+YARIM_W = (BODY_W - YARIM_ARA) / 2.0             # 88
+ORTA_GORSEL_W = 57.0                             # orta kademe: görsel kutusu
+ORTA_ARA = 8.0
+ORTA_W = BODY_W - ORTA_GORSEL_W - ORTA_ARA       # 118
+ORTA_MIN_SATIR = 4
+ORTA_YALNIZ_MIN_SATIR = 3                        # yalnız kalan az verili aile orta çizilecekse en az satır
+ORTA_KUTU_MIN, ORTA_KUTU_MAX = 34.0, 57.0        # görsel kutusunun yüksekliği
+ORTA_KUNYE_H = 12.0                              # görselin altındaki ad (en çok iki satır) + kod
+YALNIZ_MIN_SATIR = 6                             # tek başına kalan az verili aile bundan kısaysa iki sütuna bölünmez
+KADEME_PAY = 3.4                                 # hücre iç boşluğu (2 × 1,2 mm) + 1 mm pay (ölçü hatası üç noktaya dönmesin)
+OZELLIK_ARA = 3.0                                # aile başındaki özellik satırında öğeler arası (.props span)
+
+# Harf genişlikleri (1/100 mm): tablo yazısı (Instrument Sans 2,4 mm, 400, %87 genişlik) ve sütun başlığı (1,7 mm, büyük harf,
+# harf aralığı dahil). Yayındaki sayfada tarayıcıda ölçüldü (6 Aralık 2026). Yazı tipi ya da boyu değişirse yeniden ölçülmeli;
+# ölçü tutmazsa az verili tablolarda ad üç noktayla kesilir (tarayıcıda: td.nm a için scrollWidth > clientWidth).
+_KAR_NM = {
+    ' ': 41, '!': 52, '"': 67, '#': 139, '%': 131, '&': 154, "'": 31, '(': 71, ')': 70, '*': 79, '+': 131, ',': 44,
+    '-': 73, '.': 44, '/': 70, '0': 131, '1': 131, '2': 131, '3': 131, '4': 131, '5': 131, '6': 131, '7': 131, '8': 131,
+    '9': 131, ':': 54, ';': 54, '<': 131, '=': 131, '>': 131, '?': 101, '@': 190, 'A': 138, 'B': 121, 'C': 137, 'D': 144,
+    'E': 119, 'F': 103, 'G': 141, 'H': 146, 'I': 55, 'J': 86, 'K': 137, 'L': 110, 'M': 187, 'N': 147, 'O': 146, 'P': 126,
+    'Q': 150, 'R': 126, 'S': 116, 'T': 87, 'U': 132, 'V': 120, 'W': 186, 'X': 131, 'Y': 108, 'Z': 118, '[': 79, ']': 78,
+    '_': 78, 'a': 105, 'b': 119, 'c': 99, 'd': 119, 'e': 103, 'f': 71, 'g': 121, 'h': 121, 'i': 47, 'j': 47, 'k': 107,
+    'l': 52, 'm': 187, 'n': 121, 'o': 109, 'p': 119, 'q': 119, 'r': 76, 's': 90, 't': 78, 'u': 117, 'v': 108, 'w': 163,
+    'x': 111, 'y': 108, 'z': 100, '®': 201, '°': 92, '²': 75, '³': 75, 'µ': 120, '·': 23, '½': 173, 'Â': 138, 'Ç': 137,
+    'Î': 55, 'Ö': 146, '×': 131, 'Ø': 151, 'Û': 132, 'Ü': 132, 'â': 105, 'ç': 99, 'è': 103, 'é': 103, 'î': 51, 'ö': 109,
+    'û': 117, 'ü': 117, 'Ğ': 147, 'ğ': 125, 'İ': 55, 'ı': 47, 'Ş': 121, 'ş': 94, '–': 87, '—': 146, '’': 34, '“': 74,
+    '”': 71, '…': 141, '€': 138, '₺': 133, '™': 159}
+_KAR_TH = {
+    ' ': 40, '!': 49, '"': 70, '#': 111, '%': 103, '&': 122, "'": 42, '(': 63, ')': 64, '*': 69, '+': 103, ',': 45,
+    '-': 59, '.': 45, '/': 65, '0': 103, '1': 103, '2': 103, '3': 103, '4': 103, '5': 103, '6': 103, '7': 103, '8': 103,
+    '9': 103, ':': 49, ';': 49, '<': 103, '=': 103, '>': 103, '?': 83, '@': 131, 'A': 109, 'B': 98, 'C': 101, 'D': 109,
+    'E': 97, 'F': 90, 'G': 105, 'H': 114, 'I': 51, 'J': 71, 'K': 110, 'L': 90, 'M': 144, 'N': 115, 'O': 106, 'P': 98,
+    'Q': 114, 'R': 102, 'S': 94, 'T': 99, 'U': 107, 'V': 109, 'W': 154, 'X': 106, 'Y': 107, 'Z': 100, '[': 73, ']': 73,
+    '_': 63, 'a': 109, 'b': 98, 'c': 101, 'd': 109, 'e': 97, 'f': 90, 'g': 105, 'h': 114, 'i': 51, 'j': 71, 'k': 110,
+    'l': 90, 'm': 144, 'n': 115, 'o': 106, 'p': 98, 'q': 114, 'r': 102, 's': 94, 't': 99, 'u': 107, 'v': 109, 'w': 154,
+    'x': 106, 'y': 107, 'z': 100, '®': 142, '°': 75, '²': 64, '³': 64, 'µ': 152, '·': 31, '½': 133, 'Â': 109, 'Ç': 101,
+    'Î': 51, 'Ö': 106, '×': 103, 'Ø': 120, 'Û': 107, 'Ü': 107, 'â': 109, 'ç': 101, 'è': 96, 'é': 96, 'î': 51, 'ö': 106,
+    'û': 107, 'ü': 107, 'Ğ': 116, 'ğ': 116, 'İ': 51, 'ı': 51, 'Ş': 99, 'ş': 99, '–': 72, '—': 113, '’': 44, '“': 72,
+    '”': 74, '…': 117, '€': 111, '₺': 105, '™': 130}
+KAR_KAT = {"nm": 1.0, "sk": 0.98, "n": 0.958, "b": 1.04, "small": 0.813, "sxn": 1.45, "h3": 1.6, "props": 1.12}
+
+
+def yazi_w(s, stil="nm"):
+    """Metnin basılı genişliği (mm), harf harf. stil: nm (ad), sk (stok kodu), n (sayı / değer), b, small, sxn, h3, props, th (başlık)."""
+    t = _KAR_TH if stil == "th" else _KAR_NM
+    return sum(t.get(ch, 131) for ch in str(s if s is not None else "")) * (1.0 if stil == "th" else KAR_KAT.get(stil, 1.0)) / 100.0
+
+
+def icerik_w(c, stil=None):
+    """Sütunun içeriği kadar genişliği: başlık ve en geniş değer + iç boşluk. Boş değer "—" olarak çizilir."""
+    stil = stil or ("sk" if c.get("key") == "sku" else "n")
+    w = max([yazi_w(c.get("head") or "", "th")] + [yazi_w(v if v not in (None, "") else DASH, stil) for v in c.get("vals") or []])
+    return round(w + KADEME_PAY, 1)
 
 
 def bant_rengi(n):
@@ -1902,14 +1965,23 @@ class Family:
         self.qr_goster = not bayrak("v3") or (len(self.rows) >= int(bayrak("qr_esik", 6)) and self.layout != "single")
         self.dar = False                     # atmosfer v2 (A.3): aile dar kolonda (110 mm) çizilir
         self.dar_marka = True                # dar aile başında marka etiketi yazılır mı
-        if bayrak("dar") and not ctx.web:
+        if bayrak("dar") and not ctx.web and not bayrak("kademe"):
             try:
                 self.dar = self._dar_mi()
             except Exception as ex:
                 self.dar = False
                 yedek_say("dar", fam.get("id") if isinstance(fam, dict) else "", ex)
+        self._bas_h0 = self.head_h
         if bayrak("v3") and FAM_KURAL > 0:
             self.head_h = aile_basi_v3(self)     # çizgili baş; tam başın yüksekliği genişliğe (dar) göre
+        # veriye göre kademe: yarim / orta / tam (bkz. YARIM_W). Web görünümünde ve öteki temalarda hep tam.
+        self.kademe, self.yarim, self.orta, self.kademe_need = "tam", False, False, None
+        if bayrak("kademe") and not ctx.web:
+            try:
+                self.kademe_uygula(self._kademe_olc())
+            except Exception as ex:
+                self.kademe_uygula("tam")
+                yedek_say("kademe", fam.get("id") if isinstance(fam, dict) else "", ex)
 
     def href(self, row):
         return quote_link(self.title) if self.quote else with_utm(row.get("url") or SITE, "pdf")
@@ -2128,7 +2200,7 @@ class Family:
             pending.clear()
             only_label = [c for c in main if c["key"] not in ("sku", "nm")] == [] and second is None
             nrows = sum(1 for it in its if it[0] == "row")
-            if only_label and nrows >= TWO_COL_MIN and all(it[0] == "row" for it in its):
+            if only_label and nrows >= TWO_COL_MIN and all(it[0] == "row" for it in its) and not bayrak("kademe"):
                 self.segs.append(two_col_seg(its, main, photo))
             else:
                 self.segs.append(sarma_uygula(self, Seg("table", list_units(its, photo), cols=main, photo=photo, th_h=baslik_h(main))))
@@ -2262,6 +2334,96 @@ class Family:
         self.cols = main
         self.ham_cols = (cols, photo.col_w)        # dar denemesi aynı sütun kümesiyle (A.3/2)
         return main, photo
+
+    # ---- veriye göre kademe
+    def _kademe_olc(self):
+        """Ailenin tablosunun istediği genişlik (ad kesilmeden, sütunlar içeriği kadar) -> "yarim" | "orta" | "tam".
+        Ölçülen sütun genişlikleri seg._kd_cols / seg._kd_w olarak saklanır; kademe_uygula bunları tabloya yazar."""
+        bas_w = yazi_w(self.title, "h3") + (15.0 if self.qr_goster else 0.0)
+        if self.layout == "single":
+            if not self.single_img or self.quote:
+                return "tam"
+            deger = sum(yazi_w(str(a) + " " + str(v), "props") for a, v in self.single_bits) + OZELLIK_ARA * max(0, len(self.single_bits) - 1)
+            self.kademe_need = SXI + 3.0 + max(yazi_w(self.title, "sxn") + 6.0, deger)
+            return "yarim" if self.kademe_need <= YARIM_W else "tam"
+        if self.layout not in ("liste", "satir") or self.dropped or not self.segs:
+            return "tam"
+        need, gorsel, matris = 0.0, False, False
+        for s in self.segs:
+            if s.title or s.twocol:
+                return "tam"
+            pw = s.photo.col_w if s.photo is not None else 0.0
+            if s.photo is not None and any(s.photo.img_of.get(id(u.get("row"))) for u in s.units if u["t"] == "u" and u.get("row") is not None):
+                gorsel = True
+            if s.kind == "table":
+                if any(c.get("th2") or c.get("sar") for c in s.cols):
+                    return "tam"
+                cols, w = [], pw + COL_GO
+                for c in s.cols:
+                    if c["key"] == "nm":
+                        subs = [x for x in (c.get("subs") or []) if x]
+                        ad = max([yazi_w(c["head"], "th")] + [yazi_w(v or DASH, "b" if subs else "nm") for v in c["vals"]] +
+                                 [yazi_w(x, "small") for x in subs]) + KADEME_PAY
+                        w += ad
+                        cols.append(c)
+                    else:
+                        cw = icerik_w(c)
+                        if c.get("cls") == "tx" and c.get("w"):
+                            cw = min(cw, c["w"])          # metin sütunu bugünkü gibi üç noktayla kesilebilir
+                        w += cw
+                        cols.append(dict(c, w=cw))
+                s._kd_cols, s._tam_cols = cols, s.cols
+            elif s.kind == "matrix":
+                x = s.extra
+                if x.get("two_level"):
+                    return "tam"
+                ws = []
+                for k in x["col_keys"]:
+                    skus = [(cells.get(k) or {}).get("sku") or "" for _v, cells in (u["mrow"] for u in s.units)]
+                    ws.append(round(max([9.0, yazi_w(k[-1], "th") + KADEME_PAY] + [yazi_w(v, "sk") + KADEME_PAY for v in skus if v]), 1))
+                pw = (PHOTO_BOX_1 + (2.0 if x.get("her") else 1.6)) if (x.get("photos") or x.get("her")) else 0.0
+                w = pw + sum(ws) + max([yazi_w(x.get("row_axis") or "", "th")] + [yazi_w(u["mrow"][0], "nm") for u in s.units]) + KADEME_PAY
+                s._kd_w, s._tam_w = ws, x["widths"]
+                matris = True
+            else:
+                return "tam"
+            need = max(need, w)
+        self.kademe_need = round(need, 1)
+        # yarım genişlikteki başta özellik satırı kesilmemeli, öğe düşmemeli (dar başta en çok 3 öğe çizilir)
+        ozl_w = sum(yazi_w(str(a) + " " + str(v), "props") for a, v in self.props) + OZELLIK_ARA * max(0, len(self.props) - 1)
+        if need <= YARIM_W and bas_w <= YARIM_W and len(self.props) <= 3 and ozl_w <= YARIM_W - (15.0 if self.qr_goster else 0.0):
+            return "yarim"
+        if need <= ORTA_W and self.orta_uygun(ORTA_MIN_SATIR) and not matris:
+            return "orta"
+        return "tam"
+
+    def orta_uygun(self, enaz):
+        """Orta kademe (görsel + tablo): tek tablo, en az bir satırda görsel, en az 'enaz' satır."""
+        if self.layout not in ("liste", "satir") or len(self.segs) != 1 or self.segs[0].kind != "table" or len(self.rows) < enaz:
+            return False
+        s = self.segs[0]
+        return s.photo is not None and any(s.photo.img_of.get(id(u.get("row"))) for u in s.units if u["t"] == "u" and u.get("row") is not None)
+
+    def kademe_uygula(self, kd):
+        """Kademeyi aileye yazar: yarım ve ortada sütunlar içeriği kadar (ad sütunu kalan yeri alır), yarımda baş yarım genişlikte."""
+        self.kademe, self.yarim, self.orta = kd, kd == "yarim", kd == "orta"
+        for s in self.segs:
+            if hasattr(s, "_kd_cols"):
+                s.cols = s._kd_cols if kd in ("yarim", "orta") else s._tam_cols
+            if hasattr(s, "_kd_w"):
+                s.extra["widths"] = s._kd_w if kd == "yarim" else s._tam_w
+        if self.segs and self.segs[0].kind == "table" and self.layout != "single":
+            self.cols = self.segs[0].cols
+        self.head_h = self._bas_h0
+        if bayrak("v3") and FAM_KURAL > 0:
+            self.head_h = aile_basi_v3(self)
+
+    def bas_tam_genislik(self):
+        """Tek aileli iki sütunlu akış: tablolar yarım genişlikte kalır, baş tam genişlikte çizilir."""
+        self.yarim = False
+        self.head_h = self._bas_h0
+        if bayrak("v3") and FAM_KURAL > 0:
+            self.head_h = aile_basi_v3(self)
 
     # ---- atmosfer v2 (A.3): dar koşulu
     def _dar_mi(self):
@@ -2652,7 +2814,8 @@ def start_need(fam, lh, fresh, keep):
     if fam.segs:
         s = fam.segs[0]
         tot = wsum(s.units, 0, len(s.units))
-        h += s.start_over() + lead_units_h(s.units, 0, min(keep, tot))
+        ilk = s.start_over() + lead_units_h(s.units, 0, min(keep, tot))
+        h += max(ilk, ORTA_KUTU_MIN + ORTA_KUNYE_H) if getattr(fam, "orta", False) else ilk
     return h
 
 
@@ -2693,11 +2856,18 @@ def can_start(flow, fam, lh, keep):
     return True
 
 
-def place_family(flow, fam, lh, keep_first):
-    pre = pre_blocks(fam, lh)
+def place_family(flow, fam, lh, keep_first, bassiz=False):
+    """bassiz: aile başı çağıran tarafından çizildi (tek aileli iki sütunlu akış); yalnız tablolar yerleşir."""
+    def devam_basi():
+        if not (bassiz and getattr(flow, "devamsiz", lambda: False)()):
+            flow.add(dict(type="cont", h=HEAD_CONT_H, fam=fam), 0, fam)
+
+    pre = [] if bassiz else pre_blocks(fam, lh)
     for t, hh, g in pre:
         flow.add(dict(type=t, h=hh, fam=fam), g, fam)
-    if pre:
+    if bassiz:
+        pass
+    elif pre:
         flow.add(dict(type="head", h=fam.head_h, fam=fam), TUR_AFTER if pre[-1][0] == "tur" else AFTER_LEAF_GAP, fam)
     else:
         flow.add(dict(type="head", h=fam.head_h, fam=fam), TEK_GAP if fam.layout == "teknik" else FAM_GAP, fam)
@@ -2719,25 +2889,109 @@ def place_family(flow, fam, lh, keep_first):
                     take = max(1, take_units(seg, i, flow.room() - over, 1, 1))
                 else:
                     flow.new_page()
-                    flow.add(dict(type="cont", h=HEAD_CONT_H, fam=fam), 0, fam)
+                    devam_basi()
                     continue
             chunk = prefix + seg.units[i:i + take]
-            flow.add(dict(type="seg", h=over + sum(u["h"] for u in seg.units[i:i + take]), fam=fam, seg=seg, units=chunk,
-                          first=first), 0)
+            hh = over + sum(u["h"] for u in seg.units[i:i + take])
+            gorselli = getattr(fam, "orta", False) and si == 0 and first
+            if gorselli:
+                hh = max(hh, ORTA_KUTU_MIN + ORTA_KUNYE_H)      # orta kademe: ilk parça görsel + künye kadar yer tutar
+            flow.add(dict(type="seg", h=hh, fam=fam, seg=seg, units=chunk, first=first, gorselli=gorselli), 0)
             i += take
             first = False
             if i < len(seg.units):
                 nxt = seg.units[i]
                 cont_sg = nxt.get("sg") if nxt["t"] == "u" and nxt.get("sg") is not None and seg.kind != "matrix" else None
                 flow.new_page()
-                flow.add(dict(type="cont", h=HEAD_CONT_H, fam=fam), 0, fam)
+                devam_basi()
         # sonraki bölüm bu sayfada başlayamıyorsa
         if si + 1 < len(fam.segs):
             nseg = fam.segs[si + 1]
             need = nseg.start_over() + lead_units_h(nseg.units, 0, min(normal, wsum(nseg.units, 0, len(nseg.units))))
             if need > flow.room() + 1e-6:
                 flow.new_page()
-                flow.add(dict(type="cont", h=HEAD_CONT_H, fam=fam), 0, fam)
+                devam_basi()
+
+
+class KolAkis(Flow):
+    """İki sütunlu akışın sütunları: her "sayfa" bir sütundur; k. sütunun yüksekliği hfn(k)."""
+
+    def __init__(self, hfn):
+        self.hfn = hfn
+        Flow.__init__(self, None)
+
+    def room(self):
+        return self.hfn(len(self.pages) - 1) - self.cur["used"]
+
+    def devamsiz(self):
+        """Sağ sütun (aynı sayfanın ikinci sütunu): tek aileli akışta devam başı yazılmaz, baş zaten üstte."""
+        return len(self.pages) % 2 == 0
+
+
+def akis_kolonlari(run, hfn, bassiz=False):
+    """Aileleri sırayla sütunlara yerleştirir (bir ailenin sayfa sonu kurallarının aynısı sütun sonunda geçerlidir: bölünen ailede
+    iki yanda en az MIN_KEEP_ROWS satır, devam başlığı, alt grup kuralları). -> [sütun: {"blocks", "used"}]"""
+    kf = KolAkis(hfn)
+    for f in run:
+        keep = first_keep(f)
+        if not kf.empty() and not can_start(kf, f, False, keep):
+            if f.layout in ("liste", "satir") and kf.room() > FILL_LIMIT and can_start(kf, f, False, FILL_KEEP[f.layout]):
+                keep = FILL_KEEP[f.layout]
+            else:
+                kf.new_page()
+        place_family(kf, f, False, keep, bassiz=bassiz)
+    return [p for p in kf.pages if p["blocks"]]
+
+
+def akis_yerlestir(flow, run, lh):
+    """Az verili ardışık aileler iki sütunda akar: sol sütun dolar, sağdan devam eder; sayfa dolunca sonraki sayfada sürer.
+    Son sayfadaki iki sütun dengelenir (ikisine de sığan en küçük yükseklik). Başlıklar (tür, marka) akışın üstünde, tam genişlikte."""
+    fam = run[0]
+    pre = pre_blocks(fam, lh)
+    for t, hh, g in pre:
+        flow.add(dict(type=t, h=hh, fam=fam), g, fam)
+    gap = (TUR_AFTER if pre[-1][0] == "tur" else AFTER_LEAF_GAP) if pre else (0.0 if flow.empty() else FAM_GAP)
+    for f in run:
+        f.tur_lead = False
+    # tek aile: baş tam genişlikte üstte, satırlar altında iki sütuna bölünür (sütun değiştirirken devam başı yok)
+    bassiz = len(run) == 1 and bool(fam.segs) and fam.layout != "single"
+    if bassiz:
+        flow.add(dict(type="head", h=fam.head_h, fam=fam), gap, fam)
+        gap = 0.0
+    ilk = max(0.0, flow.room() - gap)
+    hfn = lambda k: ilk if k < 2 else BODY_H
+    kols = akis_kolonlari(run, hfn, bassiz)
+    taban = ((len(kols) - 1) // 2) * 2                       # son sayfanın ilk sütunu
+    tavan = hfn(taban)
+    alt = sum(k["used"] for k in kols[taban:]) / 2.0
+    ust = tavan
+    for _ in range(12):                                      # ikiye bölerek en küçük ortak yükseklik
+        if ust - alt < 1.0:
+            break
+        orta = (alt + ust) / 2.0
+        if len(akis_kolonlari(run, lambda k, o=orta: o if k >= taban else hfn(k), bassiz)) <= taban + 2:
+            ust = orta
+        else:
+            alt = orta
+    if ust < tavan:
+        kols = akis_kolonlari(run, lambda k, o=ust: o if k >= taban else hfn(k), bassiz)
+    for i in range(0, len(kols), 2):
+        cift = kols[i:i + 2]
+        if i > 0:
+            flow.new_page()
+        flow.add(dict(type="akis", h=max(k["used"] for k in cift), kol=[k["blocks"] for k in cift], fam=cift[0]["blocks"][0]["fam"]),
+                 gap if i == 0 else 0.0, fam)
+
+
+def acik_bloklar(bloklar):
+    """Sayfanın blokları; iki sütunlu akışın içindeki bloklar da (sütun sırasıyla)."""
+    for b in bloklar or []:
+        if b.get("type") == "akis":
+            for kol in b["kol"]:
+                for x in kol:
+                    yield x
+        else:
+            yield b
 
 
 def aile_basi_v3(fam):
@@ -2764,12 +3018,13 @@ def tam_bas_v3(fam):
     ailede en az çizgi + ara + QR. Boşluk başın içinde kalmaz (çizgi bir önceki tablodan hep FAM_GAP kadar uzakta), üst sınır
     HEAD_FULL_H + çizgi."""
     pay = FAM_KURAL + FAM_KURAL_ARA
-    gen = (DAR_W if getattr(fam, "dar", False) else BODY_W) - (15.0 if fam.qr_goster else 0.0)     # .fx: 1fr + 5 mm + 10 mm QR
+    yarim = getattr(fam, "yarim", False)
+    gen = (YARIM_W if yarim else (DAR_W if getattr(fam, "dar", False) else BODY_W)) - (15.0 if fam.qr_goster else 0.0)     # .fx: 1fr + 5 mm + 10 mm QR
     h = pay - cap_ust(FH_BOY, FH_SATIR) + FH_BOY * FH_SATIR
     if fam.aciklama or fam.props:
         h += 0.9                                                    # .fx .ft
     if fam.aciklama:
-        n = 1 if getattr(fam, "dar", False) or len(fam.aciklama) * FD_KAR * 2.4 <= min(gen, 64 * 2.4) else 2
+        n = 1 if getattr(fam, "dar", False) or yarim or len(fam.aciklama) * FD_KAR * 2.4 <= min(gen, 64 * 2.4) else 2
         h += n * 2.4 * 1.3 + 0.9                                    # .fd: 2,4 mm, satır 1,3, alt boşluk 0,9
     if fam.props:
         h += 2.3 * 1.3                                              # .props: tek satır (nowrap)
@@ -2996,6 +3251,27 @@ def paginate_bant(ctx, bant_no, secs, plain=False):
                         if not ok:
                             fam.tur_h = bicim[0]
                             fam.leaf_h = LEAF_STRIP_H if (lh and fam.leaf_strip and not fam.tur_lead) else LEAF_H
+                    if not plain and bayrak("kademe") and fam.kademe == "yarim":
+                        run = [fam]
+                        for g in queue[1:]:
+                            if g.kademe != "yarim":
+                                break
+                            run.append(g)
+                        if len(run) == 1 and len(fam.rows) < YALNIZ_MIN_SATIR:
+                            # tek başına kısa aile: yanı boş kalırdı; görseli varsa görsel + tablo, yoksa tam genişlik
+                            fam.kademe_uygula("orta" if fam.orta_uygun(ORTA_YALNIZ_MIN_SATIR) else "tam")
+                            continue
+                        if len(run) == 1 and fam.segs and fam.layout != "single":
+                            fam.bas_tam_genislik()
+                        if not flow.empty() and not can_start(flow, fam, lh, keep):
+                            flow.new_page()
+                            fam.tur_h = bicim[0]
+                            fam.leaf_h = LEAF_STRIP_H if (lh and fam.leaf_strip and not fam.tur_lead) else LEAF_H
+                        akis_yerlestir(flow, run, lh)
+                        del queue[:len(run)]
+                        placed_any = True
+                        tur_basladi = True
+                        continue
                     if can_start(flow, fam, lh, keep):
                         place_family(flow, fam, lh, keep)
                     elif fam.layout in ("liste", "vitrin", "satir") and flow.room() > FILL_LIMIT and can_start(flow, fam, lh, FILL_KEEP[fam.layout]):
@@ -3390,7 +3666,7 @@ def qr(url, label="Mağazada gör", cls="", mark=None, etiketsiz=False):
 
 
 # Zemini görüntüleyicide örneklenen ürün görselleri (atmosfer v3): satır, tür bandı karesi, vurgu paneli, tek ürün satırı, föy
-ZEMIN_SINIF = ("timg", "tb3-ki", "vpi", "sxi", "tfi")
+ZEMIN_SINIF = ("timg", "tb3-ki", "vpi", "sxi", "tfi", "ogi")
 # Zebra satır zemini (atmosfer v3; sahip: nötr gri, çok açık): ekranda #FAFAFA, baskıda #F7F7F7 (#FAFAFA kâğıtta kaybolur)
 ZEBRA = "#FAFAFA"
 ZEBRA_BASKI = "#F7F7F7"
@@ -3585,7 +3861,7 @@ def fam_head3(b, R):
     """v3 (H.1): aile başı: ad (Instrument Sans %85, 3,8 mm), açıklama (dar ailede 1, geniş ailede 2 satır), özellik satırı; marka
     etiketi yok; QR yalnız qr_esik ve üstü satırlı ailede (10 mm, etiketsiz)."""
     fam = b["fam"]
-    dar = getattr(fam, "dar", False)
+    dar = getattr(fam, "dar", False) or getattr(fam, "yarim", False)
     q = qr(fam.qr, fam.qr_label, "qr--k", etiketsiz=True) if fam.qr_goster else ""
     nq = "" if q else " fx--nq"
     if fam.head == "compact":
@@ -3868,6 +4144,11 @@ def seg_block(b, R):
         return blk("tb", b["gap"], b["h"], pre + matrix_html(fam, seg, units, R), aile_attr(fam))
     if seg.twocol:
         return blk("tb", b["gap"], b["h"], pre + two_col_html(fam, seg, units, R), aile_attr(fam))
+    if b.get("gorselli"):
+        og = orta_gorsel(fam, units, b["h"], R)          # önce görsel: öne çıkan satır tablo çizilirken işaretlenir
+        if og:
+            return blk("tb tb--og", b["gap"], b["h"], pre + '<div class="ogg">' + og + '<div class="og-t">' + table_html(fam, seg, units, R) +
+                       '</div></div>', aile_attr(fam))
     return blk("tb", b["gap"], b["h"], pre + table_html(fam, seg, units, R), aile_attr(fam))
 
 
@@ -3943,9 +4224,39 @@ def dar_iptal(p, bolgeler=None):
             b["dar_yok"] = True
 
 
+def orta_gorsel(fam, units, h, R):
+    """Orta kademe: ailenin öne çıkan ürünü solda büyük görsel, altında adı ve (varsa) stok kodu; satırı sarı çizgiyle işaretlenir.
+    Önce temiz kesik görselli satır, yoksa görseli olan ilk satır. -> html ("" ise görsel yok)"""
+    satirlar = [u["row"] for u in units if u["t"] == "u" and u.get("row") is not None]
+    aday = []
+    for r in satirlar:
+        u, tz = _aday_gorseli(r, fam, R)
+        if u:
+            aday.append((not tz, len(aday), r, u))
+    if not aday:
+        return ""
+    _tz, _k, r, u = min(aday, key=lambda t: t[:2])
+    if not hasattr(R, "vurgu_satir") or R.vurgu_satir is None:
+        R.vurgu_satir = set()
+    R.vurgu_satir.add(id(r))
+    kutu = max(ORTA_KUTU_MIN, min(ORTA_KUTU_MAX, h - ORTA_KUNYE_H))
+    kare = min(kutu, ORTA_GORSEL_W) - 4.0
+    href = fam.href(r)
+    ad = (r.get("etiket") or "").strip() or label_of(r) or fam.title
+    alt = (r.get("sku") or "").strip()                 # aile adı hemen üstteki başta yazıyor; künyede yinelenmez
+    return ('<figure class="og"><a class="og-k kare" href="' + e(href) + '" style="height:' + fmt_mm(kutu) + '">' +
+            R.img.tag(u, BIG_IMG_W, "ogi", mm=(kare, kare), handle=r.get("handle")) + '</a><figcaption><a class="og-ad" href="' + e(href) +
+            '">' + e(ad) + '</a>' + ('<span class="og-alt">' + e(alt) + '</span>' if alt else "") + '</figcaption></figure>')
+
+
 def _render_block(b, R):
     try:
         t = b["type"]
+        if t == "akis":
+            # iki sütunlu akış: her sütun kendi bloklarıyla (baş, tablo, devam); yükseklik uzun sütununki
+            return ('<div class="blk ikili" style="margin-top:' + fmt_mm(b["gap"]) + ';height:' + fmt_mm(b["h"]) + '" data-h="' +
+                    ("%.2f" % b["h"]) + '">' + "".join('<div class="kol">' + "".join(render_block(x, R) for x in kol) + '</div>'
+                                                       for kol in b["kol"]) + '</div>')
         if t == "tur":
             return tur_heading(b, R)
         if t == "leaf":
@@ -4940,8 +5251,11 @@ def how_to_read_v2(ctx, R, fams):
     """Atmosfer v2 (D.6): örnek bir dar bölge (aile başı + üç satır, 110 mm) ve sağında orta vurgu paneli; kart örneği yok."""
     temiz = temiz_kume()
     ex = None
-    for f in fams:
-        if not (getattr(f, "dar", False) and f.layout in ("satir", "liste") and f.segs and f.segs[0].photo is not None):
+    # kademe: örnek, görsel + tablo çizilen (orta) bir aileden; yoksa az verili bir aileden
+    sirali = sorted(fams, key=lambda f: 0 if getattr(f, "kademe", "") == "orta" else 1) if bayrak("kademe") else fams
+    for f in sirali:
+        uygun = getattr(f, "kademe", "tam") in ("orta", "yarim") if bayrak("kademe") else getattr(f, "dar", False)
+        if not (uygun and f.layout in ("satir", "liste") and f.segs and f.segs[0].kind == "table" and f.segs[0].photo is not None):
             continue
         us = [u for u in f.segs[0].units if u["t"] == "u"][:3]
         if len(us) == 3 and all(u["row"].get("sku") for u in us) and not any(u2["t"] == "sg" for u2 in f.segs[0].units[:4]):
@@ -5030,10 +5344,14 @@ def how_serit(ex, R):
         ad = sorted([(r, _aday_gorseli(r, fam, R)) for r in (u["row"] for u in us)], key=lambda t: (not t[1][1], -temiz_puan(t[1][0] or "")))
         eski = R.vurgu_satir
         R.vurgu_satir = {id(ad[0][0])}
+        seg0 = fam.segs[0]
+        eski_cols = seg0.cols
+        seg0.cols = getattr(seg0, "_tam_cols", seg0.cols)     # örnek şeritte sütunlar işaretlere yer bırakan tam genişlik ölçüsüyle
         try:
-            tbl = table_html(fam, fam.segs[0], us, R)
+            tbl = table_html(fam, seg0, us, R)
         finally:
             R.vurgu_satir = eski
+            seg0.cols = eski_cols
         th = re.search(r"<thead>.*?</thead>", tbl, re.S)
         if th:
             t = th.group(0)
@@ -5043,7 +5361,9 @@ def how_serit(ex, R):
             tbl = tbl.replace(th.group(0), t)
         tbl = re.sub(r'(<tr class="[^"]*\bvr\b[^"]*"><td class="[^"]*\bim\b[^"]*">)', r'\1<b class="mk mk--vr">4</b>', tbl, count=1)
         fam_ad = '<p class="hs-f">' + e(fam.title) + '</p>'
-    lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b_) + '</strong> ' + e(c) + '</div></li>' for a, b_, c in HOW_S_LEGEND)
+    lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b_) + '</strong> ' +
+                 e(c.replace("sayfanın sağında büyük görselle", "tablonun solunda büyük görselle") if bayrak("kademe") else c) +
+                 '</div></li>' for a, b_, c in HOW_S_LEGEND)
     return ('<section class="how how-s" style="height:' + fmt_mm(HOW_S_H) + ';margin-bottom:' + fmt_mm(HOW_S_ALT) + '">'
             '<h2>Bu katalog nasıl okunur</h2><div class="hs-g"><div class="hs-x fam">' + fam_ad + tbl + '</div><ol class="lgd hs-l">' + lg +
             '</ol></div></section>')
@@ -5887,7 +6207,7 @@ def css():
            "@BODY_H@": fmt_mm(BODY_H), "@TH_H@": fmt_mm(TH_H), "@ROW_H@": fmt_mm(ROW_H), "@SG_H@": fmt_mm(SG_H),
            "@VTOP_H@": fmt_mm(VTOP_H), "@ROW_PH_H@": fmt_mm(ROW_PH_H), "@TH2_HALF@": fmt_mm(TH2_H / 2), "@TH2_H@": fmt_mm(TH2_H), "@HERO_PAD@": fmt_mm(HERO_PAD), "@VSG_H@": fmt_mm(VSG_H), "@TITLE_H_MINUS@": fmt_mm(TITLE_H), "@OP_TOP@": fmt_mm(OPENER_LIST_TOP), "@VIMG@": fmt_mm(VIMG),
            "@TUR_IMG@": fmt_mm(TUR_IMG), "@FIM@": fmt_mm(FIM), "@SXI@": fmt_mm(SXI), "@LEAF_STRIP_IMG@": fmt_mm(LEAF_STRIP_IMG),
-           "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TUR_BANNER_H@": fmt_mm(TUR_BANNER_H), "@DAR_W@": fmt_mm(DAR_W), "@VURGU_W@": fmt_mm(VURGU_W), "@VURGU_EK@": fmt_mm(VURGU_EK),
+           "@SROW_H@": fmt_mm(SROW_H), "@SROW_IMG@": fmt_mm(SROW_IMG), "@TUR_KAHRAMAN@": fmt_mm(TUR_KAHRAMAN), "@TUR_BANNER_H@": fmt_mm(TUR_BANNER_H), "@DAR_W@": fmt_mm(DAR_W), "@YARIM_ARA@": fmt_mm(YARIM_ARA), "@ORTA_GORSEL_W@": fmt_mm(ORTA_GORSEL_W), "@ORTA_ARA@": fmt_mm(ORTA_ARA), "@VURGU_W@": fmt_mm(VURGU_W), "@VURGU_EK@": fmt_mm(VURGU_EK),
            "@VURGU_KUNYE_TAM@": fmt_mm(VURGU_KUNYE_TAM), "@VURGU_KUNYE_ORTA@": fmt_mm(VURGU_KUNYE_ORTA), "@VURGU_KUNYE_YALIN@": fmt_mm(VURGU_KUNYE_YALIN), "@RAF_W@": fmt_mm(RAF_W), "@TOC_COLS@": str(TOC_COLS), "@TOC_COL_GAP@": fmt_mm(TOC_COL_GAP), "@TOC_LINE_H@": fmt_mm(TOC_LINE_H),
            "@TOC_BANT_H@": fmt_mm(TOC_BANT_H), "@IDX_LINE_H@": fmt_mm(IDX_LINE_H), "@IDX_MARKA_H@": fmt_mm(IDX_MARKA_H),
            "@TUR_FOTO_H@": fmt_mm(TUR_FOTO_H), "@TUR_H_B@": fmt_mm(TUR_H_B), "@TUR_H_C@": fmt_mm(TUR_H_C), "@TUR_KARE@": fmt_mm(TUR_KARE),
@@ -6359,6 +6679,16 @@ ATMOSFER_CSS = r"""
 .kki{width:100%;height:100%;object-fit:contain;object-position:50% 100%;mix-blend-mode:multiply;filter:brightness(1.045)}
 /* ===== atmosfer v2: dar kolon, vurgu kolonu, tek ürün satırı, tek kenar görseli ===== */
 .blk.dar{width:@DAR_W@}
+/* veriye göre kademe: iki sütunlu akış (az veri) ve görsel + tablo (orta veri) */
+.blk.ikili{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:@YARIM_ARA@;align-items:start}
+.ikili .kol{min-width:0}
+.ogg{display:grid;grid-template-columns:@ORTA_GORSEL_W@ minmax(0,1fr);column-gap:@ORTA_ARA@;align-items:start}
+.og{margin:0;min-width:0}
+.og-k{display:grid;place-items:center;width:@ORTA_GORSEL_W@;overflow:hidden}   /* zemin yok: kutu rengi görselden örneklenir (site/zemin.js), çift çerçeve olmaz */
+.og figcaption{display:flex;flex-direction:column;gap:.5mm;margin-top:1.6mm}
+.og-ad{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:2.9mm;line-height:1.2;color:var(--m1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.og-alt{font-size:2.1mm;line-height:1.2;color:var(--m3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.og-t{min-width:0}
 .fam--t{border-top:.35mm solid #111;padding-top:1.3mm}
 .sx--t{grid-template-columns:@SXI@ minmax(0,1fr) auto;column-gap:3mm}
 .sx--t .sxi{width:@SXI@;height:@SXI@;object-fit:contain}
@@ -7249,7 +7579,7 @@ def _kitap_ic(yapi, urunler, gorsel, plain):
     html_ = "".join(render_pages(pages, band_info, starts, ctx, R_, fams))
     aileler = {}
     for p in pages:
-        for b in p.get("blocks", []):
+        for b in acik_bloklar(p.get("blocks")):
             f = b.get("fam")
             if f is not None and b.get("type") not in ("tur", "leaf") and f.aile_id not in aileler:
                 aileler[f.aile_id] = p["no"]
@@ -7401,7 +7731,7 @@ def main():
         index["sayfalar"].append({"no": p["no"], "tur": p["kind"], "bant": p.get("bant"),
                                   "bolum": (p.get("sec") or {}).get("no"),
                                   "bos_mm": round(BODY_H - p["used"], 1) if p["kind"] == "content" else None})
-        for b in p.get("blocks", []):
+        for b in acik_bloklar(p.get("blocks")):
             if b.get("fam") is not None:
                 index["aileler"].setdefault(b["fam"].title, [])
                 if p["no"] not in index["aileler"][b["fam"].title]:

@@ -518,10 +518,12 @@ def ek_kontroller(out):
 # Atmosfer v2 (oneriler/atmosfer-v2-sartname.md): dar kolon kuralı, her ürün bir kez öne çıkar, belirlenimlilik; v3 (atmosfer-v3-sartname.md):
 # vurgu paneli kademeleri (45 / 70 / 104 / 180), sayfada en çok iki panel, her satırda kare görsel, rowspan yok, marka etiketi yok, QR eşiği,
 # tür başlığı biçimleri (F / B / C), sarı kapak, üçlü palet, sayfa tavanı
-V2_BEKLENEN = (("Unicomix bazları, 700 ml", True, None), ("FO Madame Sorrel", True, "single"), ("DaVinci Gourmet şurupları", True, None),
-               ("Unicomix bar sosları", True, None), ("Baskılı ıslak mendil", True, None), ("Şeffaf kilitsiz flat bottom torba", True, None),
-               ("Bakır çay kazanı demlik", True, "liste"), ("Decorelax bar standları", False, None), ("Rubikap kadehleri", False, None),
-               ("Bakır Pro Compact elektrikli çay makinesi", False, "teknik"))
+# Veriye göre kademe (sahip, 6 Aralık 2026): (aile adı başı, beklenen kademe, düzen). Kademeyi kural seçer (tablonun istediği genişlik);
+# bu örnekler kuralın bilinen sonuçlarıdır, veri değişip aile kaybolursa atlanır.
+KADEME_BEKLENEN = (("Unicomix bazları, 700 ml", "yarim", None), ("FO Madame Sorrel", "yarim", "single"), ("DaVinci Gourmet şurupları", "yarim", None),
+                   ("Baskılı ıslak mendil", "yarim", None), ("Doğuş klasik bitki", "yarim", "liste"), ("FO bazları, 700 ml", "orta", None),
+                   ("Kahveci tezgahı", "orta", "liste"), ("Rubikap kadehleri", "tam", None), ("Rubikap kapakları", "tam", None),
+                   ("Bakır Pro Compact elektrikli çay makinesi", "tam", "teknik"))
 V3_SAYFA_TAVANI = 163          # şartname E: v2 (154) + %6
 
 
@@ -552,11 +554,11 @@ def atmosfer_v2_kontrolleri(out):
     if "pg--cover-s" not in kap or "cvs-a" not in kap or kap.count("<li ") != len(r1.get("bantlar") or []) or "<img class=\"ph" in kap:
         hatalar.append("kapak: sarı A kapağı değil")
     # sahip (4 Aralık): ürün görselleri zemin örneklemesi için CORS'lu ve işaretli; zebra sınıfı
-    for m in re.finditer(r'<img class="ph foto (timg|tb3-ki|vpi|sxi|tfi)"([^>]*)>', h):
+    for m in re.finditer(r'<img class="ph foto (timg|tb3-ki|vpi|sxi|tfi|ogi)"([^>]*)>', h):
         if 'crossorigin="anonymous" data-zm=""' not in m.group(2):
             hatalar.append("zemin işareti yok: " + m.group(1))
             break
-    if 'data-zm' in re.sub(r'<img class="ph foto (?:timg|tb3-ki|vpi|sxi|tfi)"[^>]*>', "", h):
+    if 'data-zm' in re.sub(r'<img class="ph foto (?:timg|tb3-ki|vpi|sxi|tfi|ogi)"[^>]*>', "", h):
         hatalar.append("data-zm ürün görseli dışında")
     if ' z"' not in h and 'class="z"' not in h:
         hatalar.append("zebra satırı yok")
@@ -568,20 +570,15 @@ def atmosfer_v2_kontrolleri(out):
     # çizgiler (sahip, 4 Aralık: v2'nin yatay çizgileri ölçülü): aile adının üstünde 0,25 mm çizgi (2,75 mm ara), üst şeritte 0,2 mm kıl
     # (4 mm boşluk), devam başlığından sonra 0,2 mm kıl; ölçüler tema tablosunda. Her aile başı (tam, küçük, tek ürün, föy) çizgiyle
     # başlar; devam başında ve alt grupta çizgi yok; başka temada yok
-    # künyesiz ürün görseli yok (sahip, 5 Aralık: "boşlukta süzülüyor"): alçak bölgedeki küçük panel de kod + adla çizilir
-    yalin_p, yalin_k = h.count('class="vp vp--yalin"'), h.count('class="vp-k vp-k--yalin"')
-    if not yalin_p or yalin_p != yalin_k:
-        hatalar.append("künyesiz küçük panel: %d panel, %d künye" % (yalin_p, yalin_k))
-    # "daralttıysan görsel koy, koymuyorsan daraltma" (sahip, 5 Aralık): dar blok olan her sayfada panel var; panel sayısı kadar dar
-    # bölge (art arda dar bloklar) var, fazlası yok
-    for no, sayfa in enumerate(re.split(r'(?=<section class="sayfa)', h)[1:], 1):
-        bolge = len(re.findall(r'(?:<div class="blk dar [^>]*>(?:(?!<div class="blk ).)*)+', sayfa, re.S))
-        panel = sayfa.count('<div class="vz dek"')
-        if bolge != panel:
-            hatalar.append("s. %d: %d dar bölge, %d panel" % (no, bolge, panel))
-            break
-    if 'class="blk dar ' not in h:
-        hatalar.append("dar blok yok")
+    # veriye göre kademe (sahip, 6 Aralık): dar kolon ve sağ panel yok; az verili aileler iki sütunlu akışta, orta verili ailede solda
+    # büyük görsel + tablo. Künyesiz ürün görseli yok (sahip, 5 Aralık: "boşlukta süzülüyor"): her büyük görselin altında ad yazar
+    if 'class="blk dar ' in h or '<div class="vz dek"' in h:
+        hatalar.append("kademede dar blok ya da sağ panel olmamalı")
+    n_og, n_ogad = h.count('<figure class="og">'), h.count('class="og-ad"')
+    if not n_og or n_og != n_ogad:
+        hatalar.append("orta kademe görseli: %d görsel, %d künye" % (n_og, n_ogad))
+    if 'class="blk ikili"' not in h:
+        hatalar.append("iki sütunlu akış yok")
     olc = ku.TEMALAR["atmosfer"]["olcu"]
     for k, v in (("FAM_KURAL", 0.25), ("FAM_KURAL_ARA", 2.75), ("RH_KIL", 0.2), ("RH_KIL_ARA", 4.0), ("DEVAM_KIL", 0.2)):
         if olc.get(k) != v:
@@ -611,46 +608,63 @@ def atmosfer_v2_kontrolleri(out):
     wcss = wu.site_uret(YAPI, URUNLER, tema="atmosfer")["css"]
     if ".fm{border-top:1px solid #16181D" not in wcss:
         hatalar.append("liste görünümünde aile çizgisi (1 px #16181D) yok")
-    # 2. dar kuralı: her dar aile koşulları sağlar; bloklarının hepsi dar çizilir; şartnamedeki örnekler
+    # 2. kademe kuralı: her aile ölçüsüne uyan kademede; az verili aileler iki sütunlu akışta; orta ailede tek görselli parça
     ctx = ku.Ctx(ku.temiz_yapi(YAPI), ku.temiz_urunler(URUNLER))
     with ku.tema_baglami("atmosfer"):
         pages, _bi, _st, fams = ku.paginate(ctx)
         body_h = ku.BODY_H
+        say_k = {"yarim": 0, "orta": 0, "tam": 0}
         for f in fams:
-            if not f.dar:
-                continue
-            if f.layout not in ("liste", "satir", "single") or any(s_.kind != "table" or s_.twocol or s_.title for s_ in f.segs) or f.dropped:
-                hatalar.append("dar aile düzeni: " + f.title)
-                continue
-            bas = (1.70 if f.layout == "single" else 1.95) * len(f.title) + ((1.5 * len(f.brand) + 4.0) if f.dar_marka else 0.0)
-            if bas > ku.DAR_W - 18.0 + 1e-6:
-                hatalar.append("dar aile başı sığmıyor: " + f.title)
-            if f.layout != "single":
-                cols, pw = f.ham_cols
-                nm = next(c for c in cols if c["key"] == "nm")
-                aw = max(40.0, ku.ad_genisligi(nm["head"], nm["vals"]),
-                         max([len(x) for x in (nm.get("subs") or []) if x] + [0]) * 0.8 * ku.CH_VAL + ku.CELL_PAD)
-                main, second, dropped = ku.fit_split([dict(c) for c in cols], pw, aw, width=ku.DAR_W)
-                if second is not None or dropped:
-                    hatalar.append("dar aile 110 mm'ye sığmıyor: " + f.title)
-        dar_ids = {f.aile_id for f in fams if f.dar}
-        # aile çizgisi başla birlikte: sayfa sonunda tablosuz kalan baş (çizgi + ad) yok
+            say_k[f.kademe] = say_k.get(f.kademe, 0) + 1
+            if f.dar:
+                hatalar.append("kademede dar aile: " + f.title)
+            olcu = f.kademe_need
+            if f.kademe == "yarim" and not (olcu is not None and olcu <= ku.YARIM_W + 1e-6 and f.layout in ("liste", "satir", "single")):
+                hatalar.append("yarım kademe ölçüsü: %s (%s mm)" % (f.title, olcu))
+            if f.kademe == "orta" and not (olcu is not None and olcu <= ku.ORTA_W + 1e-6 and f.orta_uygun(ku.ORTA_YALNIZ_MIN_SATIR)):
+                hatalar.append("orta kademe ölçüsü: %s (%s mm)" % (f.title, olcu))
+            if f.kademe != "tam" and (f.layout == "teknik" or any(s_.title or s_.twocol for s_ in f.segs)):
+                hatalar.append("föy / ikinci tablo kademeye girmemeli: " + f.title)
+        akista, gorselli = set(), {}
         for p in pages:
-            bl = [b for b in p.get("blocks") or [] if b.get("type") in ("head", "seg", "cont", "tur", "leaf")]
+            for b in p.get("blocks") or []:
+                if b["type"] != "akis":
+                    continue
+                if len(b["kol"]) not in (1, 2) or any(not kol for kol in b["kol"]):
+                    hatalar.append("akış sütunu boş: sayfa %s" % p["no"])
+                for kol in b["kol"]:
+                    if sum(x.get("gap", 0.0) + x["h"] for x in kol) > b["h"] + 0.01:
+                        hatalar.append("akış sütunu bloktan uzun: sayfa %s" % p["no"])
+                    for x in kol:
+                        if x["fam"].kademe != "yarim" or x["type"] not in ("head", "seg", "cont"):
+                            hatalar.append("akışta az verili olmayan blok: sayfa %s %s" % (p["no"], x["fam"].title))
+                        akista.add(x["fam"].aile_id)
+            if p["kind"] == "content" and p["used"] > body_h + 0.01:
+                hatalar.append("sayfa taşıyor: %s (%.1f mm)" % (p["no"], p["used"]))
+            for b in ku.acik_bloklar(p.get("blocks")):
+                if b.get("gorselli"):
+                    gorselli[b["fam"].aile_id] = gorselli.get(b["fam"].aile_id, 0) + 1
+                    if b["h"] < ku.ORTA_KUTU_MIN + ku.ORTA_KUNYE_H - 0.01 or b["fam"].kademe != "orta":
+                        hatalar.append("görselli parça: " + b["fam"].title)
+        for f in fams:
+            if f.kademe == "yarim" and f.aile_id not in akista:
+                hatalar.append("az verili aile akışta değil: " + f.title)
+            if f.kademe == "orta" and gorselli.get(f.aile_id) != 1:
+                hatalar.append("orta kademede görselli parça %s: %s" % (gorselli.get(f.aile_id), f.title))
+        if n_og > len(gorselli):
+            hatalar.append("görselli parçadan çok görsel: %d > %d" % (n_og, len(gorselli)))
+        # aile çizgisi başla birlikte: sayfa sonunda tablosuz kalan baş (çizgi + ad) yok (iki sütunlu akış da tablodur)
+        for p in pages:
+            bl = [b for b in p.get("blocks") or [] if b.get("type") in ("head", "seg", "cont", "tur", "leaf", "akis")]
             if bl and bl[-1]["type"] == "head" and bl[-1]["fam"].segs and bl[-1]["fam"].layout != "single":
                 hatalar.append("aile başı sayfa sonunda yalnız: sayfa %s %s" % (p["no"], bl[-1]["fam"].title))
                 break
-        for p in pages:
-            for b in p.get("blocks") or []:
-                f = b.get("fam")
-                if f is not None and b["type"] in ("head", "seg", "cont") and f.layout == "teknik" and f.dar:
-                    hatalar.append("teknik föy dar olmamalı: " + f.title)
-        for ad, dar, duzen in V2_BEKLENEN:
+        for ad, kademe, duzen in KADEME_BEKLENEN:
             f = next((f for f in fams if f.title.startswith(ad)), None)
             if f is None:
                 continue                          # veri değişmiş: örnek aile yok
-            if bool(f.dar) != dar or (duzen and f.layout != duzen):
-                hatalar.append("şartname örneği: %s dar=%s düzen=%s (beklenen dar=%s %s)" % (ad, f.dar, f.layout, dar, duzen or ""))
+            if f.kademe != kademe or (duzen and f.layout != duzen):
+                hatalar.append("kademe örneği: %s kademe=%s düzen=%s (beklenen %s %s)" % (ad, f.kademe, f.layout, kademe, duzen or ""))
         # v3 E: her tablo bölümü (matris, iki sütun, ikinci tablo, föy tabloları dahil) satır başına görsel taşır; birleşik hücre yok
         for f in fams:
             for s_ in f.segs:
@@ -665,7 +679,7 @@ def atmosfer_v2_kontrolleri(out):
             if f.qr_goster != (len(f.rows) >= esik and f.layout != "single"):
                 hatalar.append("QR eşiği: %s (%d satır)" % (f.title, len(f.rows)))
                 break
-        n_qr = sum(1 for p in pages for b in p.get("blocks") or [] if b["type"] == "head" and b["fam"].qr_goster)
+        n_qr = sum(1 for p in pages for b in ku.acik_bloklar(p.get("blocks")) if b["type"] == "head" and b["fam"].qr_goster)
         # v3 D: tür başlığı biçimleri; B ve F'de tür QR'ı, C'de yok
         bicim = {}
         for p in pages:
@@ -674,35 +688,13 @@ def atmosfer_v2_kontrolleri(out):
                     bicim[b["fam"].sec["no"]] = (ku.TUR_H if b["h"] >= ku.TUR_H - 0.01 else ku.TUR_H_B if b["h"] >= ku.TUR_H_B - 0.01 else ku.TUR_H_C)
         if any(v not in (ku.TUR_H, ku.TUR_H_B, ku.TUR_H_C) for v in bicim.values()):
             hatalar.append("tür başlığı biçimi dışı yükseklik")
-        bolgeler = {}
-        for p in pages:
-            if p["kind"] == "content":
-                for z in ku.dar_bolgeler(p):
-                    bolgeler[(p["no"], round(z["y0"], 2))] = z["H"]
-        v = r1.get("vurgu") or []
-        pan = [x for x in v if x["tur"] in ("urun", "foto")]
-        say = {}
-        for x in pan:
-            k = (x["sayfa"], round(x["y0"], 2))
-            if k not in bolgeler or abs(bolgeler[k] - x["H"]) > 0.01:
-                hatalar.append("panel dar bölgeye oturmuyor: sayfa %s y0 %s" % k)
-                continue
-            say[x["sayfa"]] = say.get(x["sayfa"], 0) + 1
-            if x["H"] < ku.VURGU_YALIN_MIN or x["top"] < -0.01 or x["top"] + x["h"] > x["H"] + 0.01 or x["y0"] + x["H"] > body_h + 0.01:
-                hatalar.append("panel taşıyor: %r" % x)
-            if x["bolge"] != ku._kademe(x["H"]):
-                hatalar.append("panel kademesi yanlış: %r" % x)
-        if any(n > ku.VURGU_SAYFA_MAX for n in say.values()):
-            hatalar.append("bir sayfada ikiden çok panel")
+    v = r1.get("vurgu") or []
+    pan = [x for x in v if x["tur"] in ("urun", "foto")]
+    if pan:
+        hatalar.append("kademede sağ panel kaydı olmamalı: %d" % len(pan))
     n_tur_qr = h.count('class="tb3-qr"')
     if n_tur_qr != sum(1 for x in bicim.values() if x >= ku.TUR_H_B - 0.01) or h.count('<a class="qr qr--k"') != n_qr:
         hatalar.append("QR sayısı: tür %d, aile %d" % (n_tur_qr, h.count('<a class="qr qr--k"')))
-    for blk_ in re.finditer(r'<div class="blk ([^"]*)"[^>]*data-aile="([^"]+)"', h):
-        # 5 Aralık: dar aile yalnız yanında panel varsa dar çizilir (yukarıdaki "dar bölge = panel" denetimi); tersine, dar çizilen
-        # her blok dar koşulunu sağlayan bir ailenindir
-        if blk_.group(1).startswith("dar ") and blk_.group(2) not in dar_ids:
-            hatalar.append("dar olmayan ailenin bloğu dar çizilmiş: " + blk_.group(2))
-            break
     # 4. her ürün katalogda bir kez öne çıkar; kapakta kullanılan ürün öne çıkmaz
     hd = [x["handle"] for x in pan if x["tur"] == "urun"]
     if len(hd) != len(set(hd)):
@@ -715,19 +707,12 @@ def atmosfer_v2_kontrolleri(out):
     rc = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer", kapak="cerceve")
     if 'class="cvr-k"' not in rr["html"] or 'class="cvc-f' not in rc["html"]:
         hatalar.append("önceki kapaklar: çerçeve fotoğrafı ya da raf kutuları yok")
-    # 5. panelli içerik sayfası oranı (v2: %15'in altı kabul edilmez)
+    # 5. kademe dağılımı: üç kademe de kullanılıyor (kural veriyle birlikte çalışıyor)
     icerik = [p for p in pages if p["kind"] == "content"]
-    oran = len({x["sayfa"] for x in pan}) / float(max(1, len(icerik)))
-    if oran < 0.15:
-        hatalar.append("panelli içerik sayfası oranı %%%.0f < %%15" % (100 * oran))
-    out.append(("atmosfer v3 · dar %d/%d · panel sayfa %%%.0f · QR %d" % (len(dar_ids), len(fams), 100 * oran, n_tur_qr + n_qr), "v3",
-                r1["sayfa_sayisi"], round(time.time() - t0, 2), "%d panel" % len(pan), hatalar))
-
-
-# tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
-TARAYICI_TASARIMLARI = (list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK] +
-                        ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["atmosfer|atmosfer|sakin", "atmosfer|raf|marka", "atmosfer|cerceve|sakin", "secki|atmosfer|sakin", "yatay|serit|marka", "yatay|kartlar|marka",
-                                                                             "urunkarti|serit|marka", "satir|kartlar|sakin"])
+    if not all(say_k.get(k) for k in ("yarim", "orta", "tam")):
+        hatalar.append("kademe dağılımı: %r" % (say_k,))
+    out.append(("atmosfer v3 · kademe yarım %d / orta %d / tam %d · QR %d" % (say_k["yarim"], say_k["orta"], say_k["tam"], n_tur_qr + n_qr), "v3",
+                r1["sayfa_sayisi"], round(time.time() - t0, 2), "%d görsel" % n_og, hatalar))
 
 
 def tarayici_denetimi(out):
@@ -1081,7 +1066,7 @@ def satir_kumesi_testi(out):
         pages, _bi, _st, _f = ku.paginate(ctx)
         basilan, tablolar, aileler_ = Counter(), defaultdict(Counter), {}
         for p in pages:
-            for b in p.get("blocks", []):
+            for b in ku.acik_bloklar(p.get("blocks")):
                 fam = b.get("fam")
                 if fam is None:
                     continue

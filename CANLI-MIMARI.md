@@ -74,7 +74,7 @@ Karar panosunun en üstünde "Rubikap'tan esinlenen seçenekler": her biri için
 `scripts/katalog_uret.py` > `TEMALAR` tablosu: her tema bant paleti (`palet`), ölçü geçersiz kılmaları (`olcu`: modül sabitleri, sayfalama aynı değerlerle yapılır), bayraklar (`bayrak`: kapak, açılış, tür başlığı türü, görsel sayıları, dolgu ızgarası) ve CSS ekleri (`TEMA_CSS`; liste görünümü için `web_uret.WEB_TEMA_CSS`). `tema_baglami(ad)` üretim süresince temayı etkin kılar (kilitli; çıkışta geri alır).
 | Tema | Fikir |
 |---|---|
-| `atmosfer` | Varsayılan. Yatay'ın dili dikey A4'te: fotoğraflı bant açılışları, tür bantları; içerik yalnız satır, az sütunlu aileler 110 mm'lik dar kolonda, sağda vurgu paneli (v2). |
+| `atmosfer` | Varsayılan. Yatay'ın dili dikey A4'te: fotoğraflı bant açılışları, tür bantları; içerik yalnız satır; yerleşimi ailenin verisi seçer (6 Aralık 2026, bkz. "Veriye göre kademe"): az veri iki sütunda akar, orta veride görsel + tablo, çok veri tam genişlik. |
 | `satir` | Rubikap dili + satır düzeni (marka rengi). |
 | `urunkarti` | Rubikap ürün blokları, dikey A4. |
 | `yatay` | Ürün kartı, yatay A4; dış üçte birde atmosfer paneli. |
@@ -267,3 +267,26 @@ Sahip: "telefonda da bilgisayarda da biraz yavaş". Ölçüm boş önbellekli he
 4. **Logo tek dosya, küçük.** Üst çubuk ve sayfalar `logo-yatay.png` kullanır (önce aynı görsel iki adla iki kez iniyordu); dosya iki renk × 128 saydamlık düzeyli paletle 78 → 22 KB (asıl dosyayla en büyük kanal farkı 2/255; kaynak `marka/logo-yatay.png` değişmedi).
 5. `cdn.shopify.com` için ön bağlantı (`preconnect`). Nöbet (`nobet.yml`) kitabı tarayıcı gibi sıkıştırılmış ister ve ilk parçayı da hazır tutar.
 Ölçmek için: boş profilli Chrome'da DevTools > Network "Slow 4G" + Performance "4× slowdown". Sayfa çevirme akıcılığı (kare hızı) bu turda ölçülmedi.
+
+## Veriye göre kademe (6 Aralık 2026)
+
+Sahip: "bu kurguyu sahip olduğu veri üzerinden götürmemiz daha mantıklı: 2 tane veriye sahipse o aile yarı olabilir, daha fazlaysa tam genişlik; orta derecedeyse görsel geniş olur, 1/3 kadarını kaplar, satırlar onun yanına girer". Beş seçenek gerçek sayfalarda gösterildi, sahip S1'i seçti. Bu kural, 5 Aralık'taki "dar kolon + sağ vurgu paneli" düzeninin yerini alır (atmosfer temasında `bayrak("kademe")`; dar kolon ve panel çizilmez).
+
+Kademeyi ailenin tablosunun istediği genişlik seçer (`Family._kademe_olc`): sütunlar içeriği kadar, ad kesilmeden. Ürüne ya da sayfaya özel liste yok.
+
+| Kademe | Koşul | Çizim |
+|---|---|---|
+| `yarim` (az veri) | tablo ≤ 88 mm (`YARIM_W`), aile adı ve özellik satırı da yarım genişliğe sığar (en çok 3 özellik) | ardışık aileler iki sütunda akar (`akis_yerlestir`) |
+| `orta` | tablo ≤ 118 mm (`ORTA_W`), tek tablo, görseli var, en az 4 satır | solda 57 mm görsel + künye (`orta_gorsel`), sağda tablo |
+| `tam` (çok veri) | kalan her şey: geniş tablo, teknik föy, ikinci tablolu aile, iki katlı matris | tam genişlik (183 mm), eskisi gibi |
+
+1. **İki sütunlu akış.** Aynı markanın ardışık az verili aileleri sırayla sütunlara yerleşir: sol sütun dolar, sağdan devam eder, sayfa dolunca sonraki sayfada sürer. Sütun sonunda sayfa sonu kurallarının aynısı geçerlidir (aynı `place_family`; bölünen ailede iki yanda en az 3 satır, "(devam)" başlığı, alt grup kuralları). Son sayfadaki iki sütun dengelenir: ikisine de sığan en küçük ortak yükseklik ikiye bölerek bulunur. Tür ve marka başlıkları akışın üstünde, tam genişlikte.
+2. **Tek aileli akış.** Akışta tek aile varsa başı tam genişlikte çizilir (`bas_tam_genislik`), satırları altında iki sütuna bölünür; sütun değiştirirken "(devam)" başlığı yazılmaz.
+3. **Yalnız kalan kısa aile.** Yanında eşleşecek komşusu olmayan, 6 satırdan kısa (`YALNIZ_MIN_SATIR`) az verili aile iki sütuna bölünmez (yanı boş kalırdı): görseli ve en az 3 satırı varsa orta, yoksa tam genişlikte çizilir.
+4. **Orta kademe.** Görsel yalnız ailenin ilk parçasında; önce temiz kesik görselli satır, yoksa görseli olan ilk satır. O satır sarı çizgiyle işaretlenir. İlk parça görsel + künye kadar yer tutar (en az 34 + 12 mm; ad iki satıra dek sarar). Devam parçaları tam genişlikte tablodur. Kutu zeminsizdir, zemin görselden örneklenir (`site/zemin.js`, sınıf `ogi`): çift çerçeve olmaz. Künyesiz görsel yok (5 Aralık kuralı).
+5. **Genişlik ölçüsü.** `yazi_w` metni harf harf ölçer: `_KAR_NM` (tablo yazısı) ve `_KAR_TH` (sütun başlığı) yayındaki sayfada tarayıcıda ölçülmüş harf genişlikleridir (sabit liste; yazı tipi ya da boyu değişirse yeniden ölçülmeli). Hücre payı `KADEME_PAY` 3,4 mm.
+6. **Blok yapısı.** Akış, sayfanın blok listesinde tek bloktur: `{"type": "akis", "h", "kol": [sol bloklar, sağ bloklar]}`. İçindeki aile bloklarını gezmek için `acik_bloklar(p["blocks"])`.
+
+Ölçüm (yedek veri, 1.325 ürün): 143 → 114 sayfa (içerik 131 → 102). 307 ailenin 178'i yarım, 41'i orta, 88'i tam. Basılan satırlar ve ürünler öncekiyle birebir aynı. Tarayıcıda: taşan blok ya da sütun yok; yeni düzenlerde kesilen hücre yok.
+
+Tam genişlikteki tablolarda bu kuraldan bağımsız, eskiden beri 7 değer hücresi üç noktayla kesiliyor (metin sütunlarının üst sınırı); bu değişiklik onlara dokunmadı.
