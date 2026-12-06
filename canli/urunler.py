@@ -8,6 +8,7 @@ Girdi ("ham ürün", canli/shopify._ham üretir; yalnızca canlı Shopify verisi
 Satır kuralları eski alacam-katalog uygulamasının lib/catalog.cjs > parseProduct() kurallarıdır:
   - "Adet" / "Miktar" / "Paket Seçimi" seçeneği satır üretmez; değeri paket içi (packSize) ya da koli içi
     (caseSize) olur. Koli varyantı açıklamadaki koli içi miktarıyla ya da "1 Koli (150 Adet)" değeriyle tanınır.
+    Bunların hiçbiri yoksa sahibin kuralı geçerlidir (6 Aralık 2026): en küçük değer paket içi, sonraki değer koli içi.
   - Koli içi, birim ve koli barkodu açıklamadaki tablolardan / metinden okunur.
   - Ürünün varyantı yoksa tek satır üretilir. Hiçbir ürün atlanmaz.
 Teknik tablo, madde işaretleri ve açıklama parse_body() kurallarıdır.
@@ -230,7 +231,12 @@ def satirlar(p):
             box = next((x for i, x in enumerate(vs) if i > 0 and x["count"] and x["count"] > 1 and x["sku"]
                         and any(y is not x and y["sku"] and x["sku"] == "%s-%d" % (y["sku"], x["count"]) for y in vs)),
                        None)
-        base =next((x for x in vs if not x["ex_cases"] and x is not box), None)
+        if box is None and vs[0]["count"] and not (len(groups) == 1 and len(sizes) == 1):
+            # Sahibin kuralı (6 Aralık 2026): Adet seçeneğinde en küçük değer paket içi, ondan sonraki değer koli içidir.
+            # Yukarıdaki kanıtlar (değerde "Koli", açıklamadaki koli içi, stok kodu "-N") önce gelir; hiçbiri tutmazsa bu çalışır.
+            # Açıklama tek bir koli içi veriyorsa (tek grup) o sayı geçerli kalır. Sonraki değerler (3 koli, 5 koli …) satır üretmez.
+            box = next((x for x in vs[1:] if x["count"] and x["count"] > vs[0]["count"] and not x["ex_cases"]), None)
+        base = next((x for x in vs if not x["ex_cases"] and x is not box), None)
         primary = base or box or vs[0]
         if box is not None and box["ex_pieces"] is not None:
             case_size = box["ex_pieces"]

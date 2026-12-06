@@ -308,3 +308,14 @@ Sahip, önerilen özelliklerin hepsinin kurulmasını istedi ("tüm özellikleri
 6. **Ana ekrana ekleme ve çevrimdışı açılma** (`site/manifest.webmanifest`, `site/simge-*.png`, `site/sw.js`). İlke: bağlantı varken her şey ağdan gelir (katalog canlıdır); yalnız ağ yanıt vermezse son başarılı kopya kullanılır. Ürün görselleri önce önbellekten (adresleri sürümlü; en çok 900). Yalnız sayfa, statik dosyalar ve `p=kitap|arama|ana|css|iletisim|bant-N` ele alınır; PDF ve `p=veri` tarayıcıya bırakılır. `sw.js` içindeki `SURUM` değişince eski önbellekler silinir. Baskıda, denemelerde ve gömülü kipte kurulmaz.
 
 Kurulmayanlar ve nedeni: **yeni ürün işareti** (veride ürünün eklenme tarihi yok; eşitleme koduna dokunulmuyor), **uyumlu ürünler**, **malzeme / gıdaya uygunluk bilgisi**, **koli ebatı** (Shopify'da veri girilmesi gerekir), **sektör sürümleri** (koleksiyonlar ürün kategorisi; kafe / otel / pastane ayrımı yok), **ilgi ölçümü** (bir ölçüm hizmetinin açılması gerekir), **2B barkod** (yalnız izlenecek konu).
+
+## Adet seçeneği: paket içi ve koli içi (6 Aralık 2026, sahibin kuralı)
+
+`canli/urunler.py` > `satirlar`. Shopify'da "Adet" (ya da "Miktar", "Paket Seçimi") seçeneğinin değerleri satır üretmez; aynı çeşidin değerleri küçükten büyüğe sıralanır:
+
+1. **Paket içi** = en küçük değer.
+2. **Koli içi** = kanıtı olan değer: değerde "Koli" yazıyorsa ("1 Koli (150 Adet)"), açıklamadaki koli içi miktarıyla aynıysa, ya da stok kodu tekinin kodu + "-N" ise (eski uygulamanın kuralları, değişmedi).
+3. **Kanıt yoksa koli içi = en küçükten sonraki değer** (sahibin kuralı: "1. değer paket içi, 2. değer koli içi"). Koli barkodu da o varyantın barkodudur. Tek istisna: açıklama tek bir koli içi veriyorsa (tek çeşitli üründe) açıklamadaki sayı geçerli kalır.
+4. Üçüncü ve sonraki değerler (3 koli, 5 koli gibi katlar) eskisi gibi satır üretmez. Sayı olmayan değerler ("50 kg") eskisi gibi ayrı satırdır.
+
+Sahibin açık onayıyla eklendi ("Evet, ekle"); eşitlemenin veri çekme kısmına dokunulmadı, satır ve ürün sayısı değişmez. Etki (3 Aralık mağaza kopyasıyla): koli içi 534 satırda vardı, 448 satıra daha geldi; bütün çok değerli 982 satır kurala uyuyor. Kitap 114 → 116 sayfa (koli içi sütunu gelen 5 aile yarım genişlikten orta düzene geçti). Çelişen tek veri: "Rubikap Exclusive Prisma" (açıklamada koli içi 36 ve 24, Adet değerleri 1 ve 30): kural gereği 30 yazılır. Test: `scripts/test_esitleme.py` > `AdetKoli` (9 durum).

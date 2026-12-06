@@ -805,5 +805,68 @@ class DuzCikti(unittest.TestCase):
         self.assertIn("https://ornek.test/urunler.json", duz.llms(self.VERI, "https://ornek.test"))
 
 
+class AdetKoli(unittest.TestCase):
+    """Adet seçeneği (canli/urunler.satirlar): en küçük değer paket içi, sonraki değer koli içi (sahibin kuralı, 6 Aralık 2026).
+    Kanıtlar (değerde "Koli", açıklamadaki koli içi, stok kodu "-N") önce gelir. Değerler satır üretmez; satır sayısı değişmez."""
+
+    @staticmethod
+    def ham(varyantlar, secenekler=("Adet",), aciklama="", baslik="Deneme ürünü"):
+        return {"id": "1", "handle": "deneme", "title": baslik, "descriptionHtml": aciklama,
+                "options": [{"name": n, "position": i + 1} for i, n in enumerate(secenekler)], "images": [],
+                "variants": [{"id": str(i + 1), "sku": v[-2], "barcode": v[-1], "options": list(v[:-2]), "image": None, "grams": None}
+                             for i, v in enumerate(varyantlar)]}
+
+    def satir(self, *a, **k):
+        return U.satirlar(self.ham(*a, **k))
+
+    def test_iki_deger_kanit_yok(self):
+        r = self.satir([("50", "P-50", "8690000000017"), ("2500", "P-2500", "8690000000024")])
+        self.assertEqual(len(r), 1)
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"], r[0]["caseUnit"]), (50, 2500, "adet"))
+        self.assertEqual((r[0]["sku"], r[0]["barcode"], r[0]["caseBarcode"]), ("P-50", "8690000000017", "8690000000024"))
+
+    def test_sira_onemsiz_kucuk_olan_paket(self):
+        r = self.satir([("5000", "A", ""), ("250", "B", "")])
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"], r[0]["sku"]), (250, 5000, "B"))
+
+    def test_cok_deger_ikinci_koli_sonrakiler_satir_uretmez(self):
+        r = self.satir([(x, "S" + x, "") for x in ("1", "20", "60", "80", "100")])
+        self.assertEqual(len(r), 1)
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"]), (1, 20))
+
+    def test_her_cesit_kendi_degerleriyle(self):
+        r = self.satir([("Siyah", "50", "a", ""), ("Siyah", "2500", "b", ""), ("Beyaz", "25", "c", ""), ("Beyaz", "1000", "d", "")],
+                       secenekler=("Renk", "Adet"))
+        self.assertEqual([(x["traits"], x["packSize"], x["caseSize"]) for x in r], [("Siyah", 50, 2500), ("Beyaz", 25, 1000)])
+
+    def test_tek_deger_koli_bos(self):
+        r = self.satir([("100", "a", "")])
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"], r[0]["caseBarcode"]), (100, None, None))
+
+    def test_ayni_deger_iki_kez_koli_sayilmaz(self):
+        r = self.satir([("100", "a", ""), ("100", "b", "")])
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"]), (100, None))
+
+    def test_aciklamadaki_koli_ici_once_gelir(self):
+        ac = "<table><tr><td>Koli içi</td><td>1000 adet</td></tr></table>"
+        r = self.satir([("100", "a", ""), ("500", "b", ""), ("1000", "c", "")], aciklama=ac)
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"]), (100, 1000))
+        # açıklama tek bir koli içi veriyor ama hiçbir değerle eşleşmiyor: açıklamadaki sayı kalır
+        r = self.satir([("1", "a", ""), ("12", "b", "")], aciklama="<p>Koli içi: 24 adet</p>")
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"]), (1, 24))
+
+    def test_koli_yazan_deger_ve_stok_kodu_kurali_degismedi(self):
+        r = self.satir([("1", "a", ""), ("1 Koli (150 Adet)", "b", "")])
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"]), (1, 150))
+        r = self.satir([("1", "IT1015", ""), ("6", "IT1015-6", ""), ("3", "x", "")])
+        self.assertEqual((r[0]["packSize"], r[0]["caseSize"]), (1, 6))
+
+    def test_adet_secenegi_yoksa_ya_da_sayi_degilse_dokunulmaz(self):
+        r = self.satir([("Siyah", "a", ""), ("Beyaz", "b", "")], secenekler=("Renk",))
+        self.assertEqual([(x["traits"], x["packSize"], x["caseSize"]) for x in r], [("Siyah", 1, None), ("Beyaz", 1, None)])
+        r = self.satir([("50 kg", "a", ""), ("100 kg", "b", "")])
+        self.assertEqual([(x["traits"], x["caseSize"]) for x in r], [("50 kg", None), ("100 kg", None)])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
