@@ -43,3 +43,4 @@ Para değerleri kuruş cinsinden tam sayıdır (125000 = 1.250,00 TL). Varyant k
 ## Sayfa (üretici)
 - Sipariş verilebilir her öğe `data-v="<varyant>"` taşır: satır tablolarında `tr`, işaret tablosunda varyant hücresi (`td`), tek ürün bloğu.
 - `f=1` parametresi (`/api/katalog?p=kitap|ana|bant-N|css`) fiyat sütunlu düzeni verir: başlık `th.fy` "Fiyat", gövde `td.fy[data-v]` boş; tek ürün bloğunda `span.fy[data-v]` boş. Bu düzende fiyat yoktur (herkese açık önbelleklenir); hücreleri tarayıcı `i=fiyat` yanıtıyla doldurur.
+- Aynı düzende her satır tablosu satırının son hücresi `td.se`'dir (bağlantı okundan sonra; başlıkta `th.se`): satırın `data-v`'si varsa içinde `button.se-b` ("Listeye ekle"; ürün listedeyse "Listede, miktarı değiştir"), yoksa boş. Tek ürün bloğunda düğme `span.fy`'nin ardındadır. Düğme sunucuya bir şey göndermez: `site/sepet.js` satırın sipariş kartını açar.

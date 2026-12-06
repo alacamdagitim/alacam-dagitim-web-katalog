@@ -180,6 +180,11 @@ COL_BARCODE = 25.0        # Barkod
 # Toptan fiyat sütunu (yalnız fiyatlı düzende, ?f=1): "123.456,78 TL" tablo yazısıyla (2,4 mm, %87, 600: 14,3 mm) + iç boşluk
 # 2,4 mm = 16,7 mm. Hücre boş gelir; fiyatı görüntüleyici yazar. Tek ürün satırında fiyat yeri de bu genişlikte ayrılır.
 COL_PRICE = 17.0
+# Sepet düğmesi sütunu (yalnız fiyatlı düzende): bağlantı okundan SONRA, satırın en sağında. Simge okla aynı boyda (2,3–2,4 mm),
+# sütun okunkiyle aynı genişlikte; simge sağa yaslı, okla arasında 1,6 mm boşluk kalır. 5 mm denendi (boşluk 2,6 mm): yedek veride
+# kitap 2 sayfa uzuyor ve 19 aile kademe değiştiriyordu; 4 mm'de sayfa sayısı aynı, 11 aile. Tek ürün satırında düğmenin yeri de bu
+# genişlikte ayrılır.
+COL_CART = 4.0
 COL_LABEL_MIN = 42.0      # etiket sütunu en az
 COL_SPEC_MIN, COL_SPEC_MAX = 11.0, 34.0
 COL_TEXT_MAX = 26.0      # metin teknik sütunu (renk, materyal…) en çok; taşan kısım üç noktayla kesilir
@@ -743,10 +748,30 @@ def bayrak(k, varsayilan=None):
 #   1. her satırlı tabloda bağlantı okundan hemen önce boş fiyat sütunu (th.fy "Fiyat", td.fy data-v); genişliği COL_PRICE, sütun
 #      sığdırma kuralına zorunlu sütun olarak girer (önce barkod düşer, sonra tablo bölünür; ikinci tablo da fiyat sütunu taşır),
 #   2. tek ürün satırında ad satırının sonunda fiyat yeri (span.fy data-v; ad kesilmesin diye yarım genişlik ölçüsüne eklenir),
-#   3. matris çizilmez: matris olacak aile satırlı tablo olur (matris hücresinde fiyata yer yok).
+#   3. matris çizilmez: matris olacak aile satırlı tablo olur (matris hücresinde fiyata yer yok),
+#   4. satırın en sağında, bağlantı okundan sonra sepet düğmesi (td.se > button.se-b; th.se boş; genişliği COL_CART, zorunlu
+#      sütun olarak bütün genişlik hesaplarına go_w() ile girer; kimliksiz satırda hücre boş). Tek ürün satırında fiyat yerinin
+#      ardında aynı düğme. Düğme satırın içindedir: site/sepet.js satırın kartını açar.
 # Düzen fiyatın kendisini hiçbir zaman içermez; herkese açık önbelleklenebilir.
 def fiyatli():
     return bool(TEMA_SU.get("fiyat"))
+
+
+def go_w():
+    """Satır sonundaki zorunlu sütunlar: bağlantı oku, fiyatlı düzende ardından sepet düğmesi (COL_CART)."""
+    return COL_GO + (COL_CART if fiyatli() else 0.0)
+
+
+def sepet_dugmesi(kimlik):
+    """Fiyatlı düzende sipariş kartını açan düğme (site/sepet.js satırı çözer); varyant kimliği yoksa ve herkese açık düzende boş."""
+    if not (fiyatli() and kimlik):
+        return ""
+    return '<button type="button" class="se-b" aria-label="Listeye ekle">' + SEPET_SVG + '</button>'
+
+
+def sepet_hucresi(kimlik):
+    """Satırlı tablonun son hücresi (yalnız fiyatlı düzende): sepet düğmesi; kimliksiz satırda boş hücre."""
+    return '<td class="se">' + sepet_dugmesi(kimlik) + '</td>' if fiyatli() else ""
 
 
 def fiyat_sutunu(n):
@@ -840,7 +865,7 @@ def metin_sutunlarini_genislet(cols, photo_w, label_min):
     etiket = max([yazi_w(nm.get("head") or "", "th")] + [yazi_w(v or DASH, "b" if subs else "nm") for v in nm.get("vals") or []] +
                  [yazi_w(x, "small") for x in subs]) + KADEME_PAY
     alt = max(etiket, BIRLESIK_ETIKET_MIN if any(c.get("th2") for c in cols) else label_min)
-    artan = BODY_W - (photo_w + COL_GO + sum(c["w"] for c in cols if c.get("w")) + alt)
+    artan = BODY_W - (photo_w + go_w() + sum(c["w"] for c in cols if c.get("w")) + alt)
     out = []
     for c in cols:
         if artan > 0 and c.get("cls") == "tx" and c.get("w"):
@@ -1879,7 +1904,7 @@ def fit_split(cols, photo_w, label_min=COL_LABEL_MIN, width=None, photo_w2=0.0):
 
 def _fit_split(cols, photo_w, label_min, width, photo_w2, W, fy_w, dropped):
     def width_(cs, pw, lm):
-        return pw + COL_GO + fy_w + sum(c["w"] for c in cs if c["w"]) + lm
+        return pw + go_w() + fy_w + sum(c["w"] for c in cs if c["w"]) + lm
 
     if width_(cols, photo_w, label_min) > W:
         bc = next((c for c in cols if c["key"] == "barcode"), None)
@@ -2435,8 +2460,9 @@ class Family:
             if not self.single_img or self.quote:
                 return "tam"
             deger = sum(yazi_w(str(a) + " " + str(v), "props") for a, v in self.single_bits) + OZELLIK_ARA * max(0, len(self.single_bits) - 1)
-            # fiyatlı düzende ad satırının sonunda fiyat yeri (COL_PRICE): ad kesilmesin diye yarım genişlik ölçüsüne girer
-            self.kademe_need = SXI + 3.0 + max(yazi_w(self.title, "sxn") + 6.0 + (COL_PRICE if fiyatli() else 0.0), deger)
+            # fiyatlı düzende ad satırının sonunda fiyat yeri (COL_PRICE) ve sepet düğmesi (COL_CART): ad kesilmesin diye yarım
+            # genişlik ölçüsüne girer
+            self.kademe_need = SXI + 3.0 + max(yazi_w(self.title, "sxn") + 6.0 + ((COL_PRICE + COL_CART) if fiyatli() else 0.0), deger)
             return "yarim" if self.kademe_need <= YARIM_W else "tam"
         if self.layout not in ("liste", "satir") or self.dropped or not self.segs:
             return "tam"
@@ -2450,7 +2476,7 @@ class Family:
             if s.kind == "table":
                 if any(c.get("th2") or c.get("sar") for c in s.cols):
                     return "tam"
-                cols, w = [], pw + COL_GO
+                cols, w = [], pw + go_w()
                 for c in s.cols:
                     if c["key"] == "nm":
                         subs = [x for x in (c.get("subs") or []) if x]
@@ -2536,7 +2562,7 @@ class Family:
         # aile başı adı 4,6 mm (1,95 mm / karakter); tek ürün satırının adı 4,0 mm (aynı oranla 1,70 mm / karakter)
         bas = (1.70 if self.layout == "single" else 1.95) * len(self.title) + ((1.5 * len(self.brand) + 4.0) if self.dar_marka else 0.0)
         if self.layout == "single" and fiyatli():
-            bas += COL_PRICE           # ad satırının sonundaki fiyat yeri
+            bas += COL_PRICE + COL_CART     # ad satırının sonundaki fiyat yeri ve sepet düğmesi
         if bas > DAR_W - 18.0:
             return False
         if self.layout == "single":
@@ -2703,7 +2729,7 @@ def build_matrix(eksenler, rows, img_of, fam):
         widths.append(round(min(MATRIX_COL_MAX, max(MATRIX_COL_MIN, len(head) * CH_HEAD + CELL_PAD,
                                                   max([len(s) for s in skus] + [0]) * CH_VAL * 1.2 + CELL_PAD)), 1))
     photo_w = (PHOTO_BOX_1 + (2.0 if her else 1.6)) if has_photo else 0.0
-    if photo_w + COL_GO + sum(widths) + MATRIX_LABEL_MIN > BODY_W:
+    if photo_w + go_w() + sum(widths) + MATRIX_LABEL_MIN > BODY_W:
         return None
     two_level = len(ci) == 2
     rh = ROW_PH_H if has_photo else ROW_H
@@ -3432,6 +3458,7 @@ TOC_Z_H = 10.0            # "Marka dizini · Nasıl sipariş verilir" satırı (
 HOW_S_H = 40.0            # şeridin ayrılmış yüksekliği (üst çizgi dahil; içerik bu kutudan taşmaz, denetim ölçer)
 HOW_S_ARA = 4.0           # şerit ile üstündeki satır arasında en az
 HOW_S_ALT = 6.0           # şeridin altı ile gövdenin altı arası (alt bilgiye mesafe)
+HOW_S_X = 92.0            # şeridin solundaki örnek tablonun genişliği (.hs-g ilk sütunu)
 TOC_LINE_H_MAX = 5.8      # v3: tür satırı en çok; tek sayfaya sığmazsa TOC_LINE_H_MIN'e dek küçülür
 TOC_LINE_H_MIN = 4.2
 
@@ -3644,6 +3671,10 @@ A_PATH = "M128 0H190L297.5 220.5H231.5L209 191.5L0 270ZM159.5 64.5L206.5 161.5H1
 
 # Bağlantı oku: satır içi SVG (Unicode ok karakterleri telefonlarda renkli emoji olarak çiziliyor)
 OK_SVG = '<svg class="ik" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>'
+# Sepet simgesi (yalnız fiyatlı düzende, sepet düğmesinde): okla aynı çizgi (.ik: dolgusuz, currentColor, kare uç). Sap ve iki tekerlek
+# bir yolda, sepet gövdesi kapalı ayrı yolda (.sb): ürün listedeyken site/sepet.css gövdeyi doldurur.
+SEPET_SVG = ('<svg class="ik" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.4 2.4h1.2l.4 1.2M4.3 8.4h.2M7.2 8.4h.2"/>'
+             '<path class="sb" d="M3 3.6h5.6l-.9 3H3.9z"/></svg>')
 
 
 def a_mark(cls):
@@ -4039,7 +4070,7 @@ def colgroup(cols, photo_w):
         cg += '<col style="width:' + fmt_mm(photo_w) + '">'
     for c in cols:
         cg += '<col style="width:' + fmt_mm(c["w"]) + '">' if c["w"] else "<col>"
-    return cg + '<col style="width:' + fmt_mm(COL_GO) + '">'
+    return cg + '<col style="width:' + fmt_mm(COL_GO) + '">' + ('<col style="width:' + fmt_mm(COL_CART) + '">' if fiyatli() else "")
 
 
 def thead(cols, has_img):
@@ -4049,7 +4080,8 @@ def thead(cols, has_img):
             th += '<th class="fy" scope="col">' + e(c["head"]) + '</th>'
             continue
         th += '<th class="' + c["cls"] + (" c1" if k == 0 and not has_img else "") + '">' + e(c["head"]) + '</th>'
-    return '<thead><tr' + (' class="th2"' if baslik_h(cols) != TH_H else '') + '>' + th + '<th class="go"></th></tr></thead>'
+    return '<thead><tr' + (' class="th2"' if baslik_h(cols) != TH_H else '') + '>' + th + '<th class="go"></th>' + \
+        ('<th class="se"></th>' if fiyatli() else "") + '</tr></thead>'
 
 
 def table_html(fam, seg, units, R):
@@ -4058,7 +4090,7 @@ def table_html(fam, seg, units, R):
     has_img = photo is not None
     her = has_img and getattr(photo, "her", False)          # v3 (E): her satırda kendi kare görseli, birleşik hücre yok
     pieces = photo_pieces(units, photo) if (has_img and not her) else {}
-    ncols = len(cols) + 1 + (1 if has_img else 0)
+    ncols = len(cols) + 1 + (1 if has_img else 0) + (1 if fiyatli() else 0)
     body = []
     covered = 0
     zebra, zi = bool(bayrak("v3")), 0     # v3 zebra: çift satırlar; tablo ve alt grup başında yeniden başlar
@@ -4106,7 +4138,7 @@ def table_html(fam, seg, units, R):
                         ('<b>' + e(v or DASH) + '</b><small>' + e(sub) + '</small>' if sub else e(v or DASH)) + '</a></td>')
             else:
                 tds += '<td class="' + cls + '">' + e(v if v not in (None, "") else DASH) + '</td>'
-        tds += '<td class="go"><a href="' + e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></td>'
+        tds += '<td class="go"><a href="' + e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></td>' + sepet_hucresi(vk)
         rc = "rs" if getattr(photo, "satir", False) else ("r8" if u.get("h_ilk", u["h"]) > ROW_H + 0.01 else "")
         if id(r) in (getattr(R, "vurgu_satir", None) or ()):
             # atmosfer v2 (C.1): öne çıkan ürünün satırı; görsel sütununun solunda satır boyunca sarı çizgi
@@ -4265,7 +4297,8 @@ def single_block(b, R):
     r = fam.rows[0]
     href = fam.href(r)
     vk = fam.ctx.varyant(r)
-    fy = ('<span class="fy"' + dv(vk) + '></span>') if fiyatli() else ""      # fiyatlı düzen: ad satırının sonunda fiyat yeri
+    # fiyatlı düzen: ad satırının sonunda fiyat yeri ve sepet düğmesi
+    fy = ('<span class="fy"' + dv(vk) + '></span>' + sepet_dugmesi(vk)) if fiyatli() else ""
     if bayrak("dar"):
         # atmosfer v2 (A.4): 14 mm tek ürün satırı; 11 mm görsel, ad (tek satır) + bağlantı, altında değerler, sağda 8,6 mm QR
         dar = getattr(fam, "dar", False)
@@ -4414,7 +4447,7 @@ def fallback_block(b):
             vks = [ctx.varyant(r) if ctx is not None else None for r in rows]
             inner = '<table class="lt"><tbody>' + "".join(
                 '<tr' + dv(vk) + '><td class="sk c1">' + e(r.get("sku") or DASH) + '</td><td class="nm"><a href="' + e(with_utm(r.get("url") or SITE, "pdf")) +
-                '">' + e(label_of(r) or DASH) + '</a></td>' + ('<td class="fy"' + dv(vk) + '></td>' if fiyatli() else "") + '</tr>'
+                '">' + e(label_of(r) or DASH) + '</a></td>' + ('<td class="fy"' + dv(vk) + '></td>' if fiyatli() else "") + sepet_hucresi(vk) + '</tr>'
                 for r, vk in zip(rows, vks)) + '</tbody></table>'
             cls = "tb"
         return blk(cls + " yedek", b.get("gap", 0), b.get("h", 0), inner, aile_attr(fam) if fam is not None else "")
@@ -5371,6 +5404,8 @@ def how_to_read_v2(ctx, R, fams):
             continue
         us = [u for u in f.segs[0].units if u["t"] == "u"][:3]
         if len(us) == 3 and all(u["row"].get("sku") for u in us) and not any(u2["t"] == "sg" for u2 in f.segs[0].units[:4]):
+            if bayrak("v3") and not serit_sigar(f, us[:2]):
+                continue
             if any(cdn_base(f.segs[0].photo.img_of.get(id(u["row"])) or "") in temiz for u in us):
                 ex = (f, us)
                 break
@@ -5446,6 +5481,20 @@ HOW_S_LEGEND = [
 ]
 
 
+def serit_sigar(fam, us):
+    """v3 şeridi örneği: ailenin tam genişlik sütunlarıyla (görsel, ok ve fiyatlı düzende fiyat ve sepet dahil) HOW_S_X genişliğinde
+    örnek satırların adı kesilmeden sığar mı. Sığmayan aile örnek seçilmez (sıradaki uygun aileye geçilir)."""
+    seg = fam.segs[0]
+    cols = getattr(seg, "_tam_cols", seg.cols)
+    nm = next((c for c in cols if c["key"] == "nm"), None)
+    if nm is None:
+        return False
+    stil = "b" if any(nm.get("subs") or []) else "nm"
+    kalan = HOW_S_X - (seg.photo.col_w if seg.photo is not None else 0.0) - go_w() - sum(c["w"] for c in cols if c["key"] != "nm" and c.get("w"))
+    gerek = max([yazi_w(nm["vals"][fam.row_index[id(u["row"])]] or DASH, stil) for u in us] + [yazi_w(nm.get("head") or "", "th")]) + KADEME_PAY
+    return gerek <= kalan
+
+
 def how_serit(ex, R):
     """Atmosfer v3 (T6): içindekilerin altında sabit yükseklikli (HOW_S_H) şerit: solda gerçek bir ailenin iki satırı (1–4 işaretli),
     sağda 2 × 2 açıklama. ex: (aile, satır birimleri) ya da None (yalnız açıklama)."""
@@ -5516,6 +5565,9 @@ def how_to_read(ctx, R, fams):
         cg += '<col style="width:' + fmt_mm(round(COL_PRICE * 2.6 / 2.4 + 0.5, 1)) + '">'     # örnek tablo 2,6 mm yazıyla (.how-ex .lt)
     hdr.append('<th class="go"><b class="mk">4</b></th>')
     cg += '<col style="width:6mm">'
+    if fiyatli():
+        hdr.append('<th class="se"></th>')
+        cg += '<col style="width:' + fmt_mm(round(COL_CART * 2.6 / 2.4 + 0.5, 1)) + '">'
     case_col = next(c for c in ex.cols if c["key"] == "case") if any(c["key"] == "case" for c in ex.cols) else None
     trs = ""
     for r in rows:
@@ -5529,7 +5581,7 @@ def how_to_read(ctx, R, fams):
                   '<td class="n">' + e((case_col["vals"][i] if case_col else "") or DASH) + '</td>']
         if fiyatli():
             cells.append('<td class="fy"' + dv(vk) + '></td>')
-        cells.append('<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>')
+        cells.append('<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>' + sepet_hucresi(vk))
         trs += ('<tr' + dv(vk) + ' class="z">' if bayrak("v3") and "<tr" in trs else '<tr' + dv(vk) + '>') + "".join(cells) + '</tr>'
     tbl = '<table class="lt lt--ex"><colgroup>' + cg + '</colgroup><thead><tr>' + "".join(hdr) + '</tr></thead><tbody>' + trs + '</tbody></table>'
     img = ex.head_imgs[0] if ex.head_imgs else (ex.f.get("gorsel"))
@@ -6334,7 +6386,7 @@ def css():
            "@TUR_KARE_IMG@": fmt_mm(TUR_KARE_IMG), "@TUR_QR@": fmt_mm(TUR_QR), "@ZEBRA@": ZEBRA, "@ZEBRA_BASKI@": ZEBRA_BASKI,
            # v3 çizgileri: aile çizgisi, üst şerit kılı, devam kılı; hizalar Instrument Sans ölçülerinden (cap_ust, x_orta_alt)
            "@FAM_KURAL@": fmt_mm(FAM_KURAL), "@FAM_KURAL_ARA@": fmt_mm(FAM_KURAL_ARA), "@FAM_KURAL_RENK@": FAM_KURAL_RENK,
-           "@HERO_H@": fmt_mm(HERO_H), "@FY_YER@": fmt_mm(COL_PRICE - CELL_PAD),
+           "@HERO_H@": fmt_mm(HERO_H), "@FY_YER@": fmt_mm(COL_PRICE - CELL_PAD), "@SE_YER@": fmt_mm(COL_CART), "@HOW_S_X@": fmt_mm(HOW_S_X),
            "@FK_ARA_FH@": fmt_mm(FAM_KURAL_ARA - cap_ust(FH_BOY, FH_SATIR)), "@FH_CAP@": fmt_mm(cap_ust(FH_BOY, FH_SATIR)),
            "@FK_ARA_SX@": fmt_mm(FAM_KURAL_ARA - cap_ust(SXN_BOY, SXN_SATIR)), "@SX_CAP@": fmt_mm(cap_ust(SXN_BOY, SXN_SATIR)),
            "@RH_KIL@": fmt_mm(RH_KIL), "@RH_KIL_ARA@": fmt_mm(RH_KIL_ARA), "@RH_KIL_RENK@": RH_KIL_RENK,
@@ -6354,7 +6406,7 @@ def css():
         c = c.replace("@page{size:A4;margin:0}", "@page{size:A4 landscape;margin:0}") + YATAY_CSS
     c += palet_css()
     if fiyatli():
-        c += FIYAT_CSS
+        c += FIYAT_CSS + sepet_ok_kurallari(c)
     for k, v in rep.items():
         c = c.replace(k, v)
     return c
@@ -6917,7 +6969,38 @@ FIYAT_CSS = r"""
 .fam--s .fh .br{margin-left:auto}
 .fam--s .fh .br+.fy{margin-left:0}
 .fam--s .fh .fy:empty{display:none}
+/* sepet düğmesi: satırın en sağında, okun ardında (COL_CART); satır yüksekliğini değiştirmez. Renk ve simge boyu her temada okunkiyle
+   aynı (sepet_ok_kurallari okun kurallarını kopyalar); listedeki ürünün işareti site/sepet.css'te */
+.lt .se{padding:0;text-align:right}
+.se-b{display:inline-flex;align-items:center;justify-content:flex-end;margin:0;padding:0;border:0;border-radius:0;background:none;
+  color:var(--slate,#5F646E);font:inherit;line-height:1;cursor:pointer}
+.lt td.se .se-b{height:100%;font-size:2.2mm}
+.lt td.se .ik{width:2.3mm;height:2.3mm}
+.sxa .se-b{flex:none;align-self:center;width:@SE_YER@}
+.fam--s .fh .se-b{flex:none;align-self:center;margin-left:1mm}
+.sxa .se-b .ik{width:2.4mm;height:2.4mm}
+.se-b:focus-visible{outline:.4mm solid var(--m1,#111);outline-offset:.2mm}
+@media print{.se-b{visibility:hidden}}
 """
+# Okun kuralları (seçici satır başında, medya sorgusu dışında) sepet düğmesine kopyalanır; yalnız renk, yazı boyu ve simge ölçüsü.
+SEPET_OK_ESLEME = ((".lt td.go a", ".lt td.se .se-b"), (".lt td.go .ik", ".lt td.se .ik"), (".sxa .ar", ".sxa .se-b"),
+                   (".sxa .ar .ik", ".sxa .se-b .ik"), (".sxt .fh .ar", ".sxt .fh .se-b"))
+
+
+def sepet_ok_kurallari(css):
+    """Fiyatlı düzen: temanın bağlantı oku kurallarından sepet düğmesi kuralları (aynı sırayla; sonraki tema kuralı öncekini ezer)."""
+    esle = dict(SEPET_OK_ESLEME)
+    out = []
+    for m in re.finditer(r"(?m)^(\.[^{}\n]+)\{([^{}]*)\}", css):
+        hedef = esle.get(m.group(1).strip())
+        if not hedef:
+            continue
+        bild = [x.strip() for x in m.group(2).split(";") if x.split(":")[0].strip() in ("color", "font-size", "width", "height", "stroke-width")]
+        if bild:
+            out.append(hedef + "{" + ";".join(bild) + "}")
+    return "\n".join(out) + ("\n" if out else "")
+
+
 ATMOSFER_V3_CSS = r"""
 /* ===== atmosfer v3 (oneriler/atmosfer-v3-sartname.md): sekiz basamak, tek çizgi türü, üç renk ailesi ===== */
 .pg{--m1:#16181D;--m2:#3A3E47;--m3:#5F646E;--m4:#7A7F89;--kum-1:#F7F5EF;--kum-2:#EFECE3;--kil:#E6E3DA;--slate:#5F646E;color:var(--m1);
@@ -7108,7 +7191,7 @@ ATMOSFER_V3_CSS = r"""
 /* T6: "Bu katalog nasıl okunur" şeridi (yüksekliği sayfalamada ayrılmış: HOW_S_H; içerik kutudan taşmaz) */
 .how-s{flex:none;margin-top:auto;padding-top:3.4mm;border-top:.2mm solid var(--kil);box-sizing:border-box}
 .how-s>h2{font-family:var(--fh);font-weight:600;font-size:3.6mm!important;line-height:1.2;margin:0 0 2.6mm!important;color:var(--m1)}
-.hs-g{display:grid;grid-template-columns:92mm minmax(0,1fr);column-gap:8mm;align-items:start}
+.hs-g{display:grid;grid-template-columns:@HOW_S_X@ minmax(0,1fr);column-gap:8mm;align-items:start}
 .hs-f{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:3mm;line-height:1.2;color:var(--m1);margin:0 0 1mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* örnek aile, sayfalardaki aile başı gibi ince siyah çizgiyle başlar (FAM_KURAL) */
 .hs-x{--b-ana:#FEC61F}

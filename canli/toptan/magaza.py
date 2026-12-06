@@ -3,7 +3,7 @@ tek yerden düzeltilebilsin diye). canli/shopify.Istemci kullanılır, o dosya d
 
 Alan adları Shopify belgelerinden (API 2026-10) alınmıştır; "DENENMEDİ" işaretli her belge gerçek mağazada sınanmalıdır.
 Yetkiler: bugün var olanlar read_products, read_publications, read_companies, read_draft_orders, write_draft_orders;
-girişin açılması için customer_read_customers (+ customer_read_companies, customer_read_locations), şirketle başvuru için
+girişin açılması için customer_read_customers (+ customer_read_companies), şirketle başvuru için
 write_companies (yoksa başvuru taslak sipariş olarak kaydedilir), yeniden denetimde müşteri okuması için read_customers.
 """
 import re

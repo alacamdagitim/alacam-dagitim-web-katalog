@@ -1,0 +1,22 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "004135ada564e49f6c26ea784816bf0b"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = false
+name = "Toptan Katalog"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_companies,write_companies,write_draft_orders,read_draft_orders,read_products,read_publications,read_customers,customer_read_customers,customer_read_companies"
+optional_scopes = [ ]
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = [ ]
+
+[webhooks]
+api_version = "2026-10"
+
+[customer_authentication]
+redirect_uris = [ "https://alacam-dagitim-web-katalog.vercel.app/toptan/donus" ]
+javascript_origins = [ "https://alacam-dagitim-web-katalog.vercel.app" ]

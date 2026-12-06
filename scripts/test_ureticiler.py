@@ -1176,6 +1176,8 @@ def gorsel_olcum_testi(out):
 
 
 FY_SINIF = re.compile(r'class="(?:[^"]*\s)?fy(?:\s[^"]*)?"')
+SE_SINIF = re.compile(r'class="(?:[^"]*\s)?se(?:-b)?(?:\s[^"]*)?"')
+SE_CSS = re.compile(r'\.se(?:-b)?(?![\w-])')
 LT_TABLO = re.compile(r'<table class="(lt(?: [^"]*)?)">(.*?)</table>', re.S)
 
 
@@ -1196,7 +1198,10 @@ def fiyat_duzeni_testi(out):
     """Toptan fiyat yeri. Herkese açık düzen: sipariş verilebilen her öğe (satırlı tablo satırı, matris hücresi, tek ürün satırı) varyant
     kimliğini taşır (data-v; kimlik kümesi = girdideki satırlar), fy sınıflı öğe ve CSS kuralı yok. Fiyatlı düzen (fiyat=True): her
     satırlı tablonun başlığında th.fy "Fiyat" ve her satırında bağlantı okundan hemen önce BOŞ td.fy (data-v satırınkiyle aynı),
-    matris yok, her tek ürün satırında span.fy; önbellek anahtarları ayrı. Varyant kimliği kuralı (Ctx.varyant)."""
+    matris yok, her tek ürün satırında span.fy; önbellek anahtarları ayrı. Varyant kimliği kuralı (Ctx.varyant).
+    Sepet düğmesi (yalnız fiyatlı): her satırın son hücresi tek bir td.se (okun ardında), satırın data-v'si varsa içinde tek
+    button.se-b, yoksa boş; başlığın son hücresi th.se; tek ürün satırında span.fy'nin ardında button.se-b (kimlik varsa).
+    Herkese açık düzende se sınıflı öğe ve .se / .se-b CSS kuralı yok."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from canli import derle
@@ -1216,8 +1221,12 @@ def fiyat_duzeni_testi(out):
         for yer, h in acik_parca:
             if FY_SINIF.search(h):
                 hatalar.append("%s · %s: herkese açık düzende fy sınıflı öğe" % (ad, yer))
+            if SE_SINIF.search(h):
+                hatalar.append("%s · %s: herkese açık düzende sepet düğmesi (se)" % (ad, yer))
         if ".fy" in acik["css"] or ".fy" in sa["css"]:
             hatalar.append("%s: herkese açık CSS'te .fy kuralı" % ad)
+        if SE_CSS.search(acik["css"]) or SE_CSS.search(sa["css"]):
+            hatalar.append("%s: herkese açık CSS'te .se kuralı" % ad)
         for gorunum, parcalar in (("kitap", acik_parca[:1]), ("liste", acik_parca[1:])):
             h = "".join(x for _y, x in parcalar)
             eksik = 0
@@ -1242,6 +1251,8 @@ def fiyat_duzeni_testi(out):
                 n_tablo += 1
                 if son and not re.search(r'<th class="fy" scope="col">Fiyat</th><th (?:class="go"|scope="col" class="go")', son):
                     hatalar.append("%s · %s: fiyat başlığı yok ya da yerinde değil: %s" % (ad, yer, son[-160:]))
+                if son and not re.search(r'<th (?:class="se"|scope="col" class="se")>(?:<span class="vh">[^<]+</span>)?</th>\s*$', son):
+                    hatalar.append("%s · %s: sepet başlığı (th.se) yok ya da sonda değil: %s" % (ad, yer, son[-160:]))
                 for a, b in satirlar:
                     n_satir += 1
                     hucre = re.findall(r'<td class="fy"([^>]*)>(.*?)</td>', b, re.S)
@@ -1253,15 +1264,30 @@ def fiyat_duzeni_testi(out):
                     elif (re.search(r'data-v="([0-9]+)"', hucre[0][0]) or v) and (
                             (re.search(r'data-v="([0-9]+)"', hucre[0][0]) or [None, None])[1] != (v.group(1) if v else None)):
                         hatalar.append("%s · %s: fiyat hücresinin data-v'si satırınkinden farklı" % (ad, yer))
+                    se = re.search(r'<td class="se">((?:(?!</td>).)*)</td>\s*$', b, re.S)
+                    beklenen = '<button type="button" class="se-b" aria-label="Listeye ekle"><svg class="ik"' if v else None
+                    if b.count('class="se"') != 1 or not se:
+                        hatalar.append("%s · %s: satırın sonunda tek td.se yok: %s" % (ad, yer, b[-120:]))
+                    elif (se.group(1).count("<button") != (1 if v else 0) or (v and not se.group(1).startswith(beklenen))
+                          or "se-b" in se.group(1) and not v):
+                        hatalar.append("%s · %s: td.se içeriği satırın kimliğine uymuyor (data-v %s): %s" % (ad, yer, bool(v), se.group(1)[:80]))
             tek = len(re.findall(r'<(?:div class="blk (?:dar )?fam fam--s|article class="fm fm--s")', h))
             tek_fy = len(re.findall(r'<span class="fy"(?: data-v="[0-9]+")?></span>', h))
             if tek != tek_fy:
                 hatalar.append("%s · %s: tek ürün satırı %d, fiyat yeri %d" % (ad, yer, tek, tek_fy))
+            tek_v = len(re.findall(r'<span class="fy" data-v="[0-9]+"></span><button type="button" class="se-b" aria-label="Listeye ekle">', h))
+            if tek_v != len(re.findall(r'<span class="fy" data-v="[0-9]+"></span>', h)) or \
+                    len(re.findall(r'<span class="fy"></span><button', h)):
+                hatalar.append("%s · %s: tek ürün satırında sepet düğmesi fiyat yerinin ardında değil" % (ad, yer))
             if yer == "kitap":
                 sayi[(ad, "fiyatlı tablo")] = n_tablo
                 sayi[(ad, "fiyatlı satır")] = n_satir
         if ".lt td.fy" not in fy["css"] or ".lt td.fy" not in sf["css"]:
             hatalar.append("%s: fiyatlı CSS'te .fy kuralı yok" % ad)
+        if ".se-b{" not in fy["css"] or ".se-b{" not in sf["css"]:
+            hatalar.append("%s: fiyatlı CSS'te .se-b kuralı yok" % ad)
+        if re.search("[\u2190-\u21ff\u2b00-\u2bff\U0001F300-\U0001FAFF]", "".join(x for _y, x in fy_parca) + fy["css"] + sf["css"]):
+            hatalar.append("%s: fiyatlı düzende ok karakteri ya da emoji" % ad)
         if (fy.get("yedek_cizim") or {}).get("toplam"):
             hatalar.append("%s: fiyatlı kitapta yedek çizim %s" % (ad, fy["yedek_cizim"]))
         sayi[(ad, "sayfa")] = "%d -> %d" % (acik["sayfa_sayisi"], fy["sayfa_sayisi"])

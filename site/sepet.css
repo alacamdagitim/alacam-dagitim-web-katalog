@@ -50,6 +50,9 @@
 .kk tr.sp-acik td,.kk td.sp-acik{background:#FFE48A!important}
 .kk .fam--s.sp-acik .sx{background:#FFE48A}
 .kk .k-sayfa table.lt tbody tr:not(.sg) td.nm a,.kk .k-sayfa .sxn{cursor:pointer}
+/* fiyatlı düzenin sepet düğmesi (button.se-b, satırın en sağında): ürün listedeyse sepetin gövdesi dolar, simge koyulaşır */
+.kk .sp-secili .se-b,.kk .sp-acik .se-b,#l-icerik .sp-secili .se-b,#l-icerik .sp-acik .se-b{color:#16181D!important}   /* temanın ok rengini ezer */
+.kk .sp-secili .se-b .sb,#l-icerik .sp-secili .se-b .sb{fill:currentColor}
 @media (max-width:820px){   /* kitap görünümü: dar ekranda üst çubuk düğmesi yerine sağ alttaki düğme (liste görünümünün eşiği aşağıda) */
   #k-sepet{display:none}
   html:not(.sp-liste) .sp-hap{display:inline-flex}

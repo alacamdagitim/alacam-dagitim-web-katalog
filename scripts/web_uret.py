@@ -51,6 +51,7 @@ SLOGAN = "Tüm ihtiyaçlarınız, tek adres."
 TEL = "tel:+905301480040"
 NEW = ' target="_blank" rel="noopener"'
 OK = ku.OK_SVG                       # bağlantı oku: satır içi SVG (telefonlarda emoji olmaz)
+SEPET_TH = '<th scope="col" class="se"><span class="vh">Sipariş listesi</span></th>'     # fiyatlı düzen: sepet düğmesi sütunu
 INDIR = ('<svg class="ik ik--i" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v7M3 5.5l3 3 3-3M2 10.5h8"/></svg>')
 
 # görsel genişlikleri (CDN): 1x / 2x
@@ -188,14 +189,14 @@ def table_html(fam, seg, stack, primary):
     photo = seg.photo
     has_img = photo is not None
     pieces = ku.photo_pieces(seg.units, photo) if has_img else {}
-    ncols = len(cols) + 1 + (1 if has_img else 0)
+    ncols = len(cols) + 1 + (1 if has_img else 0) + (1 if ku.fiyatli() else 0)
     th = '<th scope="col" class="im"><span class="vh">Görsel</span></th>' if has_img else ""
     for c in cols:
         if c["key"] == "fy":
             th += '<th class="fy" scope="col">' + e(c["head"]) + '</th>'
             continue
         th += '<th scope="col" class="' + c["cls"] + '">' + e(c["head"]) + '</th>'
-    th += '<th scope="col" class="go"><span class="vh">Bağlantı</span></th>'
+    th += '<th scope="col" class="go"><span class="vh">Bağlantı</span></th>' + (SEPET_TH if ku.fiyatli() else "")
     body = []
     covered = 0
     zebra, zi = bool(ku.bayrak("v3")), 0      # v3 zebra: çift satırlar; tablo ve alt grup başında yeniden başlar
@@ -242,7 +243,7 @@ def table_html(fam, seg, stack, primary):
                 empty = v in (None, "")
                 tds += ('<td class="' + c["cls"] + (" e" if empty else "") + '" data-h="' + e(c["head"]) + '">' +
                         e(ku.DASH if empty else v) + '</td>')
-        tds += '<td class="go"><a href="' + href + '"' + NEW + ' aria-label="' + e(fam.qr_label) + '">' + OK + '</a></td>'
+        tds += '<td class="go"><a href="' + href + '"' + NEW + ' aria-label="' + e(fam.qr_label) + '">' + OK + '</a></td>' + ku.sepet_hucresi(vk)
         zi += 1
         if zebra and zi % 2 == 0:
             cls.append("z")
@@ -333,7 +334,8 @@ def single_html(fam):
     count_row(r)
     href = e(web_link(fam.href(r)))
     vk = fam.ctx.varyant(r)
-    fy = ('<span class="fy"' + ku.dv(vk) + '></span>') if ku.fiyatli() else ""      # fiyatlı düzen: ad satırında fiyat yeri
+    # fiyatlı düzen: ad satırında fiyat yeri ve sepet düğmesi
+    fy = ('<span class="fy"' + ku.dv(vk) + '></span>' + ku.sepet_dugmesi(vk)) if ku.fiyatli() else ""
     return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"' + ku.dv(vk) + '><div class="sx">' +
             img(fam.single_img, CELL_W, 64, "vi", handle=r.get("handle")) +
             '<div class="sxt"><div class="fh"><h3><a class="r" href="' + href + '"' + NEW + '>' + e(fam.title) + ' <i>' + OK + '</i></a></h3>' +
@@ -613,8 +615,9 @@ def _parcalar(yapi, urunler, kip, tema=None, renk=None, fiyat=False, urun_kimlik
 def liste_css(tema=None, renk=None, fiyat=False):
     """Liste görünümünün CSS'i: taban + temanın ekleri + renk paletinin sabit değişkenleri (+ fiyatlı düzende fiyat yerleri)."""
     with ku.tema_baglami(tema, None, renk):
-        return (CSS.strip() + "\n" + WEB_TEMA_CSS.get(ku.TEMA_SU["ad"], "").strip() + "\n" + ku.palet_css(":root") +
-                (WEB_FIYAT_CSS if fiyat else ""))
+        c = CSS.strip() + "\n" + WEB_TEMA_CSS.get(ku.TEMA_SU["ad"], "").strip() + "\n" + ku.palet_css(":root")
+        # fiyatlı düzen: sepet düğmesinin rengi temada okunkiyle aynı (katalog_uret.sepet_ok_kurallari)
+        return c + ((WEB_FIYAT_CSS + ku.sepet_ok_kurallari(c)) if fiyat else "")
 
 
 def site_uret(yapi, urunler, *, tema=None, renk=None, fiyat=False, urun_kimlikleri=None):
@@ -1136,6 +1139,25 @@ WEB_FIYAT_CSS = r"""
 .fm--s .fh .fy{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--i)}
 .fm--s .fh .fy:empty{display:none}
 @media (max-width:639.98px){.lt--s td.fy{text-align:left}.lt--s td.fy:empty{display:none}}
+/* sepet düğmesi (okun ardında, satırın en sağında; simge okla aynı boy ve renk). Telefonda yığılan satırda: ad satırının sağ ucunda
+   (ad satırı düğme kadar daralır; etiketli satır açılmaz), kimliksiz satırın boş hücresi gizlenir. Dokunmatikte hedef 40 px;
+   görünen simge küçük kalır, artan yer negatif boşlukla satır yüksekliğine eklenmez. Listedeki ürünün işareti site/sepet.css'te */
+.lt .se{width:30px;padding-right:0;text-align:right}
+.se-b{display:inline-flex;align-items:center;justify-content:flex-end;margin:0;padding:2px 0 2px 8px;border:0;border-radius:0;background:none;
+  color:var(--s);font:inherit;line-height:1;cursor:pointer;vertical-align:middle}
+.fm--s .fh .se-b{flex:none;align-self:center;font-size:15px}
+.se-b:focus-visible{outline:2px solid var(--i);outline-offset:2px}
+@media (max-width:639.98px){
+  .lt--s td.se{order:-1;flex:none;width:auto;margin-left:auto;align-self:flex-start}
+  .lt--s td.se::before{content:none}
+  .lt--s td.se:empty{display:none}
+  .lt--s tr:has(>td.se>.se-b)>th.nm{flex-basis:calc(100% - 52px)}     /* düğme (en çok 40 px) + satır içi ara (12 px) */
+}
+@media (pointer:coarse){
+  .lt td.se .se-b,.fm--s .fh .se-b{min-width:40px;min-height:40px;margin:-10px 0;padding:0}
+  .lt--s td.se .se-b{margin:-10px 0 -12px}
+}
+@media print{.lt .se,.se-b{display:none}}
 """
 WEB_TEMA_CSS = {
     "secki": "",

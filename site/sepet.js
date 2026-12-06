@@ -4,7 +4,8 @@
    liste yalnız bu cihazda (localStorage) durur.
    kitap.js'e ve liste.js'e bağımlı değildir; sayfaların HTML'ini okur (table.lt satırı, işaret tablosu hücresi, tek ürün satırı).
    İki görünüm aynı listeyi paylaşır (aynı anahtar): kitapta eklenen ürün liste görünümünde de işaretlidir.
-   Görsele dokunmak galeriyi, satır sonundaki ok mağazayı eskisi gibi açar. Baskı kipinde (?yazdir=1) çalışmaz.
+   Görsele dokunmak galeriyi, satır sonundaki ok mağazayı eskisi gibi açar. Fiyatlı düzende okun ardındaki sepet düğmesi (button.se-b)
+   satırın içindedir: tıklanınca (Enter / Boşluk dahil) satırın kartı açılır. Baskı kipinde (?yazdir=1) çalışmaz.
    Bayi girişi "toptan" ise (site/toptan.js, AlacamToptan; yüklenmezse ya da giriş yoksa yukarıdaki davranış aynen sürer):
    kart birim fiyatı, kademeleri, miktar kuralını (en az / artış / en çok), satır tutarını ve paket / koli seçeneklerini gösterir;
    panel satır tutarlarını ve ara toplamı gösterir, listeyi Shopify'a taslak sipariş olarak gönderir (önce i=ozet, sonra i=siparis;
@@ -97,13 +98,15 @@ function ogeBul(t){
   o.v=o.isaret.getAttribute("data-v")||o.satir.getAttribute("data-v")||"";   // Shopify varyant kimliği (sayfa: data-v)
   return o;
 }
-/* sayfalardaki satırları listeye göre işaretle (sayfalar çevrildikçe yeniden bağlanır) */
-var isaretT=0;
+/* sayfalardaki satırları listeye göre işaretle (sayfalar çevrildikçe yeniden bağlanır). Fiyatlı düzende satırın sonundaki sepet
+   düğmesi (.se-b) aynı işareti taşır: görünüşü sepet.css'te (.sp-secili .se-b), adı burada */
+var isaretT=0,SE_AD="Listeye ekle",SE_AD_VAR="Listede, miktarı değiştir";
+function seAdi(e,var_){var b=e.querySelector(".se-b");if(b)b.setAttribute("aria-label",var_?SE_AD_VAR:SE_AD)}
 function isaretle(){
   isaretT=0;
   var var_={};L.forEach(function(x){var_[x.k]=1;if(x.sk)var_[x.sk]=1});
   var eski=d.querySelectorAll(".sp-secili");
-  for(var i=0;i<eski.length;i++)eski[i].classList.remove("sp-secili");
+  for(var i=0;i<eski.length;i++){eski[i].classList.remove("sp-secili");seAdi(eski[i],false)}
   if(!L.length)return;
   var aday=d.querySelectorAll(".k-yuva table.lt tbody tr:not(.sg), .k-yuva .fam--s, #l-icerik table.lt tbody tr:not(.sg), #l-icerik article.fm--s");
   for(var j=0;j<aday.length;j++){
@@ -114,7 +117,7 @@ function isaretle(){
       continue;
     }
     var o=ogeBul(e.tagName==="TR"?(e.querySelector(".nm a")||e):(e.querySelector(".sxn, .fh h3 a")||e));
-    if(o&&var_[o.k]){o.isaret.classList.add("sp-secili");eslestir(o)}
+    if(o&&var_[o.k]){o.isaret.classList.add("sp-secili");seAdi(o.isaret,true);eslestir(o)}
   }
   if(eslesti){eslesti=false;yaz();if(panelEl&&T())panelCiz()}
 }
@@ -664,7 +667,7 @@ d.addEventListener("pointerdown",function(e){px=e.clientX;py=e.clientY;kaydi=fal
 d.addEventListener("pointerup",function(e){if(Math.abs(e.clientX-px)>8||Math.abs(e.clientY-py)>8)kaydi=true},true);
 d.addEventListener("click",function(e){
   if(kartEl&&kartEl.contains(e.target)||panelEl&&panelEl.contains(e.target)){icTik(e);return}
-  if(e.defaultPrevented||e.button>0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||kaydi)return;
+  if(e.defaultPrevented||e.button>0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||kaydi&&e.detail)return;   // klavyeyle tıklama (detail 0) sürükleme sayılmaz
   var o=ogeBul(e.target);if(!o)return;
   e.preventDefault();e.stopPropagation();
   kartAc(o);acilis=Date.now();ax=e.clientX;ay=e.clientY;
