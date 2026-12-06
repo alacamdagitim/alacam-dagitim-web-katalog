@@ -6,6 +6,7 @@ Yetkiler: bugün var olanlar read_products, read_publications, read_companies, r
 girişin açılması için customer_read_customers (+ customer_read_companies), şirketle başvuru için
 write_companies (yoksa başvuru taslak sipariş olarak kaydedilir), yeniden denetimde müşteri okuması için read_customers.
 """
+import sys
 import re
 import threading
 import time
@@ -24,13 +25,20 @@ FIYAT_PARCASI = 40        # nodes(ids:) başına varyant: kademeler (first: 10) 
 # ======================================================================================================================
 YETKI = "query ToptanYetki { shop { taxesIncluded } currentAppInstallation { accessScopes { handle } } }"
 
-# DENENMEDİ: companyLocation.catalogs, catalog.priceList / publication
+# Katalog kuralı (sahip, 6 Aralık 2026: "bu e-posta adresine B2B toptan kataloğu atanmış mı; atandıysa izin ver"): konuma atanmış
+# ACTIVE bir katalog yeter. Fiyat listesi ŞART DEĞİLDİR (fiyat ayarı olmayan katalogda priceList null gelir; gerçek mağazada
+# görüldü: fiyat listesi şartı kataloglu şirketi "bekliyor" gösteriyordu). İki yoldan bakılır: konumun kendi listesi, orada
+# yoksa mağazanın katalog araması (company_location_id; pazar üzerinden bağlanan kataloglar için).
+_KATALOG_ALANLARI = "__typename id title status priceList { id currency } publication { id }"
 KONUM = """query ToptanKonum($id: ID!) {
   companyLocation(id: $id) {
     id name company { id name }
-    catalogs(first: 5) { nodes { id title status priceList { id currency } publication { id } } }
+    catalogs(first: 10) { nodes { %s } }
   }
-}"""
+}""" % _KATALOG_ALANLARI
+KONUM_KATALOG_ARA = """query ToptanKonumKatalogAra($q: String!) {
+  catalogs(first: 10, query: $q) { nodes { %s } }
+}""" % _KATALOG_ALANLARI
 
 # DENENMEDİ: contextualPricing alt alanları (quantityRule, quantityPriceBreaks). Katalog yayını varsa ürünün o yayında
 # olup olmadığı da sorulur (contextualPricing katalogda olmayan varyantta da taban fiyatı verebilir).
@@ -198,6 +206,32 @@ def belirsiz_mi(e):
     return e.kod == "query_failed" and (e.shopify_iletisi in (None, "HTTP 200"))
 
 
+def _katalog_sec(dugumler):
+    """Katalog düğümleri -> seçilen {id, ad, para, yayin} | None. ACTIVE olan ilk katalog; fiyat listesi olan öne alınır."""
+    etkin = [c for c in dugumler or [] if c.get("status") == "ACTIVE" and kisa(c.get("id"))]
+    etkin.sort(key=lambda c: 0 if isinstance(c.get("priceList"), dict) else 1)
+    for c in etkin:
+        return {"id": kisa(c.get("id")), "ad": c.get("title"), "para": (c.get("priceList") or {}).get("currency") or "TRY",
+                "yayin": (c.get("publication") or {}).get("id")}
+    return None
+
+
+def _katalog_gunlugu(dogrudan, aranan, secilen):
+    """Tanı satırı (kişisel bilgi, ad, kimlik yok): Shopify'ın konum için döndürdüğü katalogların türü, durumu, fiyat listesi
+    ve yayını var mı; hangi yoldan seçildi."""
+    def bicim(x):
+        if not isinstance(x, list):
+            return str(x)
+        return "[" + ",".join("%s/%s/fl%s/yy%s" % (str(c.get("__typename") or "?")[:24], str(c.get("status") or "?")[:10],
+                                                  "+" if c.get("priceList") else "-", "+" if c.get("publication") else "-")
+                              for c in x[:10]) + "]"
+    try:
+        sys.stderr.write("toptan: konum_katalog dogrudan=%s arama=%s secilen=%s\n" % (
+            bicim(dogrudan), "bakilmadi" if aranan is None else bicim(aranan), "var" if secilen else "yok"))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class ShopifyArka:
     deneme = False
 
@@ -310,12 +344,16 @@ class ShopifyArka:
         l = d.get("companyLocation")
         if not isinstance(l, dict) or not kisa(l.get("id")):
             return None
-        katalog = None
-        for c in ((l.get("catalogs") or {}).get("nodes") or []):
-            if isinstance(c, dict) and c.get("status") == "ACTIVE" and isinstance(c.get("priceList"), dict):
-                katalog = {"id": kisa(c.get("id")), "ad": c.get("title"), "para": c["priceList"].get("currency") or "TRY",
-                           "yayin": (c.get("publication") or {}).get("id")}
-                break
+        dogrudan = [c for c in ((l.get("catalogs") or {}).get("nodes") or []) if isinstance(c, dict)]
+        katalog, aranan = _katalog_sec(dogrudan), None
+        if katalog is None:
+            try:
+                d2 = self._sor(KONUM_KATALOG_ARA, {"q": "company_location_id:%s" % kisa(l["id"])}, tahmini=10)
+                aranan = [c for c in ((d2.get("catalogs") or {}).get("nodes") or []) if isinstance(c, dict)]
+                katalog = _katalog_sec(aranan)
+            except ShopifyHatasi as e:
+                aranan = "hata:" + str(e.kod)
+        _katalog_gunlugu(dogrudan, aranan, katalog)
         sirket = l.get("company") or {}
         return {"id": kisa(l["id"]), "ad": str(l.get("name") or "")[:120], "sirket_id": kisa(sirket.get("id")),
                 "sirket": str(sirket.get("name") or "")[:160], "katalog": katalog}

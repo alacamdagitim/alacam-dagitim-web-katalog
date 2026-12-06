@@ -246,11 +246,23 @@ class SahteMagaza:
             x = self.konumlar.get(l)
             if not x:
                 return {"companyLocation": None}
-            kat = [{"id": gid("CompanyLocationCatalog", 9), "title": "Toptan", "status": "ACTIVE",
-                    "priceList": {"id": gid("PriceList", 5), "currency": "TRY"}, "publication": {"id": gid("Publication", 77)}}]
+            # katalog: True (fiyat listeli, konumun listesinde) | "listesiz" (fiyat listesi yok) | "arama" (yalnız mağazanın
+            # katalog aramasında görünür) | "taslak" (ACTIVE değil) | False
+            kat = [{"__typename": "CompanyLocationCatalog", "id": gid("CompanyLocationCatalog", 9), "title": "Toptan",
+                    "status": "DRAFT" if x["katalog"] == "taslak" else "ACTIVE",
+                    "priceList": None if x["katalog"] == "listesiz" else {"id": gid("PriceList", 5), "currency": "TRY"},
+                    "publication": {"id": gid("Publication", 77)}}]
             return {"companyLocation": {"id": deg["id"], "name": x["ad"], "company": {
                 "id": gid("Company", x["sirket"]), "name": self.sirketler[x["sirket"]]},
-                "catalogs": {"nodes": kat if x["katalog"] else []}}}
+                "catalogs": {"nodes": kat if x["katalog"] and x["katalog"] != "arama" else []}}}
+        if op == "ToptanKonumKatalogAra":
+            l = deg["q"].split(":", 1)[1]
+            assert deg["q"] == "company_location_id:" + l and l.isdigit()
+            if self.konumlar.get(l, {}).get("katalog") != "arama":
+                return {"catalogs": {"nodes": []}}
+            return {"catalogs": {"nodes": [{"__typename": "MarketCatalog", "id": gid("MarketCatalog", 12), "title": "Toptan",
+                                            "status": "ACTIVE", "priceList": {"id": gid("PriceList", 6), "currency": "TRY"},
+                                            "publication": None}]}}
         if op == "ToptanFiyat":
             assert len(deg["ids"]) <= magaza.FIYAT_PARCASI
             return {"nodes": [self._varyant_dugumu(self.varyantlar[i.rsplit("/", 1)[1]], deg)
@@ -591,6 +603,19 @@ class Fiyat(Taban):
         h = t.post("fiyat", {"v": ["1001"]})
         self.assertEqual(h.durum, 403)
         self.assertEqual(t.get("/api/toptan?i=ben").json()["durum"], "bekliyor")
+
+    def test_katalog_kurali(self):
+        """Sahibin kuralı: konuma atanmış ACTIVE katalog yeter. Fiyat listesi olmayan katalog ve yalnız mağazanın katalog
+        aramasında görünen katalog da toptan sayılır; taslak katalog sayılmaz."""
+        for bicim, beklenen in (("listesiz", "toptan"), ("arama", "toptan"), ("taslak", "bekliyor"), (True, "toptan")):
+            self.m.konumlar["401"]["katalog"] = bicim
+            ortak.konum_onbellegi.temizle()
+            t, _ = self.giris("101")
+            self.assertEqual(t.get("/api/toptan?i=ben").json()["durum"], beklenen, bicim)
+            if beklenen == "toptan":
+                h = t.post("fiyat", {"v": ["1001"]})
+                self.assertEqual(h.durum, 200, bicim)
+                self.assertEqual(h.json()["f"]["1001"]["k"], 12550, bicim)
 
     def test_alti_saatte_yeniden_denetim(self):
         t, _ = self.giris("101")

@@ -150,7 +150,7 @@ def eposta_ozeti(eposta):
 
 
 def toptan_konumlari(arka, kisiler, en_cok=10, taze=False):
-    """Katalogu (ACTIVE, fiyat listeli) olan konumlar, sırayla. İleride müşteriye seçtirmek için hepsi üretilir."""
+    """Katalogu (ACTIVE; fiyat listesi şart değil) olan konumlar, sırayla. İleride müşteriye seçtirmek için hepsi üretilir."""
     bakilan = 0
     for kisi in kisiler or []:
         for kon in kisi.get("konumlar") or []:
