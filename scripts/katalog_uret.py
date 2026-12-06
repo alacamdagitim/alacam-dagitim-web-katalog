@@ -4148,7 +4148,7 @@ def seg_block(b, R):
         og = orta_gorsel(fam, units, b["h"], R)          # önce görsel: öne çıkan satır tablo çizilirken işaretlenir
         if og:
             return blk("tb tb--og", b["gap"], b["h"], pre + '<div class="ogg">' + og + '<div class="og-t">' + table_html(fam, seg, units, R) +
-                       '</div></div>', aile_attr(fam))
+                       '</div></div>', aile_attr(fam) + ' data-og="' + ("%.2f" % (ORTA_KUTU_MIN + ORTA_KUNYE_H)) + '"')
     return blk("tb", b["gap"], b["h"], pre + table_html(fam, seg, units, R), aile_attr(fam))
 
 
@@ -6684,7 +6684,7 @@ ATMOSFER_CSS = r"""
 .ikili .kol{min-width:0}
 .ogg{display:grid;grid-template-columns:@ORTA_GORSEL_W@ minmax(0,1fr);column-gap:@ORTA_ARA@;align-items:start}
 .og{margin:0;min-width:0}
-.og-k{display:grid;place-items:center;width:@ORTA_GORSEL_W@;overflow:hidden}   /* zemin yok: kutu rengi görselden örneklenir (site/zemin.js), çift çerçeve olmaz */
+.og-k{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;width:@ORTA_GORSEL_W@;overflow:hidden}   /* zemin yok: kutu rengi görselden örneklenir (site/zemin.js), çift çerçeve olmaz */
 .og figcaption{display:flex;flex-direction:column;gap:.5mm;margin-top:1.6mm}
 .og-ad{font-family:var(--fb);font-stretch:85%;font-weight:600;font-size:2.9mm;line-height:1.2;color:var(--m1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .og-alt{font-size:2.1mm;line-height:1.2;color:var(--m3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -7164,7 +7164,7 @@ JS = r"""
       if (!b.classList.contains('how-l')) {
         for (var n = b.nextElementSibling; n && !t; n = n.nextElementSibling) {
           if (n.getAttribute('data-aile') !== b.getAttribute('data-aile')) break;
-          t = n.querySelector('table.lt, .tc2');
+          t = n.querySelector('.ogg') || n.querySelector('table.lt, .tc2');
         }
       } else t = b.querySelector('table.lt');
       var hd = (t || b).getBoundingClientRect();
@@ -7233,11 +7233,27 @@ JS = r"""
           if (r.bottom > limitB || r.right > limitR) out.overflow.push({page: +no, el: el.tagName.toLowerCase() + '.' + (el.className.baseVal !== undefined ? '' : el.className).split(' ').join('.'), below: mm(r.bottom - br.bottom), right: mm(r.right - br.right), text: txt(el)});
         });
         var last = null;
-        body.querySelectorAll(':scope > .blk').forEach(function(b){
-          last = b;
+        // veriye göre kademe: iki sütunlu akışın (.ikili) içindeki bloklar da tek tek denetlenir
+        body.querySelectorAll(':scope > .blk, :scope > .ikili > .kol > .blk').forEach(function(b){
+          if (b.parentNode === body) last = b;
           if (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1) out.blockOverflow.push({page: +no, cls: b.className, dh: mm(b.scrollHeight - b.clientHeight), dw: mm(b.scrollWidth - b.clientWidth), text: txt(b)});
+          if (b.classList.contains('ikili')) {
+            // bloğun yüksekliği uzun sütununki; hiçbir sütun bloktan uzun değil
+            var kh = 0;
+            for (var kc = 0; kc < b.children.length; kc++) kh = Math.max(kh, b.children[kc].getBoundingClientRect().height);
+            var phk = parseFloat(b.getAttribute('data-h'));
+            if (Math.abs(mm(kh) - phk) > 0.3) out.heightMismatch.push({page: +no, predicted: phk, actual: mm(kh), text: txt(b).slice(0, 50)});
+            return;
+          }
           var t = b.querySelector('table.lt');
-          if (t) {
+          if (t && b.classList.contains('tb--og')) {
+            // görsel + tablo: blok tablo kadar, en az görsel + künye kadar; görsel kutuya sığar, künye bloktan taşmaz
+            var ogm = parseFloat(b.getAttribute('data-og')) || 0, pho = parseFloat(b.getAttribute('data-h'));
+            var th_ = mm(t.getBoundingClientRect().height), fg = b.querySelector('.og'), fh_ = fg ? mm(fg.getBoundingClientRect().height) : 0;
+            if (Math.abs(Math.max(th_, ogm) - pho) > 0.3 || fh_ > pho + 0.3) out.heightMismatch.push({page: +no, predicted: pho, actual: Math.max(th_, fh_), text: txt(b).slice(0, 50)});
+            var ok_ = b.querySelector('.og-k'), oi_ = ok_ ? ok_.querySelector('img') : null;
+            if (oi_) { var kr_ = ok_.getBoundingClientRect(), ir_ = oi_.getBoundingClientRect(); if (ir_.height > kr_.height + 1 || ir_.width > kr_.width + 1) out.overflow.push({page: +no, el: 'og-k img', below: mm(ir_.height - kr_.height), right: mm(ir_.width - kr_.width), text: txt(b).slice(0, 40)}); }
+          } else if (t) {
             b.querySelectorAll('table.lt').forEach(function(tt){ if (tt.getBoundingClientRect().width > tt.parentNode.getBoundingClientRect().width + 1) out.wideTables.push({page: +no, text: txt(b).slice(0, 60)}); });
             var kids0 = b.children, ah = 0;
             for (var z = 0; z < kids0.length; z++) ah += kids0[z].getBoundingClientRect().height;

@@ -715,6 +715,12 @@ def atmosfer_v2_kontrolleri(out):
                 r1["sayfa_sayisi"], round(time.time() - t0, 2), "%d görsel" % n_og, hatalar))
 
 
+# tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
+TARAYICI_TASARIMLARI = (list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK] +
+                        ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["atmosfer|atmosfer|sakin", "atmosfer|raf|marka", "atmosfer|cerceve|sakin", "secki|atmosfer|sakin", "yatay|serit|marka", "yatay|kartlar|marka",
+                                                                             "urunkarti|serit|marka", "satir|kartlar|sakin"])
+
+
 def tarayici_denetimi(out):
     """Her tema × (gerçek veri, değiştirilmiş veri) headless Chrome'da çizilir; sayfa denetimi (katalog_uret.JS) 0 taşma vermeli."""
     import functools
