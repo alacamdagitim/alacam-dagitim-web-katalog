@@ -80,3 +80,6 @@
   #l-sepet .sp-say{position:absolute;top:-7px;right:-7px;margin:0}
 }
 .sp-ep{display:grid;place-items:center;height:42px;border:1px solid #16181D;background:#fff;color:#16181D;font:600 14px/1 var(--fb,system-ui);text-decoration:none}
+/* liste görünümü dar ekranda hücreler alt alta dizilir: zemin satırın kendisine de verilir, aralarda boşluk kalmaz */
+#l-icerik tr.sp-secili{background:#FFF1BF!important}
+#l-icerik tr.sp-acik{background:#FFE48A!important}
