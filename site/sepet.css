@@ -101,7 +101,7 @@
 #l-icerik tr.sp-secili{background:#FFF1BF!important}
 #l-icerik tr.sp-acik{background:#FFE48A!important}
 
-/* ---------- bayi girişi "toptan" (site/toptan.js): kartta fiyat ve seçenekler, panelde tutarlar ve taslak sipariş ---------- */
+/* ---------- firma girişi "toptan" (site/toptan.js): kartta fiyat ve seçenekler, panelde tutarlar ve taslak sipariş ---------- */
 .sp-kart--t{max-height:calc(100dvh - 12px - env(safe-area-inset-top,0px));overflow:auto}
 .sp-kart--t>.sp-fiyat,.sp-kart--t>.sp-sec,.sp-kart--t>.sp-tutar,.sp-kart--t>.sp-not{grid-column:1/-1}
 .sp-fiyat{min-height:24px}

@@ -1,10 +1,10 @@
-/* Alaçam Dağıtım · bayi girişi ve toptan fiyatlar (site/toptan.js): üst çubuk düğmesi, giriş / bilgi / başvuru kutuları, hesap menüsü.
+/* Alaçam Dağıtım · firma girişi ve toptan fiyatlar (site/toptan.js): üst çubuk düğmesi, giriş / bilgi / başvuru kutuları, hesap menüsü.
    Kitap görünümü ve liste görünümü aynı dosyayı kullanır. Köşeler kare, renkler sitenin değişkenleri. */
 svg.t-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square}
 .t-girildi svg.t-i circle{fill:currentColor}                 /* girişli: baş dolu (rozet yok) */
 .t-etiket{display:block;max-width:11em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Yazı ("Bayi girişi" ya da firma adı) yalnız geniş ekranda ve yeri baştan ayrıldıysa görünür; öteki durumlarda yalnız simge.
+/* Yazı ("Firma girişi" ya da firma adı) yalnız geniş ekranda ve yeri baştan ayrıldıysa görünür; öteki durumlarda yalnız simge.
    html.t-yer: giriş kurulu olduğu önceki ziyaretten biliniyor ya da oturum çerezi var (sayfa başındaki betik koyar, ilk boyamadan önce):
    düğmenin yeri baştan ayrılır, düğme gelince çubukta hiçbir şey kaymaz. İlk ziyarette düğme boşluğun / arama kutusunun yerinden alır. */
 /* kitap görünümü: düğme .k-btn ailesinden, boşluğun hemen sağında */

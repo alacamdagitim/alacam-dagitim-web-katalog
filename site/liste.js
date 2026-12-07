@@ -653,7 +653,7 @@ function init(){
   d.addEventListener("click",tik);
   initSearch();pdfKur();iletisimYukle();
   W.addEventListener("hashchange",function(){goster(rota())});
-  // bayi girişi (toptan.js): oturum istenen düzene uymuyorsa (f=1 ya da herkese açık) parçalar ve CSS yeniden istenir, okur yerinde kalır
+  // firma girişi (toptan.js): oturum istenen düzene uymuyorsa (f=1 ya da herkese açık) parçalar ve CSS yeniden istenir, okur yerinde kalır
   d.addEventListener("alacam-toptan",function(e){
     if(!e.detail||e.detail.tur!=="duzen")return;
     parcaBellek={};cssHazir=null;simdiki=null;

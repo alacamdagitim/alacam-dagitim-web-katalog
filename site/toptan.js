@@ -1,7 +1,7 @@
-/* Alaçam Dağıtım · bayi girişi ve toptan fiyatlar (kitap görünümü ve liste görünümü; stiller toptan.css)
+/* Alaçam Dağıtım · firma girişi ve toptan fiyatlar (kitap görünümü ve liste görünümü; stiller toptan.css)
    Sunucu ile sözleşme: canli/toptan/SOZLESME.md. Herkese açık katalog fiyatsızdır; fiyatlar yalnız "toptan" girişten sonra, bu sayfanın
    belleğinde durur (localStorage, sessionStorage ya da önbelleğe yazılmaz).
-   - Üst çubukta "Bayi girişi": giriş Shopify'ın müşteri girişiyle yapılır (sunucu yönlendirir), dönüşte adres #toptan=… taşır.
+   - Üst çubukta "Firma girişi": giriş Shopify'ın müşteri girişiyle yapılır (sunucu yönlendirir), dönüşte adres #toptan=… taşır.
    - Durum "toptan": sayfadaki boş fiyat hücreleri (.fy[data-v], f=1 düzeni) ekrana yaklaştıkça doldurulur; sipariş kartı ve listesi
      (sepet.js) fiyatları ve taslak siparişi bu dosyanın API'siyle kullanır. "tanimsiz": başvuru formu. "bekliyor": inceleme notu.
    - i=ben "hazir: false" derse ya da bu dosya yüklenmezse hiçbir şey çizilmez, katalog eskisi gibi çalışır.
@@ -284,7 +284,7 @@ function bildir(m){
 
 /* ---- üst çubuktaki giriş düğmesi ---- */
 var dugme=null;
-function etiket(){return D.giris?(D.firma||D.eposta||"Bayi hesabı"):"Bayi girişi"}
+function etiket(){return D.giris?(D.firma||D.eposta||"Firma hesabı"):"Firma girişi"}
 function kontrolCiz(){
   if(!D.hazir){if(dugme&&dugme.parentNode)dugme.parentNode.removeChild(dugme);dugme=null;de.classList.remove("t-var");return}
   if(!dugme){
@@ -301,8 +301,8 @@ function kontrolCiz(){
   }
   var e=etiket();
   dugme.classList.toggle("t-girildi",!!D.giris);
-  dugme.title=D.giris?e:"Bayi girişi";
-  dugme.setAttribute("aria-label",D.giris?"Bayi hesabı: "+e:"Bayi girişi");
+  dugme.title=D.giris?e:"Firma girişi";
+  dugme.setAttribute("aria-label",D.giris?"Firma hesabı: "+e:"Firma girişi");
   dugme.innerHTML=SVG_KISI+'<span class="t-etiket" aria-hidden="true">'+esc(e)+"</span>";
   de.classList.add("t-var");
 }
@@ -322,8 +322,8 @@ function kdvYaz(){
    e-postanın firmasına toptan katalog atanmış mı diye Shopify'a bakar; atanmışsa fiyatlar yerinde açılır. */
 function epostaGirisAc(){
   var f=kutuAc("t-giris-kutu","t-g-bas",
-    '<h2 id="t-g-bas">Bayi girişi</h2>'+
-    '<p>Toptan fiyatlarınızı görmek için bayi e-posta adresinizi yazın.</p>'+
+    '<h2 id="t-g-bas">Firma girişi</h2>'+
+    '<p>Toptan fiyatlarınızı görmek için firma e-posta adresinizi yazın.</p>'+
     '<form class="t-form" novalidate><label class="t-alan"><span>E-posta</span>'+
     '<input type="email" name="eposta" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254" required aria-describedby="t-g-h"></label>'+
     '<p class="t-genel-hata" id="t-g-h" role="alert"></p>'+
@@ -355,7 +355,7 @@ function girisAc(){
   }
   if(D.kip==="eposta"){epostaGirisAc();return}
   var f=kutuAc("t-giris-kutu","t-g-bas",
-    '<h2 id="t-g-bas">Bayi girişi</h2>'+
+    '<h2 id="t-g-bas">Firma girişi</h2>'+
     '<p>Toptan fiyatlarınızı görün, sipariş listenizi doğrudan gönderin.</p>'+
     '<p class="t-ince">Giriş, e-postanıza gelen tek kullanımlık kodla yapılır; şifre gerekmez.</p>'+
     '<form class="t-form" novalidate><label class="t-alan"><span>E-posta <small>(isteğe bağlı)</small></span>'+
@@ -383,7 +383,7 @@ function menuAc(){
     '<p class="t-m-ad">'+esc(D.firma||D.ad||D.eposta||"")+"</p>"+(D.eposta&&(D.firma||D.ad)?'<p class="t-m-ep">'+esc(D.eposta)+"</p>":"")+
     '<p class="t-m-durum">'+esc(satir)+(D.deneme?" · deneme":"")+"</p>"+
     (dr==="tanimsiz"?'<button type="button" class="t-m-dugme t-m-basvuru">Başvuru formu</button>':"")+
-    '<button type="button" class="t-m-dugme t-m-cikis">Çıkış</button>',{saydam:true,etiket:"Bayi hesabı",donus:dugme});
+    '<button type="button" class="t-m-dugme t-m-cikis">Çıkış</button>',{saydam:true,etiket:"Firma hesabı",donus:dugme});
   if(dugme){
     var r=dugme.getBoundingClientRect(),vw=de.clientWidth;
     f.style.top=Math.round(r.bottom+4)+"px";
@@ -447,7 +447,7 @@ function basvuruAc(){
     return'<div class="t-alan'+(a[5]?" t-alan--genis":"")+'"><label for="'+id+'">'+esc(a[1])+(a[2]?'<span class="t-zor" aria-hidden="true">*</span>':"")+"</label>"+g+'<p class="t-alan-hata" id="'+id+'-h"></p></div>';
   }).join("");
   var f=kutuAc("t-basvuru","t-f-bas",
-    '<header class="t-b-ust"><h2 id="t-f-bas">Bayi başvurusu</h2><button type="button" class="t-kapat" data-t-kapat>Kapat</button></header>'+
+    '<header class="t-b-ust"><h2 id="t-f-bas">Firma başvurusu</h2><button type="button" class="t-kapat" data-t-kapat>Kapat</button></header>'+
     '<form class="t-form t-b-form"><div class="t-b-ic">'+
     '<p class="t-ince">Bilgileriniz onaylandığında toptan fiyatlarınız bu e-postayla açılır.</p>'+
     '<p class="t-eposta"><span>E-posta</span><b>'+esc(D.eposta||"")+"</b></p>"+

@@ -6,7 +6,7 @@
    İki görünüm aynı listeyi paylaşır (aynı anahtar): kitapta eklenen ürün liste görünümünde de işaretlidir.
    Görsele dokunmak galeriyi, satır sonundaki ok mağazayı eskisi gibi açar. Fiyatlı düzende okun ardındaki sepet düğmesi (button.se-b)
    satırın içindedir: tıklanınca (Enter / Boşluk dahil) satırın kartı açılır. Baskı kipinde (?yazdir=1) çalışmaz.
-   Bayi girişi "toptan" ise (site/toptan.js, AlacamToptan; yüklenmezse ya da giriş yoksa yukarıdaki davranış aynen sürer):
+   Firma girişi "toptan" ise (site/toptan.js, AlacamToptan; yüklenmezse ya da giriş yoksa yukarıdaki davranış aynen sürer):
    kart birim fiyatı, kademeleri, miktar kuralını (en az / artış / en çok), satır tutarını ve paket / koli seçeneklerini gösterir;
    panel satır tutarlarını ve ara toplamı gösterir, listeyi Shopify'a taslak sipariş olarak gönderir (önce i=ozet, sonra i=siparis;
    talep kodu sonuç belli olana dek sessionStorage'da, fiyatsız). Son 10 talep bu cihazda fiyatsız saklanır ("Önceki talepler").
@@ -19,7 +19,7 @@ if(/[?&]yazdir=1(&|$)/.test(location.search))return;
 var ANAHTAR="alacam-siparis-1",SINIR=300;
 var KAPSAM=".k-yuva, #l-icerik";      // ürün satırlarının bulunduğu yerler: kitabın sayfaları, liste görünümünün içeriği
 var L=[],kartEl=null,panelEl=null,perde=null,hap=null,btn=null,sonOdak=null,acik=null;
-/* bayi girişi: toptan oturumu varsa AlacamToptan (site/toptan.js), yoksa null; null iken her şey ziyaretçi davranışıdır */
+/* firma girişi: toptan oturumu varsa AlacamToptan (site/toptan.js), yoksa null; null iken her şey ziyaretçi davranışıdır */
 function T(){var t=W.AlacamToptan;return t&&t.acik&&t.acik()?t:null}
 function oku(){
   try{var v=JSON.parse(W.localStorage.getItem(ANAHTAR)||"[]");
@@ -289,7 +289,7 @@ function icTik(e){
   var kop=t.closest(".sp-kop");if(kop)kopyala(kop);
 }
 
-/* ---- bayi girişi (toptan): kartta fiyat ve seçenekler, panelde tutarlar, taslak sipariş ----
+/* ---- firma girişi (toptan): kartta fiyat ve seçenekler, panelde tutarlar, taslak sipariş ----
    Yalnız T() doluyken çalışır. Fiyatlar AlacamToptan'ın belleğinden gelir; burada hiçbir yere yazılmaz. */
 var GECMIS="alacam-toptan-gecmis",TALEP="alacam-toptan-talep",GECMIS_SINIR=10,KALEM_SINIR=50,kart=null;
 var G={adim:"liste",uyari:null,degisen:{},haric:{},mesgul:false,bekle:0,bekleZ:0,ozet:null,gidecek:null,son:null,not:"",ad:"",ileti:""};

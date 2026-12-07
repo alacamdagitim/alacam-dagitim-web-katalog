@@ -1374,7 +1374,7 @@ function baslat(){
     W.addEventListener("message",function(e){   // üst sayfa isterse sayfaya git: {alacamKatalog:{sayfa:N}}
       var m=e.data&&e.data.alacamKatalog;if(m&&m.sayfa&&S.hazir)git(m.sayfa);
     });
-    // bayi girişi (toptan.js): oturum istenen düzene uymuyorsa (f=1 ya da herkese açık) kitap yerinde yenilenir, okur aynı sayfada kalır
+    // firma girişi (toptan.js): oturum istenen düzene uymuyorsa (f=1 ya da herkese açık) kitap yerinde yenilenir, okur aynı sayfada kalır
     d.addEventListener("alacam-toptan",function(e){if(e.detail&&e.detail.tur==="duzen")duzenYenile(80)});
     if(TEST==="iskelet")return;
   }

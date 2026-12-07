@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="sepet.css">
 <link rel="stylesheet" href="toptan.css">
 <script>(function(){var q=location.search,c=document.documentElement.classList;c.add("k-bekliyor");if(/[?&]gomulu=1(&|$)/.test(q))c.add("gm");if(/[?&]yazdir=1(&|$)/.test(q))c.add("yz");window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})})()</script>
-<script>/* bayi girişi (toptan.js): oturum çerezi (alacam_t) varsa fiyat sütunlu düzen (f=1) istenir; girişten dönüşteki #toptan=… adresten
+<script>/* firma girişi (toptan.js): oturum çerezi (alacam_t) varsa fiyat sütunlu düzen (f=1) istenir; girişten dönüşteki #toptan=… adresten
    silinir, okurun girişten önceki yeri (#sN) geri konur. Baskıda yok. Gömülü kipte (çerez gönderilmez) işaret sekmenin oturum deposundadır. */
 (function(){var W=window,q=location.search,c=document.documentElement.classList;if(/[?&]yazdir=1(&|$)/.test(q))return;
 var t=false;if(/[?&]gomulu=1(&|$)/.test(q)){try{t=sessionStorage.getItem("alacam-toptan-f")==="1"}catch(e){}}else t=/(?:^|;\s*)alacam_t=1(?:;|$)/.test(document.cookie);

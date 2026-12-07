@@ -2,7 +2,7 @@
    İlke: bağlantı varken her şey her zaman ağdan gelir (katalog canlıdır, eski sayfa gösterilmez); yalnız ağ yanıt vermezse
    en son başarılı kopya kullanılır. Ürün görselleri (Shopify CDN, adresleri sürümlüdür) önce önbellekten gelir.
    Yalnız aşağıdaki istekler ele alınır; geri kalan her şey (PDF, /api/durum, /api/katalog?p=veri …) tarayıcıya bırakılır.
-   Bayi girişi: /api/toptan ve /toptan/ altındaki istekler hiç ele alınmaz (kişiye özel; doğrudan ağa gider, önbelleğe girmez).
+   Firma girişi: /api/toptan ve /toptan/ altındaki istekler hiç ele alınmaz (kişiye özel; doğrudan ağa gider, önbelleğe girmez).
    Fiyat sütunlu düzen (?f=1) fiyat taşımaz; herkese açık düzen gibi ele alınır, adresi farklı olduğu için ayrı kayıttır.
    Sürümü değiştirmek eski önbellekleri siler. */
 var SURUM = "alacam-1", KABUK = SURUM + "-kabuk", GORSEL = SURUM + "-gorsel", GORSEL_SINIR = 900;
