@@ -1,10 +1,10 @@
 {
  "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-06T15:31:05",
-  "aday": 1290,
+  "zaman": "2026-12-07T11:49:21",
+  "aday": 1292,
   "gecen": 912,
-  "elenen": 378,
+  "elenen": 380,
   "esik": {
    "beyaz_kanal": 247,
    "kenar_halkasi": 0.06,
@@ -15,7 +15,7 @@
     0.72
    ]
   },
-  "sure_sn": 0.0
+  "sure_sn": 0.2
  },
  "kapak": [
   {
@@ -6828,6 +6828,16 @@
    "handle": "ceyah-filiz-tepe-gold-cay-5-kg",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ceyhan-filiz-tepe-gold-cay-siyah-paket-5-kg.png?v=1795971475",
    "neden": "kenar beyaz değil 0.85; kenar dokulu 53.1"
+  },
+  {
+   "handle": "monin-sos-ve-pure-pompasi-15-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-sos-ve-pure-pompasi-15-ml-1.jpg?v=1795970922",
+   "neden": "ürün çok küçük 0.05"
+  },
+  {
+   "handle": "monin-surup-pompasi-10-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-surup-pompasi-10-ml-1.jpg?v=1795970923",
+   "neden": "ürün çok küçük 0.03"
   }
  ]
 }

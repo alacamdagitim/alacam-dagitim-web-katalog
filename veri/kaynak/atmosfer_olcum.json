@@ -7156,6 +7156,15 @@
 "renk": 0.009,
 "oran": 1.0
 },
+"https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-sos-ve-pure-pompasi-15-ml-2.jpg?v=1795970928": {
+"puan": 0.59,
+"gecti": false,
+"kenar_beyaz": 1.0,
+"dolu": 0.05,
+"doku": 0.1,
+"renk": 0.001,
+"oran": 1.0
+},
 "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-speculoos-biskuvi-surubu-700-ml-2.jpg?v=1795970973": {
 "puan": 24.29,
 "gecti": false,
@@ -7172,6 +7181,24 @@
 "dolu": 0.234,
 "doku": 17.5,
 "renk": 0.055,
+"oran": 1.0
+},
+"https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-surup-pompasi-10-ml-2.jpg?v=1795970975": {
+"puan": 4.72,
+"gecti": false,
+"kenar_beyaz": 1.0,
+"dolu": 0.332,
+"doku": 0.3,
+"renk": 0.02,
+"oran": 1.0
+},
+"https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-surup-pompasi-10-ml-3.jpg?v=1795970935": {
+"puan": 1.25,
+"gecti": false,
+"kenar_beyaz": 1.0,
+"dolu": 0.103,
+"doku": 0.0,
+"renk": 0.004,
 "oran": 1.0
 },
 "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-tarcin-surubu-700-ml-2.jpg?v=1795970968": {
