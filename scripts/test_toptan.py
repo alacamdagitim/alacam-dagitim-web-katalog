@@ -166,7 +166,7 @@ class SahteMagaza:
         self.taslaklar, self.sirket_kayitlari, self.atamalar = [], [], []
         self.adres_reddi = self.varyant_reddi = self.telefon_reddi = False   # draftOrderCreate userErrors (girişsiz talep)
         self.musteri_kayitlari = []     # customerCreate girdileri
-        self.musteri_telefon_reddi = self.musteri_belirsiz = self.arama_bos = False
+        self.musteri_telefon_reddi = self.musteri_adres_reddi = self.musteri_belirsiz = self.arama_bos = False
         self.cagrilar = []
         self.yazma_belirsiz = None      # None | "olustu" | "olusmadi"
         self.kodlar = {}                # Customer Account yetki kodu -> (müşteri, meydan okuma)
@@ -298,8 +298,10 @@ class SahteMagaza:
                 raise ShopifyHatasi("access_denied", "", ["ACCESS_DENIED: write_customers"])
             g = deg["input"]
             assert "emailMarketingConsent" not in g and "smsMarketingConsent" not in g
-            if self.musteri_telefon_reddi and (g.get("phone") or g.get("addresses")):
+            if self.musteri_telefon_reddi and (g.get("phone") or any(a.get("phone") for a in g.get("addresses") or [])):
                 return {"customerCreate": {"customer": None, "userErrors": [{"field": ["phone"], "message": "gizli-ayrinti"}]}}
+            if self.musteri_adres_reddi and g.get("addresses"):
+                return {"customerCreate": {"customer": None, "userErrors": [{"field": ["addresses"], "message": "gizli-ayrinti"}]}}
             if any(m["eposta"] == g["email"] for m in self.musteriler.values()):
                 return {"customerCreate": {"customer": None, "userErrors": [{"field": ["email"], "message": "gizli-ayrinti"}]}}
             no = str(501 + len(self.musteri_kayitlari))
@@ -1127,7 +1129,7 @@ class Misafir(Taban):
                                                 "firstName": "Can", "lastName": "Yeni", "phone": "+905321112233"})
         self.assertEqual(g["billingAddress"], g["shippingAddress"])
         self.assertEqual((g["phone"], g["localizedFields"]), ("+905321112233", [{"key": "TAX_CREDENTIAL_TR", "value": "1234567890"}]))
-        for parca in ("Firma: Yeni Kafe", "Yetkili: Can Yeni", "satin.alma@yenikafe.example (DOĞRULANMADI", "Telefon: 0532 111 22 33",
+        for parca in ("Firma: Yeni Kafe", "Yetkili: Can Yeni", "satin.alma@yenikafe.example (DOĞRULANMADI", "Telefon: +905321112233",
                       "Vergi no: 1234567890", "Vergi dairesi: Kadıköy", "İlçe / İl: Kadıköy / İstanbul", "Sabah teslim",
                       "- 3 × Eski Bardak (ESK1)", "Talep kodu: " + UUID, "toptan katalog uygulanmadı"):
             self.assertIn(parca, g["note"], parca)
@@ -1196,7 +1198,7 @@ class Misafir(Taban):
         g = self.m.taslaklar[0]["girdi"]
         self.assertTrue("phone" not in g and "localizedFields" not in g and "phone" not in g["shippingAddress"])
         self.assertEqual((g["email"], g["shippingAddress"]["company"]), ("satin.alma@yenikafe.example", "Yeni Kafe"))
-        self.assertIn("Telefon: 0532 111 22 33", g["note"])
+        self.assertIn("Telefon: +905321112233", g["note"])
         self.assertEqual(self.m.sayi("ToptanTaslak"), 2)
 
     # --- müşteri kaydı (sahip: "otomatik şekilde yeni müşteri olarak eklenebilirdi ... telefon telefona isim isime")
@@ -1241,7 +1243,7 @@ class Misafir(Taban):
             g = self.m.taslaklar[-1]["girdi"]
             self.assertEqual(g["purchasingEntity"], {"customerId": gid("Customer", 101)})
             self.assertNotIn("purchasingCompany", g["purchasingEntity"])
-            for parca in ("Yetkili: Can Yeni", "Telefon: 0532 111 22 33", "kayıtlı müşteriye bağlandı", "DEĞİŞTİRİLMEDİ"):
+            for parca in ("Yetkili: Can Yeni", "Telefon: +905321112233", "kayıtlı müşteriye bağlandı", "DEĞİŞTİRİLMEDİ"):
                 self.assertIn(parca, g["note"], parca)
         self.assertEqual(self.m.sayi("ToptanMusteri"), 0)
 
@@ -1249,13 +1251,40 @@ class Misafir(Taban):
         self._yetkili()
         self.m.musteri_telefon_reddi = True
         self.assertEqual(Tarayici().post("talep", self.IYI).durum, 201)
-        m = self.m.musteri_kayitlari[0]
-        self.assertTrue("phone" not in m and "addresses" not in m)
-        self.assertEqual((m["firstName"], m["email"]), ("Can", "satin.alma@yenikafe.example"))
+        m = self.m.musteri_kayitlari[0]                                               # telefonsuz, adres kartta
+        self.assertTrue("phone" not in m and "phone" not in m["addresses"][0])
+        self.assertEqual((m["firstName"], m["email"], m["addresses"][0]["company"]), ("Can", "satin.alma@yenikafe.example", "Yeni Kafe"))
         g = self.m.taslaklar[0]["girdi"]
         self.assertEqual(g["purchasingEntity"], {"customerId": gid("Customer", 501)})
-        for parca in ("Telefon: 0532 111 22 33", "Adres: Moda Cd. 1, Kat 2", "yalnız ad ve e-posta"):
+        self.assertEqual(g["shippingAddress"]["phone"], "+905321112233")              # taslağın adresinde telefon durur
+        for parca in ("Telefon: +905321112233", "Adres: Moda Cd. 1, Kat 2", "TELEFON karta yazılamadı"):
             self.assertIn(parca, g["note"], parca)
+        self.m.musteri_adres_reddi = True                                             # adres de reddedilirse: yalnız ad + e-posta
+        self.assertEqual(Tarayici().post("talep", dict(self.IYI, talep=UUID[:-1] + "3", eposta="iki@yenikafe.example")).durum, 201)
+        m = self.m.musteri_kayitlari[1]
+        self.assertTrue("phone" not in m and "addresses" not in m)
+        self.assertIn("yalnız ad ve e-posta", self.m.taslaklar[1]["girdi"]["note"])
+
+    def test_telefon_ulke_kodu(self):
+        """Sahip: "ülke kodu bilgisini de ekle ki tam geçsin müşteriye". Numara her yere +<ülke kodu><numara> olarak gider."""
+        self._yetkili()
+        t = Tarayici()
+        for i, (tel, ulke, tam) in enumerate((("532 111 22 33", "90", "+905321112233"), ("0532 111 22 33", "90", "+905321112233"),
+                                              ("(0212) 555-00-00", "90", "+902125550000"), ("0151 23456789", "49", "+4915123456789"),
+                                              ("+971 50 123 4567", "90", "+971501234567"), ("0090 532 111 22 33", "", "+905321112233"),
+                                              ("0532 111 22 33", None, "+905321112233"))):       # None: ülke kodu göndermeyen eski sayfa
+            koruma.sinir = koruma.Sinirlayici()
+            govde = dict(self.IYI, talep=UUID[:-1] + str(i), eposta="m%d@yenikafe.example" % i, telefon=tel)
+            if ulke is not None:
+                govde["telefon_ulke"] = ulke
+            self.assertEqual(t.post("talep", govde).durum, 201, tel)
+            m, g = self.m.musteri_kayitlari[-1], self.m.taslaklar[-1]["girdi"]
+            self.assertEqual((m["phone"], m["addresses"][0]["phone"], g["phone"], g["shippingAddress"]["phone"]), (tam,) * 4, tel)
+        for tel, ulke in (("532 111 22", "90"), ("1112223344", "90"), ("5321112233", ""), ("532 111 22 33", "abc"),
+                          ("532 111 22 33", 90), ("12345", "49")):
+            h = t.post("talep", dict(self.IYI, telefon=tel, telefon_ulke=ulke))
+            self.assertEqual((h.durum, h.json()["kod"]), (400, "gecersiz"), (tel, ulke))
+            self.assertIn("telefon", h.json()["alanlar"], (tel, ulke))
 
     def test_arama_gecikirse_eposta_tekildir(self):
         self._yetkili()

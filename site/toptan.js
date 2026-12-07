@@ -406,18 +406,25 @@ function cikis(b){
 }
 
 /* ---- başvuru formu (durum "tanimsiz") ----
-   İL: 81 ilin sabit listesi (plaka sırası; formda A–Z). TUR: işletme türleri (sabit liste). */
+   İL: 81 ilin sabit listesi (plaka sırası; formda A–Z). TUR: işletme türleri (sabit liste).
+   ULKE: telefonun ülke kodu (sabit liste; ilk sıra Türkiye, ötekiler A–Z). Sunucu numarayı +<kod><numara> biçimine çevirir;
+   listede olmayan ülke için "Diğer" seçilir ve numara + ile başlayarak yazılır. */
 var IL=["Adana","Adıyaman","Afyonkarahisar","Ağrı","Amasya","Ankara","Antalya","Artvin","Aydın","Balıkesir","Bilecik","Bingöl","Bitlis","Bolu","Burdur","Bursa",
   "Çanakkale","Çankırı","Çorum","Denizli","Diyarbakır","Edirne","Elazığ","Erzincan","Erzurum","Eskişehir","Gaziantep","Giresun","Gümüşhane","Hakkâri","Hatay",
   "Isparta","Mersin","İstanbul","İzmir","Kars","Kastamonu","Kayseri","Kırklareli","Kırşehir","Kocaeli","Konya","Kütahya","Malatya","Manisa","Kahramanmaraş",
   "Mardin","Muğla","Muş","Nevşehir","Niğde","Ordu","Rize","Sakarya","Samsun","Siirt","Sinop","Sivas","Tekirdağ","Tokat","Trabzon","Tunceli","Şanlıurfa","Uşak",
   "Van","Yozgat","Zonguldak","Aksaray","Bayburt","Karaman","Kırıkkale","Batman","Şırnak","Bartın","Ardahan","Iğdır","Yalova","Karabük","Kilis","Osmaniye","Düzce"];
 var TUR=["Kafe","Restoran","Otel","Pastane / Fırın","Bar","Market","Catering","Bayi / Toptancı","Diğer"];
+var ULKE=[["90","Türkiye"],["1","ABD / Kanada"],["49","Almanya"],["43","Avusturya"],["994","Azerbaycan"],["971","BAE"],["32","Belçika"],
+  ["44","Birleşik Krallık"],["359","Bulgaristan"],["33","Fransa"],["995","Gürcistan"],["31","Hollanda"],["964","Irak"],["98","İran"],
+  ["34","İspanya"],["41","İsviçre"],["39","İtalya"],["974","Katar"],["965","Kuveyt"],["218","Libya"],["961","Lübnan"],["20","Mısır"],
+  ["998","Özbekistan"],["40","Romanya"],["7","Rusya / Kazakistan"],["966","Suudi Arabistan"],["993","Türkmenistan"],["380","Ukrayna"],
+  ["962","Ürdün"],["30","Yunanistan"]];
 var ALANLAR=[   // ad, etiket, zorunlu, tür, ek öznitelikler, geniş
   ["firma","Firma adı",1,"text",'autocomplete="organization" maxlength="200"',1],
   ["ad","Ad",1,"text",'autocomplete="given-name" maxlength="100"'],
   ["soyad","Soyad",1,"text",'autocomplete="family-name" maxlength="100"'],
-  ["telefon","Telefon",1,"tel",'autocomplete="tel" inputmode="tel" maxlength="20" pattern="[0-9 +\\(\\)\\-]{10,20}"'],
+  ["telefon","Telefon",1,"tel",'autocomplete="tel" inputmode="tel" maxlength="20" pattern="[0-9 +\\(\\)\\-]{6,20}"'],
   ["isletme_turu","İşletme türü",0,"select"],
   ["vergi_dairesi","Vergi dairesi",0,"text",'maxlength="100"'],
   ["vergi_no","Vergi no / TCKN",1,"text",'inputmode="numeric" maxlength="11" pattern="[0-9]{10,11}" title="10 haneli vergi numarası ya da 11 haneli TCKN"'],
@@ -471,6 +478,11 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
       g='<select id="'+id+'" name="'+ad+'"'+zor+' aria-describedby="'+id+'-h"><option value="">Seçin</option>'+s.map(function(x){return'<option'+(x===v?" selected":"")+">"+esc(x)+"</option>"}).join("")+"</select>";
     }else if(a[3]==="textarea")g='<textarea id="'+id+'" name="'+ad+'"'+zor+" "+ek+' aria-describedby="'+id+'-h">'+esc(v)+"</textarea>";
     else g='<input id="'+id+'" name="'+ad+'" type="'+a[3]+'" value="'+esc(v)+'"'+zor+" "+ek+' aria-describedby="'+id+'-h">';
+    if(ad==="telefon"){   // ülke kodu + numara: müşteri kaydına +90… biçiminde tam geçsin
+      var uk=t.telefon_ulke==null?"90":String(t.telefon_ulke);
+      g='<div class="t-tel"><select id="t-f-telefon_ulke" name="telefon_ulke" aria-label="Ülke kodu">'+ULKE.map(function(x){return'<option value="'+x[0]+'"'+(x[0]===uk?" selected":"")+">+"+x[0]+" "+esc(x[1])+"</option>"}).join("")+
+        '<option value=""'+(uk===""?" selected":"")+">Diğer (numarayı + ile yazın)</option></select>"+g+"</div>";
+    }
     return'<div class="t-alan'+(a[5]?" t-alan--genis":"")+'"><label for="'+id+'">'+esc(a[1])+(a[2]?'<span class="t-zor" aria-hidden="true">*</span>':"")+"</label>"+g+'<p class="t-alan-hata" id="'+id+'-h"></p></div>';
   }).join("");
   var f=kutuAc("t-basvuru","t-f-bas",
@@ -490,6 +502,7 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
   form.addEventListener("input",function(e){
     var x=oku();
     alanlar.forEach(function(a){x[a[0]]=form.elements[a[0]].value});
+    x.telefon_ulke=form.elements.telefon_ulke.value;
     if(form.elements.liste)x.liste_yok=!form.elements.liste.checked;
     yaz(x);
     var t2=e.target;if(t2&&t2.getAttribute("aria-invalid")==="true"){t2.removeAttribute("aria-invalid");var p=d.getElementById(t2.id+"-h");if(p)p.textContent=""}
@@ -503,6 +516,7 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
     var k=oku(),g={};
     alanlar.forEach(function(a){g[a[0]]=form.elements[a[0]].value.trim()});
     g.vergi_no=g.vergi_no.replace(/\D/g,"");
+    g.telefon_ulke=form.elements.telefon_ulke.value;
     g.web=form.elements.web.value;
     if(tp){
       var kl=talepKalemleri();

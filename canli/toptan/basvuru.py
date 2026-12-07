@@ -50,9 +50,19 @@ def alanlari_coz(govde, tuzak_iletisi="Başvuru gönderilemedi. Sayfayı yeniley
         else:
             hatalar["vergi_no"] = "10 ya da 11 rakam olmalı"
     if d.get("telefon") is not None:
+        ulke = govde.get("telefon_ulke")
+        ulke = "90" if ulke is None else (ulke.strip().lstrip("+") if isinstance(ulke, str) else "?")   # eski sayfa: Türkiye
         rakam = re.sub(r"\D", "", d["telefon"])
-        if not re.fullmatch(r"\+?[\d\s().-]+", d["telefon"]) or not 10 <= len(rakam) <= 15:
+        if not re.fullmatch(r"\+?[\d\s().-]+", d["telefon"]) or not 6 <= len(rakam) <= 15:
             hatalar["telefon"] = "geçerli bir telefon numarası girin"
+        elif ulke and not re.fullmatch(r"[1-9]\d{0,3}", ulke):
+            hatalar["telefon"] = "ülke kodunu seçin"
+        else:
+            tam, hata = tel_coz(d["telefon"], ulke)
+            if hata:
+                hatalar["telefon"] = hata
+            else:
+                d["telefon"] = tam             # buradan sonra her yerde +<ülke kodu><numara> (Shopify'ın beklediği biçim)
     if d.get("posta_kodu") is not None:
         pk = re.sub(r"\s", "", d["posta_kodu"])
         if re.fullmatch(r"\d{5}", pk):
@@ -77,14 +87,34 @@ def alanlari_coz(govde, tuzak_iletisi="Başvuru gönderilemedi. Sayfayı yeniley
     return d, hatalar
 
 
+def tel_coz(tel, ulke="90"):
+    """Formdaki numara + ülke kodu -> ("+<ülke kodu><numara>", None) | (None, hata iletisi).
+    Numara + ya da 00 ile başlıyorsa ülke kodu numaranın içindedir (seçim yok sayılır); yoksa baştaki 0'lar atılır ve seçilen
+    kod eklenir. Türkiye (+90) numarası alan koduyla 10 hane olmalıdır (2, 3, 4: sabit hat; 5: cep; 8: 850 vb.)."""
+    t = (tel or "").strip()
+    r = re.sub(r"\D", "", t)
+    if t.startswith("+"):
+        tam = r
+    elif r.startswith("00"):
+        tam = r[2:]
+    elif not ulke:
+        return None, "ülke kodunu seçin ya da numarayı + ile başlayarak yazın"
+    else:
+        r = r.lstrip("0")
+        if ulke == "90" and len(r) == 12 and r.startswith("90"):     # "90 532 …" (artısız yazılmış ülke kodu)
+            r = r[2:]
+        tam = ulke + r
+    if tam.startswith("90"):
+        if not re.fullmatch(r"90[2-58]\d{9}", tam):
+            return None, "alan koduyla 10 haneli numara yazın (ör. 532 123 45 67)"
+    elif not re.fullmatch(r"[1-9]\d{7,14}", tam):
+        return None, "geçerli bir telefon numarası girin"
+    return "+" + tam, None
+
+
 def tel_e164(tel):
-    """Türkiye numarasını Shopify'ın beklediği +90… biçimine çevirir; çevrilemezse '+' ile rakamlar."""
-    r = re.sub(r"\D", "", tel or "")
-    if len(r) == 11 and r.startswith("0"):
-        r = "90" + r[1:]
-    elif len(r) == 10 and r[0] in "2345":
-        r = "90" + r
-    return "+" + r
+    """Doğrulanmış alan zaten +… biçimindedir (alanlari_coz); değilse Türkiye numarası sayılır."""
+    return tel_coz(tel)[0] or "+" + re.sub(r"\D", "", tel or "")
 
 
 DOGRULANMADI = "E-posta doğrulanmadı"      # Shopify etiketi: kayıt yalnız e-posta yazılarak açılan oturumdan geldi

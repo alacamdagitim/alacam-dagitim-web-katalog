@@ -63,6 +63,9 @@ html.t-yer:not(.t-var) .k-bos{min-width:44px}
 .t-alan textarea{height:auto;min-height:64px;padding:9px 10px;line-height:1.4;resize:vertical}
 .t-alan input:focus,.t-alan select:focus,.t-alan textarea:focus{outline:2px solid #FEC61F;outline-offset:0;box-shadow:inset 0 0 0 1px #16181D}
 .t-alan [aria-invalid="true"]{border-color:#9A4A2A;box-shadow:inset 0 0 0 1px #9A4A2A}
+.t-tel{display:flex;gap:8px;min-width:0}                     /* telefon: ülke kodu + numara */
+.t-tel select{flex:none;width:8.5em}
+.t-tel input{flex:1 1 0}
 .t-alan-hata{margin:0!important;font:500 12.5px/1.35 var(--fb,system-ui);color:#9A4A2A}
 .t-alan-hata:empty{display:none}
 .t-zor{margin-left:2px;color:#9A4A2A}

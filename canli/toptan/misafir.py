@@ -52,7 +52,7 @@ def dogrula(govde):
 def notu(d, kalemler, musteri=None, kip=2):
     """Taslağın notu. Bilgiler yeni açılan müşteri kartına ve taslağın alanlarına yazıldıysa (kartta) ad, e-posta, telefon
     ve adres notta yinelenmez; alanı olmayanlar (firma, işletme türü, vergi dairesi, müşteri notu) hep notta kalır."""
-    kartta = bool(musteri and musteri["yeni"] and musteri["tam"] and kip == 0)
+    kartta = bool(musteri and musteri["yeni"] and musteri["kip"] == 0 and kip == 0)
     s = ["Dijital Katalog sipariş talebi · firma girişi yapılmadan gönderildi", "", "Firma: %s" % d["firma"]]
     if not kartta:
         s += ["Yetkili: %s %s" % (d["ad"], d["soyad"]),
@@ -69,7 +69,9 @@ def notu(d, kalemler, musteri=None, kip=2):
         s.append("Müşteri kaydı: %s" % (
             "bu e-postayla müşteri kaydı var; taslağa bağlanamadı." if kip == 2 else
             "yeni açıldı; ad, e-posta, telefon ve adres müşteri kartında (e-posta doğrulanmadı)." if kartta else
-            "yeni açıldı (kartta yalnız ad ve e-posta var; telefon ya da adres karta yazılamadı)." if musteri["yeni"] else
+            "yeni açıldı; ad, e-posta ve adres kartta, TELEFON karta yazılamadı (Shopify numarayı kabul etmedi ya da "
+            "numara başka bir müşteride kayıtlı)." if musteri["yeni"] and musteri["kip"] == 1 else
+            "yeni açıldı (kartta yalnız ad ve e-posta var; telefon ve adres karta yazılamadı)." if musteri["yeni"] else
             "bu e-postayla kayıtlı müşteriye bağlandı; müşteri kartı DEĞİŞTİRİLMEDİ (e-posta doğrulanmadı)."))
     if d.get("not"):
         s += ["", "Müşteri notu:", d["not"]]
@@ -97,39 +99,42 @@ def _adres(d, telefon=True):
     return adres
 
 
-def musteri_girdisi(d, tam=True):
+def musteri_girdisi(d, kip=0):
     """CustomerInput: ad ada, soyad soyada, e-posta e-postaya, telefon telefona, adres (firma adıyla) adrese.
-    tam=False: Shopify telefonu ya da adresi kabul etmediyse yalnız ad, soyad, e-posta. Pazarlama izni VERİLMEZ."""
+    kip 1: Shopify telefonu kabul etmediyse (geçersiz ya da başka müşteride kayıtlı) telefonsuz, adresli; kip 2: yalnız ad,
+    soyad, e-posta. Pazarlama izni VERİLMEZ."""
     n = ["Dijital Katalog girişsiz sipariş talebiyle açıldı. E-posta doğrulanmadı (forma yazıldı).", "Firma: %s" % d["firma"]]
     for etiket, alan in (("İşletme türü", "isletme_turu"), ("Vergi dairesi", "vergi_dairesi"), ("Vergi no", "vergi_no")):
         if d.get(alan):
             n.append("%s: %s" % (etiket, d[alan]))
     g = {"firstName": d["ad"], "lastName": d["soyad"], "email": d["eposta"], "note": "\n".join(n)[:4500],
          "tags": ["Dijital Katalog", ETIKET, basvuru.DOGRULANMADI]}
-    if tam:
-        g.update(phone=basvuru.tel_e164(d["telefon"]), addresses=[_adres(d)])
+    if kip == 0:
+        g["phone"] = basvuru.tel_e164(d["telefon"])
+    if kip < 2:
+        g["addresses"] = [_adres(d, telefon=kip == 0)]
     return g
 
 
 def _musteri(arka, d, gunluk):
-    """Talebin müşteri kaydı -> {"id", "yeni", "tam"} | None. Siparişi ASLA düşürmez: her hata "müşterisiz devam" demektir.
+    """Talebin müşteri kaydı -> {"id", "yeni", "kip"} | None. Siparişi ASLA düşürmez: her hata "müşterisiz devam" demektir.
     E-posta Shopify'da kayıtlıysa o müşteri kullanılır ve kartı DEĞİŞTİRİLMEZ (e-postayı yazanın o kişi olduğu doğrulanmadı).
     Kayıtlı değilse ve uygulamada write_customers varsa yeni müşteri açılır; yetki yoksa müşterisiz devam edilir."""
     try:
         yetki = arka.yetkiler()
         var = arka.musteri_eposta(d["eposta"]) if "read_customers" in yetki else None
         if var:
-            return {"id": var["id"], "yeni": False, "tam": False}
+            return {"id": var["id"], "yeni": False, "kip": 2}
         if "write_customers" not in yetki:
             return None
-        for tam in (True, False):
+        for kip in (0, 1, 2):
             try:
-                return {"id": arka.musteri_olustur(musteri_girdisi(d, tam)), "yeni": True, "tam": tam}
+                return {"id": arka.musteri_olustur(musteri_girdisi(d, kip)), "yeni": True, "kip": kip}
             except ShopifyHatasi as e:
                 gunluk("talep_musteri_" + str(e.kod), getattr(e, "shopify_iletisi", None))
                 if any("email" in a for a in getattr(e, "alanlar", [])):    # e-posta alınmış: arama dizini gecikmiş olabilir
                     no = arka.musteri_kimlik(d["eposta"])
-                    return {"id": no, "yeni": False, "tam": False} if no else None
+                    return {"id": no, "yeni": False, "kip": 2} if no else None
     except Exception as e:  # noqa: BLE001 — Belirsiz dahil: müşteri açılmış olabilir, e-posta tekil olduğu için ikincisi açılmaz
         gunluk("talep_musteri_" + str(getattr(e, "kod", type(e).__name__)))
     return None
