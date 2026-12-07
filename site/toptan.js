@@ -11,7 +11,8 @@
    göndermez; oturum orada çerezle değil istek başlığıyla (X-Alacam-Oturum) taşınır: değer bellekte ve sekmenin oturum deposunda
    (sessionStorage) durur, sekme kapanınca silinir. İçinde fiyat yoktur. Fiyatlı düzen işareti de aynı depodadır (alacam-toptan-f).
    API: AlacamToptan.acik() · .durum() · .fiyat(v) · .fiyatIste([v]) · .bicim(kuruş) · .birim(f,adet) · .kural(f,adet) · .kuralMetni(f) ·
-        .kademeMetni(f) · .urun(v) · .istek(i,gövde) · .uuid() · .guncelle(v,değerler) · .kdvMetni() · .girisAc() · .basvuruAc() · .bildir(metin)
+        .kademeMetni(f) · .urun(v) · .istek(i,gövde) · .uuid() · .guncelle(v,değerler) · .kdvMetni() · .girisAc() · .basvuruAc() · .bildir(metin) ·
+        .talepAcik() · .talepAc(odak dönüşü): girişsiz sipariş talebi (firma bilgisi formu; sunucu ?i=talep, yanıtta fiyat yok)
    Olay: document > "alacam-toptan" (detail.tur: "durum" | "fiyat" | "duzen") */
 (function(){
 "use strict";
@@ -426,18 +427,44 @@ var ALANLAR=[   // ad, etiket, zorunlu, tür, ek öznitelikler, geniş
   ["posta_kodu","Posta kodu",0,"text",'autocomplete="postal-code" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" title="5 haneli posta kodu"'],
   ["not","Not",0,"textarea",'maxlength="500" rows="2"',1]
 ];
-function taslakOku(){var s=oturumluk();try{var v=JSON.parse(s&&s.getItem(TASLAK)||"{}");return v&&typeof v==="object"?v:{}}catch(e){return{}}}
-function taslakYaz(v){var s=oturumluk();try{if(s)s.setItem(TASLAK,JSON.stringify(v))}catch(e){}}
 function listeOzeti(){
   var L=W.AlacamSiparis&&W.AlacamSiparis.liste?W.AlacamSiparis.liste():[];
   return L.slice(0,50).map(function(x){return{ad:[x.aile,x.ad].filter(Boolean).join(" · ").slice(0,200),kod:String(x.kod||"").slice(0,60),adet:x.adet}});
 }
+/* Girişsiz sipariş talebi: listedeki ürünler. Varyant kimliği olanlar (v) kalem olur (aynı varyant birleşir), kimliksiz eski
+   kayıtlar ad / kod / adet olarak gider (sunucu taslağa 0 TL'lik özel satır yazar). Fiyat yoktur. */
+var TALEP_TASLAK="alacam-talep-taslak",TALEP_SINIR=50,TALEP_ACIK=false;
+function talepKalemleri(){
+  var L=W.AlacamSiparis&&W.AlacamSiparis.liste?W.AlacamSiparis.liste():[],k=[],yer={},l=[];
+  L.forEach(function(x){
+    var adet=Math.max(1,parseInt(x.adet,10)||1),v=/^[1-9]\d{0,19}$/.test(String(x.v||""))?String(x.v):"";
+    if(!v){l.push({ad:[x.aile,x.ad].filter(Boolean).join(" · ").slice(0,200),kod:String(x.kod||"").slice(0,60),adet:adet});return}
+    if(v in yer){k[yer[v]].adet+=adet;return}
+    yer[v]=k.length;k.push({v:v,adet:adet});
+  });
+  return{k:k,l:l,n:L.length};
+}
+function talepAc(donus){   // sipariş listesi panelinden (site/sepet.js): firma bilgileri + liste -> Shopify'da taslak sipariş
+  if(!TALEP_ACIK)return;
+  var g=talepKalemleri();
+  if(!g.n){bildir("Sipariş listeniz boş.");return}
+  if(g.k.length>TALEP_SINIR||g.l.length>TALEP_SINIR){bildir("Bir talepte en çok "+TALEP_SINIR+" ürün gönderilebilir. Listenizi azaltıp yeniden deneyin.");return}
+  formAc(true,donus);
+}
 function basvuruAc(){
   if(!D.giris)return girisAc();
-  var t=taslakOku(),liste=listeOzeti();
-  if(!t.talep){t.talep=uuid();taslakYaz(t)}
+  formAc(false);
+}
+function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan başvurusu (alanlar ortak, talepte e-posta da yazılır)
+  var DEPO=tp?TALEP_TASLAK:TASLAK,UC=tp?"talep":"basvuru",GONDER=tp?"Siparişi gönder":"Onaya gönder";
+  function oku(){var s=oturumluk();try{var v=JSON.parse(s&&s.getItem(DEPO)||"{}");return v&&typeof v==="object"?v:{}}catch(e){return{}}}
+  function yaz(v){var s=oturumluk();try{if(s)s.setItem(DEPO,JSON.stringify(v))}catch(e){}}
+  var t=oku(),liste=tp?[]:listeOzeti(),kal=tp?talepKalemleri():null;
+  if(!t.talep){t.talep=uuid();yaz(t)}
+  if(tp&&!t.eposta&&D.giris&&D.eposta)t.eposta=D.eposta;
+  var alanlar=tp?ALANLAR.slice(0,3).concat([["eposta","E-posta",1,"email",'autocomplete="email" inputmode="email" spellcheck="false" maxlength="254"']],ALANLAR.slice(3)):ALANLAR;
   var sirali=IL.slice().sort(function(a,b){return a.localeCompare(b,"tr")});
-  var h=ALANLAR.map(function(a){
+  var h=alanlar.map(function(a){
     var ad=a[0],id="t-f-"+ad,v=t[ad]||"",zor=a[2]?' required aria-required="true"':"",ek=a[4]||"",g;
     if(a[3]==="select"){
       var s=ad==="il"?sirali:TUR;
@@ -447,22 +474,24 @@ function basvuruAc(){
     return'<div class="t-alan'+(a[5]?" t-alan--genis":"")+'"><label for="'+id+'">'+esc(a[1])+(a[2]?'<span class="t-zor" aria-hidden="true">*</span>':"")+"</label>"+g+'<p class="t-alan-hata" id="'+id+'-h"></p></div>';
   }).join("");
   var f=kutuAc("t-basvuru","t-f-bas",
-    '<header class="t-b-ust"><h2 id="t-f-bas">Firma başvurusu</h2><button type="button" class="t-kapat" data-t-kapat>Kapat</button></header>'+
+    '<header class="t-b-ust"><h2 id="t-f-bas">'+(tp?"Sipariş talebi":"Firma başvurusu")+'</h2><button type="button" class="t-kapat" data-t-kapat>Kapat</button></header>'+
     '<form class="t-form t-b-form"><div class="t-b-ic">'+
-    '<p class="t-ince">Bilgileriniz onaylandığında toptan fiyatlarınız bu e-postayla açılır.</p>'+
-    '<p class="t-eposta"><span>E-posta</span><b>'+esc(D.eposta||"")+"</b></p>"+
+    (tp?'<p class="t-ince">Firma bilgilerinizi yazın; listeniz sipariş talebi olarak bize ulaşır. Fiyat ve stok bilgisiyle size döneriz.</p>'+
+        '<p class="t-eposta"><span>Sipariş listesi</span><b>'+kal.n+" ürün</b></p>"
+       :'<p class="t-ince">Bilgileriniz onaylandığında toptan fiyatlarınız bu e-postayla açılır.</p>'+
+        '<p class="t-eposta"><span>E-posta</span><b>'+esc(D.eposta||"")+"</b></p>")+
     '<div class="t-b-alanlar">'+h+"</div>"+
     '<div class="t-tuzak" aria-hidden="true"><label for="t-f-web">Web sitesi</label><input id="t-f-web" name="web" type="text" tabindex="-1" autocomplete="off"></div>'+
     (liste.length?'<label class="t-kutucuk"><input type="checkbox" name="liste"'+(t.liste_yok?"":" checked")+"><span>Sipariş listemi de ilet ("+liste.length+" ürün)</span></label>":"")+
     '<p class="t-ince t-zor-not"><span aria-hidden="true">*</span> Zorunlu alan</p>'+
     '<p class="t-genel-hata" role="alert"></p></div>'+
-    '<div class="t-b-alt"><button type="submit" class="t-ana">Onaya gönder</button></div></form>',{odak:"#t-f-firma"});
+    '<div class="t-b-alt"><button type="submit" class="t-ana">'+GONDER+"</button></div></form>",{odak:"#t-f-firma",donus:donus});
   var form=f.querySelector("form"),genel=f.querySelector(".t-genel-hata"),gon=f.querySelector(".t-ana"),mesgul=false;
   form.addEventListener("input",function(e){
-    var x=taslakOku();
-    ALANLAR.forEach(function(a){x[a[0]]=form.elements[a[0]].value});
+    var x=oku();
+    alanlar.forEach(function(a){x[a[0]]=form.elements[a[0]].value});
     if(form.elements.liste)x.liste_yok=!form.elements.liste.checked;
-    taslakYaz(x);
+    yaz(x);
     var t2=e.target;if(t2&&t2.getAttribute("aria-invalid")==="true"){t2.removeAttribute("aria-invalid");var p=d.getElementById(t2.id+"-h");if(p)p.textContent=""}
   });
   form.addEventListener("submit",function(e){
@@ -471,32 +500,48 @@ function basvuruAc(){
     [].forEach.call(form.querySelectorAll(".t-alan-hata"),function(p){p.textContent=""});
     [].forEach.call(form.querySelectorAll('[aria-invalid="true"]'),function(x){x.removeAttribute("aria-invalid")});
     if(!form.checkValidity()){form.reportValidity();return}
-    var g={talep:taslakOku().talep||uuid()};
-    ALANLAR.forEach(function(a){g[a[0]]=form.elements[a[0]].value.trim()});
+    var k=oku(),g={};
+    alanlar.forEach(function(a){g[a[0]]=form.elements[a[0]].value.trim()});
     g.vergi_no=g.vergi_no.replace(/\D/g,"");
     g.web=form.elements.web.value;
-    if(form.elements.liste&&form.elements.liste.checked)g.liste=listeOzeti();
+    if(tp){
+      var kl=talepKalemleri();
+      if(!kl.n){genel.textContent="Sipariş listeniz boş.";return}
+      g.kalemler=kl.k;g.liste=kl.l;
+      // aynı içerik aynı talep koduyla gider (bağlantı koparsa yeniden gönderim ikinci taslak oluşturmaz); içerik değiştiyse yeni kod
+      var imza=JSON.stringify([kl.k,kl.l,g.eposta.toLowerCase()]);
+      if(k.imza!==imza||!k.talep){k.talep=uuid();k.imza=imza;yaz(k)}
+    }else if(form.elements.liste&&form.elements.liste.checked)g.liste=listeOzeti();
+    g.talep=k.talep||uuid();
     mesgul=true;gon.disabled=true;gon.textContent="Gönderiliyor…";
-    istek("basvuru",g).then(function(y){
+    istek(UC,g).then(function(y){
+      var v=y.v||{};
       if(y.kod===201||y.kod===200){
-        var s=oturumluk();try{if(s)s.removeItem(TASLAK)}catch(x){}
-        f.querySelector(".t-b-ic").innerHTML='<div class="t-tamam" tabindex="-1"><h3>Başvurunuz bize ulaştı.</h3><p>Onaylandığında bu e-postayla giriş yaptığınızda fiyatlarınız açılır.</p></div>';
-        f.querySelector(".t-b-alt").innerHTML='<button type="button" class="t-ana" data-t-kapat>Kapat</button>';
-        try{f.querySelector(".t-tamam").focus()}catch(x){}
-        duyur("Başvurunuz bize ulaştı");
-        ben();
+        if(tp){var x=oku();delete x.talep;delete x.imza;yaz(x)}   // firma bilgileri sekme açıkken kalır (yeni talepte yeniden yazılmaz)
+        else{var s=oturumluk();try{if(s)s.removeItem(TASLAK)}catch(x2){}}
+        f.querySelector(".t-b-ic").innerHTML=tp
+          ?'<div class="t-tamam" tabindex="-1"><h3>Sipariş talebiniz bize ulaştı'+(v.ad?" · "+esc(v.ad):"")+".</h3><p>Fiyat ve stok bilgisiyle size döneceğiz.</p></div>"
+          :'<div class="t-tamam" tabindex="-1"><h3>Başvurunuz bize ulaştı.</h3><p>Onaylandığında bu e-postayla giriş yaptığınızda fiyatlarınız açılır.</p></div>';
+        f.querySelector(".t-b-alt").innerHTML=tp
+          ?'<button type="button" class="t-ana t-liste-temizle">Listeyi temizle</button><button type="button" class="t-ikinci" data-t-kapat>Listeyi koru</button>'
+          :'<button type="button" class="t-ana" data-t-kapat>Kapat</button>';
+        var lt=f.querySelector(".t-liste-temizle");
+        if(lt)lt.addEventListener("click",function(){if(W.AlacamSiparis&&W.AlacamSiparis.temizle)W.AlacamSiparis.temizle();kutuKapat()});
+        try{f.querySelector(".t-tamam").focus()}catch(x3){}
+        duyur(tp?"Sipariş talebiniz bize ulaştı":"Başvurunuz bize ulaştı");
+        if(!tp)ben();
         return;
       }
-      var a=y.v&&y.v.alanlar,ilk=null;
-      if(a&&typeof a==="object")Object.keys(a).forEach(function(k){
-        var x=form.elements[k],p=d.getElementById("t-f-"+k+"-h");
-        if(x&&p){x.setAttribute("aria-invalid","true");p.textContent=String(a[k]);if(!ilk)ilk=x}
+      var a=v.alanlar,ilk=null;
+      if(a&&typeof a==="object")Object.keys(a).forEach(function(k2){
+        var x=form.elements[k2],p=d.getElementById("t-f-"+k2+"-h");
+        if(x&&p){x.setAttribute("aria-invalid","true");p.textContent=String(a[k2]);if(!ilk)ilk=x}
       });
-      if(y.kod===401){genel.textContent="Oturumunuz kapanmış. Yeniden giriş yapın; yazdıklarınız saklı.";return}
-      genel.textContent=(y.v&&y.v.ileti)||"Başvuru gönderilemedi. Biraz sonra yeniden deneyin.";
-      if(ilk){try{ilk.focus()}catch(x){}}
-    },function(){genel.textContent="Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden deneyin."}).then(function(){
-      mesgul=false;if(d.contains(gon)&&gon.classList.contains("t-ana")&&gon.closest("form")){gon.disabled=false;gon.textContent="Onaya gönder"}
+      if(!tp&&y.kod===401){genel.textContent="Oturumunuz kapanmış. Yeniden giriş yapın; yazdıklarınız saklı.";return}
+      genel.textContent=v.ileti||(tp?"Sipariş gönderilemedi. Biraz sonra yeniden deneyin.":"Başvuru gönderilemedi. Biraz sonra yeniden deneyin.");
+      if(ilk){try{ilk.focus()}catch(x4){}}
+    },function(){genel.textContent=tp?"Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden gönderebilirsiniz, aynı talep ikinci kez oluşturulmaz.":"Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden deneyin."}).then(function(){
+      mesgul=false;if(d.contains(gon)&&gon.classList.contains("t-ana")&&gon.closest("form")){gon.disabled=false;gon.textContent=GONDER}
     });
   });
 }
@@ -543,11 +588,12 @@ var ilkKez=true;
 function ben(){
   return istek("ben").then(function(y){
     var v=y.v;
+    TALEP_ACIK=y.kod===200&&v.talep===true;   // girişsiz sipariş talebi: giriş kurulu olmasa da açık olabilir
     if(y.kod!==200||v.hazir!==true){D={hazir:false,giris:false}}
     else if(v.giris!==true){D={hazir:true,giris:false,kip:v.kip}}
     else{D=v;D.hazir=true;D.giris=true}
     if(GM&&D.hazir&&D.kip!=="eposta")D={hazir:false,giris:false};   // çerçevede yalnız e-postayla giriş çalışır (Shopify'ın giriş sayfası çerçevede açılmaz)
-  },function(){D={hazir:false,giris:false}}).then(function(){
+  },function(){D={hazir:false,giris:false};TALEP_ACIK=false}).then(function(){
     var ls=yerel();try{if(ls){if(D.hazir)ls.setItem(IPUCU,"1");else ls.removeItem(IPUCU)}}catch(e){}
     if(!D.hazir)de.classList.remove("t-yer");
     kontrolCiz();kdvYaz();duzenAyarla();
@@ -564,7 +610,8 @@ W.AlacamToptan={
   fiyat:function(v){v=String(v||"");return v in F?F[v]:undefined},
   fiyatIste:fiyatIste,bicim:bicim,birim:birim,kural:kural,kuralMetni:kuralMetni,kademeMetni:kademeMetni,
   urun:urun,istek:istek,uuid:uuid,guncelle:guncelle,kdvMetni:kdvMetni,
-  girisAc:girisAc,basvuruAc:basvuruAc,bildir:bildir,duyur:duyur,yenile:function(){return ben()}
+  girisAc:girisAc,basvuruAc:basvuruAc,bildir:bildir,duyur:duyur,yenile:function(){return ben()},
+  talepAcik:function(){return TALEP_ACIK},talepAc:talepAc
 };
 function baslat(){
   // çubukta yer: giriş kurulu biliniyorsa (önceki ziyaret) ya da oturum çerezi varsa düğme i=ben yanıtını beklemeden çizilir

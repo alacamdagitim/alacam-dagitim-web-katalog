@@ -101,6 +101,7 @@ html.t-yer:not(.t-var) .k-bos{min-width:44px}
 .t-genel-hata:empty{display:none}
 .t-b-alt{padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid #e2e2de}
 .t-b-alt .t-ana{width:100%}
+.t-b-alt .t-ikinci{display:block;margin:6px auto 0}   /* sipariş talebi sonucu: "Listeyi koru" */
 .t-tamam{padding:18px 0 10px;outline:0}
 .t-tamam h3{margin:0 0 6px;font:700 18px/1.25 var(--fh,system-ui)}
 @media (max-width:560px){.t-b-alanlar{grid-template-columns:minmax(0,1fr)}}

@@ -258,17 +258,25 @@ class DenemeArka:
     def taslak_olustur(self, girdi):
         satirlar = []
         for li in girdi.get("lineItems") or []:
-            v, adet = _kisa(li.get("variantId")), li.get("quantity")
+            adet = li.get("quantity")
+            if not li.get("variantId"):         # özel satır (girişsiz talepte varyantı bilinmeyen ürün)
+                satirlar.append({"v": "özel", "ad": li.get("title"), "sku": None, "adet": adet, "k": 0, "tutar": 0})
+                continue
+            v = _kisa(li.get("variantId"))
             h = self.ham(v) or {}
             k = birim_fiyat(h, adet) if h else None
             satirlar.append({"v": v, "ad": h.get("ad"), "sku": h.get("sku"), "adet": adet, "k": k,
                              "tutar": k * adet if k is not None else None})
-        pc = (girdi.get("purchasingEntity") or {}).get("purchasingCompany") or {}
+        pc = (girdi.get("purchasingEntity") or {}).get("purchasingCompany")
+        if pc:
+            alici = "şirket %s · kişi %s · konum %s" % (_kisa(pc.get("companyId")), _kisa(pc.get("companyContactId")),
+                                                        _kisa(pc.get("companyLocationId")))
+        else:
+            ad = girdi.get("shippingAddress") or {}
+            alici = "şirketsiz (girişsiz talep) · %s · %s" % (girdi.get("email") or "e-posta yok",
+                                                              ", ".join(x for x in (ad.get("company"), ad.get("address1"), ad.get("address2"), ad.get("city")) if x) or "adres yok")
         k = self._ekle({"tur": "Taslak sipariş", "etiketler": girdi.get("tags") or [], "not": girdi.get("note") or "",
-                        "ozellikler": girdi.get("customAttributes") or [], "satirlar": satirlar,
-                        "alici": "şirket %s · kişi %s · konum %s" % (_kisa(pc.get("companyId")),
-                                                                    _kisa(pc.get("companyContactId")),
-                                                                    _kisa(pc.get("companyLocationId")))})
+                        "ozellikler": girdi.get("customAttributes") or [], "satirlar": satirlar, "alici": alici})
         return {"ad": k["ad"]}
 
     def basvuru_var(self, eposta):

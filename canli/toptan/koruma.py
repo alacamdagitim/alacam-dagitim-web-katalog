@@ -120,6 +120,7 @@ _DENETIM = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029\u202a-\u202e
 _DENETIM_TEK = re.compile(r"[\x00-\x1f\x7f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 UUID4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 VARYANT = re.compile(r"^[1-9]\d{0,19}$")
+EPOSTA_KALIBI = r"[^\s@<>\"'\\]{1,64}@[^\s@<>\"'\\]{1,190}\.[^\s@<>\"'\\]{2,}"
 ADET_UST = 2_147_483_647     # Shopify Int (32 bit); JS güvenli tam sayısının da altında
 
 
@@ -205,6 +206,8 @@ KURALLAR = {
                 ("genel", SAAT, 200)],
     "basvuru": [("ip", 10 * DAKIKA, 10), ("ip", GUN, 30), ("oturum", 10 * DAKIKA, 5), ("oturum", GUN, 10),
                 ("genel", SAAT, 60)],
+    # girişsiz sipariş talebi (oturum yok): Shopify'da kayıt oluşturur, sınırlar sıkıdır
+    "talep": [("ip", 10 * DAKIKA, 5), ("ip", GUN, 20), ("genel", SAAT, 60)],
 }
 _ILETI = {"genel": "Sistem şu anda yoğun. Biraz sonra yeniden deneyin.",
           "ip": "Kısa sürede çok istek gönderildi. Biraz sonra yeniden deneyin.",

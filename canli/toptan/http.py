@@ -15,7 +15,7 @@ import urllib.parse
 
 from canli import shopify
 from canli.shopify import ShopifyHatasi
-from canli.toptan import basvuru, deneme, kimlik, koruma, ortak, oturum, siparis
+from canli.toptan import basvuru, deneme, kimlik, koruma, misafir, ortak, oturum, siparis
 from canli.toptan.koruma import Hata
 from canli.toptan.magaza import ShopifyArka
 
@@ -78,7 +78,7 @@ def _yonlendir(h, adres, cerezler=()):
 # şirketine toptan katalog atanmışsa fiyatlar açılır; e-postanın yazana ait olduğu DOĞRULANMAZ. "shopify" = Shopify'ın
 # tek kullanımlık kodlu girişi (i=giris / i=donus; kod duruyor, uçlar açık). Değiştirmek için yalnız bu satır yeter.
 GIRIS_KIPI = "eposta"
-EPOSTA_KALIBI = r"[^\s@<>\"'\\]{1,64}@[^\s@<>\"'\\]{1,190}\.[^\s@<>\"'\\]{2,}"
+EPOSTA_KALIBI = koruma.EPOSTA_KALIBI
 
 
 def _gunluk(kod, ayrinti=None):
@@ -208,7 +208,7 @@ def _ben(b, q):
         return 200, {"hazir": False, "giris": False}
     b.sinir("ben")
     if not b.ot:
-        return 200, {"hazir": _hazir(a), "giris": False, "kip": GIRIS_KIPI}
+        return 200, {"hazir": _hazir(a), "giris": False, "kip": GIRIS_KIPI, "talep": _talep_acik(a)}
     b.denetle()
     ot = b.ot
     try:
@@ -218,7 +218,15 @@ def _ben(b, q):
     return 200, {"hazir": True, "giris": True, "kip": GIRIS_KIPI, "durum": ot["d"], "eposta": ot["e"],
                  "ad": "" if ot.get("u") else (ot.get("a") or ""), "dogrulanmamis": bool(ot.get("u")),
                  "firma": ot.get("f"), "konum": ot.get("ln"), "para": ot.get("p") or "TRY", "kdv_dahil": kdv,
-                 "deneme": bool(a.deneme)}
+                 "deneme": bool(a.deneme), "talep": _talep_acik(a)}
+
+
+def _talep_acik(a):
+    """Girişsiz sipariş talebi (i=talep) açık mı: taslak sipariş yazma yetkisi yeter (giriş kurulu olmasa da çalışır)."""
+    try:
+        return a is not None and "write_draft_orders" in a.yetkiler()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _hazir(a):
@@ -346,6 +354,14 @@ def _basvuru(b, govde):
     return durum, yanit
 
 
+def _talep(b, govde):
+    """Girişsiz sipariş talebi: oturum aranmaz, yanıtta fiyat yoktur (misafir.py)."""
+    b.sinir("gonderim")
+    if not _talep_acik(b.arka):
+        raise Hata(503, "kapali", "Sipariş talebi şu anda gönderilemiyor. Listenizi WhatsApp ya da e-postayla iletebilirsiniz.")
+    return misafir.gonder(b.arka, govde, lambda: b.sinir("talep"), _gunluk)
+
+
 def _deneme_giris(b, q):
     st = q.get("state") or ""
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", st):
@@ -358,7 +374,8 @@ def _deneme_kutu(b, q):
 
 
 GET = {"ben": _ben, "giris": _giris, "donus": _donus, "urun": _urun}
-POST = {"eposta": _eposta_giris, "cikis": _cikis, "fiyat": _fiyat, "ozet": _ozet, "siparis": _siparis, "basvuru": _basvuru}
+POST = {"eposta": _eposta_giris, "cikis": _cikis, "fiyat": _fiyat, "ozet": _ozet, "siparis": _siparis, "basvuru": _basvuru,
+        "talep": _talep}
 DENEME_GET = {"deneme-giris": _deneme_giris, "deneme-kutu": _deneme_kutu}
 
 

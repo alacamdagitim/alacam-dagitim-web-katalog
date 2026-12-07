@@ -26,8 +26,16 @@ _kilit = threading.Lock()
 
 def dogrula(govde):
     """-> temiz alanlar; hatalıysa Hata(400, gecersiz, alanlar={alan: ileti})."""
+    d, hatalar = alanlari_coz(govde)
+    if hatalar:
+        raise Hata(400, "gecersiz", "Başvuru bilgilerini kontrol edin.", ek={"alanlar": hatalar})
+    return d
+
+
+def alanlari_coz(govde, tuzak_iletisi="Başvuru gönderilemedi. Sayfayı yenileyip yeniden deneyin."):
+    """Firma bilgisi alanları (başvuru ve girişsiz sipariş talebi ortak) -> (temiz alanlar, {alan: ileti})."""
     if govde.get("web") not in (None, ""):                  # görünmeyen bot tuzağı
-        raise Hata(400, "gecersiz", "Başvuru gönderilemedi. Sayfayı yenileyip yeniden deneyin.")
+        raise Hata(400, "gecersiz", tuzak_iletisi)
     talep = koruma.uuid4(govde.get("talep"))
     d, hatalar = {"talep": talep}, {}
     for ad, (en_cok, zorunlu, cok) in ALANLAR.items():
@@ -66,9 +74,7 @@ def dogrula(govde):
                 except (ValueError, Hata):
                     hatalar["liste"] = "liste okunamadı"
                     break
-    if hatalar:
-        raise Hata(400, "gecersiz", "Başvuru bilgilerini kontrol edin.", ek={"alanlar": hatalar})
-    return d
+    return d, hatalar
 
 
 def tel_e164(tel):

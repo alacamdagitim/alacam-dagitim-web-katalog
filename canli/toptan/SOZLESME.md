@@ -7,7 +7,7 @@ Para değerleri kuruş cinsinden tam sayıdır (125000 = 1.250,00 TL). Varyant k
 
 ## Oturum
 - `GET /api/toptan?i=ben`
-  - giriş yok: `{"hazir": true|false, "giris": false, "kip": "eposta"|"shopify"}` — `hazir: false` ise giriş henüz kurulmamıştır, arayüz giriş düğmesini hiç göstermez. `kip` giriş penceresini seçer.
+  - giriş yok: `{"hazir": true|false, "giris": false, "kip": "eposta"|"shopify", "talep": true|false}` — `hazir: false` ise giriş henüz kurulmamıştır, arayüz giriş düğmesini hiç göstermez. `kip` giriş penceresini seçer.
   - giriş var: `{"hazir": true, "giris": true, "kip": "...", "dogrulanmamis": true|false, "durum": "toptan"|"bekliyor"|"tanimsiz", "eposta": "...", "ad": "...", "firma": "..."|null, "konum": "..."|null, "para": "TRY", "kdv_dahil": true|false|null, "deneme": true|false}`
     - `toptan`: e-posta, toptan kataloğu tanımlı bir şirketin kişisi; fiyatlar açılır.
     - `bekliyor`: şirket kaydı var ama katalog atanmamış (fiyat açılmaz; ya da başvurusu inceleniyor).
@@ -41,6 +41,16 @@ Para değerleri kuruş cinsinden tam sayıdır (125000 = 1.250,00 TL). Varyant k
   - zorunlu: firma, ad, soyad, telefon, vergi_no (10 ya da 11 rakam), il, adres. `liste` isteğe bağlı: başvuranın o anki sipariş listesi (en çok 50 satır).
   - 201 `{"durum": "alindi"}`; sonraki `i=ben` yanıtı `bekliyor` döner.
   - 400 `{"kod": "gecersiz", "ileti": "...", "alanlar": {"vergi_no": "10 ya da 11 rakam olmalı"}}`
+
+## Girişsiz sipariş talebi (oturum gerekmez; sahibin isteği, 7 Aralık 2026)
+- `GET /api/toptan?i=ben` her yanıtta `"talep": true|false` taşır: uygulamada `write_draft_orders` yetkisi varsa `true` (giriş kurulu olmasa da). Arayüz "Siparişi gönder" düğmesini yalnız `true` iken çizer.
+- `POST /api/toptan?i=talep` gövde
+  `{"talep": "<uuid v4>", "eposta": "...", "firma": "...", "ad": "...", "soyad": "...", "telefon": "...", "vergi_dairesi": "...", "vergi_no": "...", "il": "...", "ilce": "...", "adres": "...", "posta_kodu": "...", "isletme_turu": "...", "not": "...", "web": "", "kalemler": [{"v": "<varyant>", "adet": 3}], "liste": [{"ad": "...", "kod": "...", "adet": 2}]}`
+  - zorunlu: eposta, firma, ad, soyad, telefon, vergi_no (10 ya da 11 rakam), il, adres (başvuru formunun alanları + e-posta). `web` görünmeyen bot tuzağıdır.
+  - `kalemler`: sayfadaki `data-v` kimlikleri (en çok 50; aynı varyant bir kez). `liste`: varyant kimliği bilinmeyen satırlar (eski kayıtlar; en çok 50). İkisi birden boş olamaz. Fiyat gönderilmez.
+  - 201 `{"durum": "olustu", "ad": "#D1042", "talep": "<uuid>"}`; aynı `talep` yeniden gelirse 200 ve aynı ad (ikinci taslak oluşmaz). Yanıt fiyat ya da tutar TAŞIMAZ.
+  - 400 `gecersiz` (`alanlar` ile), 409 `sonuc_belirsiz` (aynı kodla yeniden gönderilir: sunucu sorar, bulamazsa bir kez oluşturur), 422 `reddedildi`, 429, 503 `kapali` (yetki yok).
+  - Oturum okunmaz ve değişmez; taslak şirket adına açılmaz (toptan katalog uygulanmaz, Shopify'ın varsayılan fiyatları yazılır).
 
 ## Sayfa (üretici)
 - Sipariş verilebilir her öğe `data-v="<varyant>"` taşır: satır tablolarında `tr`, işaret tablosunda varyant hücresi (`td`), tek ürün bloğu.

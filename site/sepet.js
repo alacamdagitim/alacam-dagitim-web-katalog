@@ -1,7 +1,8 @@
 /* Alaçam Dağıtım · sipariş listesi (kitap görünümü ve liste görünümü; stiller sepet.css)
    Okur bir ürün satırına dokunur: alttan kart açılır (görsel, aile, ad, stok kodu, miktar), "Listeye ekle" ile ürün listeye girer.
-   Liste WhatsApp'a ya da e-postaya hazır mesaj olarak gider (adresler sayfadaki iletişim bölümünden) ya da panoya kopyalanır. Fiyat yok, üyelik yok, sunucuya hiçbir şey gönderilmez:
-   liste yalnız bu cihazda (localStorage) durur.
+   Liste WhatsApp'a ya da e-postaya hazır mesaj olarak gider (adresler sayfadaki iletişim bölümünden) ya da panoya kopyalanır. Fiyat yok, üyelik yok:
+   liste yalnız bu cihazda (localStorage) durur. Sunucuya yalnız okur "Siparişi gönder" derse gider: girişsiz sipariş talebi (site/toptan.js
+   talepAc: firma bilgisi formu; liste Shopify'a taslak sipariş düşer, yanıtta fiyat yoktur). Düğme yalnız sunucu açık dediğinde çizilir (i=ben "talep").
    kitap.js'e ve liste.js'e bağımlı değildir; sayfaların HTML'ini okur (table.lt satırı, işaret tablosu hücresi, tek ürün satırı).
    İki görünüm aynı listeyi paylaşır (aynı anahtar): kitapta eklenen ürün liste görünümünde de işaretlidir.
    Görsele dokunmak galeriyi, satır sonundaki ok mağazayı eskisi gibi açar. Fiyatlı düzende okun ardındaki sepet düğmesi (button.se-b)
@@ -234,16 +235,16 @@ function mesaj(){
 function panelCiz(){
   if(!panelEl)return;
   if(T())return panelCizT();
-  var n=L.length,wa=waBag(),ep=epBag();
+  var n=L.length,wa=waBag(),ep=epBag(),at=W.AlacamToptan,tp=!!(at&&at.talepAcik&&at.talepAcik());
   panelEl.innerHTML="<header><h2>Sipariş listesi</h2><span>"+(n?n+" ürün":"")+'</span><button type="button" class="sp-kapat">Kapat</button></header>'+
     (n?"<ul>"+L.map(function(x,i){
       return'<li data-i="'+i+'">'+(x.img?'<img src="'+esc(x.img)+'" alt="" loading="lazy">':'<span class="sp-gorselsiz" aria-hidden="true"></span>')+"<strong>"+esc(x.ad)+"</strong><small>"+
         esc([x.aile,x.kod].filter(Boolean).join(" · "))+"</small>"+adetKutusu(x.adet)+'<button type="button" class="sp-sil" aria-label="'+esc(x.ad)+' listeden çıkar">×</button></li>';
     }).join("")+"</ul>":'<p class="sp-bos">Listeniz boş. Katalogda bir ürün satırına dokunun, açılan karttan listeye ekleyin.</p>')+
-    "<footer>"+(n&&wa?'<a class="sp-wa" href="'+esc(wa)+'" target="_blank" rel="noopener">WhatsApp ile gönder</a>':"")+
+    "<footer>"+(n&&tp?'<button type="button" class="sp-ana sp-talep">Siparişi gönder</button>':"")+(n&&wa?'<a class="sp-wa" href="'+esc(wa)+'" target="_blank" rel="noopener">WhatsApp ile gönder</a>':"")+
     (n&&ep?'<a class="sp-ep" href="'+esc(ep)+'">E-postayla gönder</a>':"")+
     (n?'<button type="button" class="sp-kop">Listeyi kopyala</button><button type="button" class="sp-temizle">Listeyi temizle</button>':"")+
-    "<p>Fiyat ve stok bilgisi yanıtla birlikte gelir. Liste yalnız bu cihazda tutulur; siz gönderene kadar kimse görmez.</p></footer>";
+    "<p>"+(n&&tp?"Siparişi gönder: firma bilgilerinizi yazarsınız, listeniz sipariş talebi olarak bize ulaşır. ":"")+"Fiyat ve stok bilgisi yanıtla birlikte gelir. Liste yalnız bu cihazda tutulur; siz gönderene kadar kimse görmez.</p></footer>";
 }
 function kopyala(dugme){
   var m=mesaj(),tamam=function(){dugme.textContent="Kopyalandı";duyur("Liste panoya kopyalandı");setTimeout(function(){if(d.contains(dugme))dugme.textContent="Listeyi kopyala"},1800)};
@@ -276,6 +277,7 @@ function icTik(e){
   }
   if(t.closest(".sp-cikar")&&acik){var j=bul(acik.k);if(j>=0)L.splice(j,1);duyur(acik.ad+" listeden çıkarıldı");kapat();degisti();return}
   if(t.closest(".sp-vazgec")||t.closest(".sp-kapat")){kapat();return}
+  if(t.closest(".sp-talep")){var at=W.AlacamToptan,don=sonOdak;kapat();if(at&&at.talepAc)at.talepAc(don);return}   // girişsiz sipariş talebi: form toptan.js'te
   var sil=t.closest(".sp-sil");
   if(sil){
     var si=parseInt(sil.parentNode.getAttribute("data-i"),10),sad=L[si]?L[si].ad:"";

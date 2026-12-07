@@ -164,6 +164,7 @@ class SahteMagaza:
             v("1005", P3, [("Title", "Default Title")], "9.00"),
         ]}
         self.taslaklar, self.sirket_kayitlari, self.atamalar = [], [], []
+        self.adres_reddi = self.varyant_reddi = False       # draftOrderCreate userErrors (girişsiz talep sınamaları)
         self.cagrilar = []
         self.yazma_belirsiz = None      # None | "olustu" | "olusmadi"
         self.kodlar = {}                # Customer Account yetki kodu -> (müşteri, meydan okuma)
@@ -323,6 +324,10 @@ class SahteMagaza:
                     "totalTaxSet": {"presentmentMoney": para("%.2f" % (kdv / 100))},
                     "totalPriceSet": {"presentmentMoney": para("%.2f" % (ara / 100))},
                     "warnings": [{"message": "Kargo seçilmedi"}]}, "userErrors": []}}
+            if self.adres_reddi and (girdi.get("shippingAddress") or girdi.get("email")):
+                return {"draftOrderCreate": {"draftOrder": None, "userErrors": [{"field": ["shippingAddress"], "message": "gizli-ayrinti"}]}}
+            if self.varyant_reddi:
+                return {"draftOrderCreate": {"draftOrder": None, "userErrors": [{"field": ["lineItems"], "message": "gizli-ayrinti"}]}}
             ad = "#D%d" % (1000 + len(self.taslaklar) + 1)
             if self.yazma_belirsiz != "olusmadi":
                 self.taslaklar.append({"id": gid("DraftOrder", len(self.taslaklar) + 1), "name": ad,
@@ -450,7 +455,7 @@ class Oturum(Taban):
     def test_kurcalanmis_cerez_girissiz_sayilir(self):
         t, _ = self.giris("101")
         t.cerez[oturum.OTURUM] = t.cerez[oturum.OTURUM][:-3] + "abc"
-        self.assertEqual(t.get("/api/toptan?i=ben").json(), {"hazir": True, "giris": False, "kip": "shopify"})
+        self.assertEqual(t.get("/api/toptan?i=ben").json(), {"hazir": True, "giris": False, "kip": "shopify", "talep": True})
 
     def test_cerez_ozellikleri(self):
         t, h = self.giris("101")
@@ -497,7 +502,7 @@ class Giris(Taban):
         b = t.get("/api/toptan?i=ben").json()
         self.assertEqual(b, {"hazir": True, "giris": True, "kip": "shopify", "dogrulanmamis": False, "durum": "toptan",
                              "eposta": "toptan@ornek.test", "ad": "Ali Toptan", "firma": "Toptan A.Ş.", "konum": "Merkez", "para": "TRY",
-                             "kdv_dahil": True, "deneme": False})
+                             "kdv_dahil": True, "deneme": False, "talep": True})
         t, h = self.giris("102")
         self.assertEqual(h.baslik("Location"), "/liste.html#toptan=bekliyor")
         self.assertEqual(t.get("/api/toptan?i=ben").json()["firma"], "Bekleyen Ltd.")
@@ -532,10 +537,10 @@ class Giris(Taban):
                          "/#toptan=hata")
 
     def test_hazir(self):
-        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json(), {"hazir": True, "giris": False, "kip": "shopify"})
+        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json(), {"hazir": True, "giris": False, "kip": "shopify", "talep": True})
         self.m.yetkiler.discard("customer_read_customers")
         self.arka._yetki = None
-        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json(), {"hazir": False, "giris": False, "kip": "shopify"})
+        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json(), {"hazir": False, "giris": False, "kip": "shopify", "talep": True})
         h = Tarayici().get("/api/toptan?i=giris&don=/a")
         self.assertEqual(h.baslik("Location"), "/a#toptan=hata")
         T.arka = lambda: None                                                       # Shopify ayarı yok
@@ -546,7 +551,7 @@ class Giris(Taban):
         def bozuk(*a, **k):
             raise ShopifyHatasi("shopify_unavailable")
         self.m.sorgu = bozuk
-        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json(), {"hazir": False, "giris": False, "kip": "shopify"})
+        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json(), {"hazir": False, "giris": False, "kip": "shopify", "talep": False})
 
     def test_kimlik_cozumleme(self):
         k = {"yetki": "https://h.test/a", "belirtec": "https://h.test/t", "graphql": "https://h.test/g"}
@@ -1063,6 +1068,150 @@ class GomuluOturum(Taban):
         self.assertEqual(h.durum, 200, h.json())
 
 
+class Misafir(Taban):
+    """Girişsiz sipariş talebi (i=talep): oturum yok, firma bilgileri formdan, yanıtta fiyat yok."""
+    KIP = "eposta"
+    IYI = {"talep": UUID, "eposta": "Satin.Alma@YeniKafe.example", "firma": "Yeni Kafe", "ad": "Can", "soyad": "Yeni",
+           "telefon": "0532 111 22 33", "vergi_dairesi": "Kadıköy", "vergi_no": "1234567890", "il": "İstanbul",
+           "ilce": "Kadıköy", "adres": "Moda Cd. 1\nKat 2", "posta_kodu": "34710", "isletme_turu": "Kafe",
+           "not": "Sabah teslim", "web": "", "kalemler": [{"v": "1001", "adet": 10}, {"v": "1002", "adet": 24}],
+           "liste": [{"ad": "Eski Bardak", "kod": "ESK1", "adet": 3}]}
+
+    def test_ben_bildirir(self):
+        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json()["talep"], True)
+        self.m.yetkiler.discard("write_draft_orders")
+        self.arka._yetki = None
+        self.assertEqual(Tarayici().get("/api/toptan?i=ben").json()["talep"], False)
+        h = Tarayici().post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["kod"]), (503, "kapali"))
+        self.assertEqual(self.m.sayi("ToptanTaslak"), 0)
+
+    def test_olustur(self):
+        t = Tarayici()
+        h = t.post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()), (201, {"durum": "olustu", "ad": "#D1001", "talep": UUID}))
+        self.assertEqual(h.set_cookie(), {})                                          # oturum açılmaz
+        g = self.m.taslaklar[0]["girdi"]
+        self.assertNotIn("purchasingEntity", g)                                       # şirket adına değil: toptan fiyat uygulanmaz
+        self.assertEqual(g["lineItems"][:2], [{"variantId": gid("ProductVariant", 1001), "quantity": 10},
+                                              {"variantId": gid("ProductVariant", 1002), "quantity": 24}])
+        self.assertEqual((g["lineItems"][2]["title"], g["lineItems"][2]["quantity"]), ("Eski Bardak (ESK1)", 3))
+        self.assertEqual(g["lineItems"][2]["originalUnitPriceWithCurrency"], {"amount": "0.00", "currencyCode": "TRY"})
+        self.assertEqual(g["tags"], ["Dijital Katalog", "Sipariş Talebi", "Girişsiz talep", "talep-" + UUID, "E-posta doğrulanmadı"])
+        self.assertEqual(g["email"], "satin.alma@yenikafe.example")
+        self.assertEqual(g["shippingAddress"], {"address1": "Moda Cd. 1, Kat 2", "address2": "Kadıköy", "city": "İstanbul",
+                                                "countryCode": "TR", "zip": "34710", "company": "Yeni Kafe",
+                                                "firstName": "Can", "lastName": "Yeni"})
+        self.assertEqual(g["billingAddress"], g["shippingAddress"])
+        for parca in ("Firma: Yeni Kafe", "Yetkili: Can Yeni", "satin.alma@yenikafe.example (DOĞRULANMADI", "Telefon: 0532 111 22 33",
+                      "Vergi no: 1234567890", "Vergi dairesi: Kadıköy", "İlçe / İl: Kadıköy / İstanbul", "Sabah teslim",
+                      "- 3 × Eski Bardak (ESK1)", "Talep kodu: " + UUID, "toptan katalog uygulanmadı"):
+            self.assertIn(parca, g["note"], parca)
+        govde = json.dumps(h.json())
+        for yasak in ("tutar", "toplam", "fiyat", "118"):                             # yanıtta fiyat yok
+            self.assertNotIn(yasak, govde)
+        # aynı talep kodu: ikinci taslak oluşmaz (süreç içi kayıt, sonra Shopify'daki etiket)
+        h = t.post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["ad"]), (200, "#D1001"))
+        siparis._kayitlar.clear()
+        h = Tarayici().post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["ad"]), (200, "#D1001"))
+        self.assertEqual(len(self.m.taslaklar), 1)
+        # başka e-posta aynı talep kodunu kullanamaz
+        h = Tarayici().post("talep", dict(self.IYI, eposta="baska@ornek.test"))
+        self.assertEqual((h.durum, h.json()["kod"]), (400, "gecersiz"))
+        siparis._kayitlar.clear()
+        h = Tarayici().post("talep", dict(self.IYI, eposta="baska@ornek.test"))
+        self.assertEqual((h.durum, h.json()["kod"]), (400, "gecersiz"))
+        self.assertEqual(len(self.m.taslaklar), 1)
+
+    def test_oturum_gerekmez_ve_degismez(self):
+        """Toptan oturumu olan da bu ucu kullanabilir; oturum okunmaz, taslak yine şirketsizdir."""
+        t = Tarayici()
+        t.post("eposta", {"eposta": "toptan@ornek.test"})
+        h = t.post("talep", self.IYI)
+        self.assertEqual(h.durum, 201)
+        self.assertNotIn("purchasingEntity", self.m.taslaklar[0]["girdi"])
+        self.assertEqual(t.get("/api/toptan?i=ben").json()["durum"], "toptan")
+
+    def test_yalniz_eslenmemis_satirlar(self):
+        h = Tarayici().post("talep", dict(self.IYI, kalemler=[]))
+        self.assertEqual(h.durum, 201)
+        self.assertEqual([li.get("title") for li in self.m.taslaklar[0]["girdi"]["lineItems"]], ["Eski Bardak (ESK1)"])
+
+    def test_dogrulama(self):
+        t = Tarayici()
+        for degisen, alan in (({"eposta": ""}, "eposta"), ({"eposta": "yok"}, "eposta"), ({"eposta": None}, "eposta"),
+                              ({"firma": ""}, "firma"), ({"vergi_no": "12"}, "vergi_no"), ({"telefon": "12"}, "telefon"),
+                              ({"il": ""}, "il"), ({"adres": ""}, "adres"), ({"ad": "a\x07"}, "ad"),
+                              ({"liste": [{}] * 51}, "liste")):
+            h = t.post("talep", dict(self.IYI, **degisen))
+            self.assertEqual((h.durum, h.json()["kod"]), (400, "gecersiz"), degisen)
+            self.assertIn(alan, h.json()["alanlar"], degisen)
+        for degisen in ({"kalemler": [], "liste": []}, {"kalemler": None, "liste": None},
+                        {"kalemler": [{"v": "1001", "adet": 0}]}, {"kalemler": [{"v": "abc", "adet": 1}]},
+                        {"kalemler": [{"v": "1001", "adet": 1}] * 2}, {"kalemler": [{"v": str(2000 + i), "adet": 1} for i in range(51)]},
+                        {"talep": "x"}, {"web": "http://spam.example"}):
+            h = t.post("talep", dict(self.IYI, **degisen))
+            self.assertEqual((h.durum, h.json()["kod"]), (400, "gecersiz"), degisen)
+        self.assertEqual(self.m.sayi("ToptanTaslak"), 0)
+
+    def test_adres_reddedilirse_yalin_girdi(self):
+        self.m.adres_reddi = True
+        h = Tarayici().post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["ad"]), (201, "#D1001"))
+        g = self.m.taslaklar[0]["girdi"]
+        self.assertTrue("shippingAddress" not in g and "billingAddress" not in g and "email" not in g)
+        self.assertIn("Firma: Yeni Kafe", g["note"])
+        self.assertEqual(self.m.sayi("ToptanTaslak"), 2)
+
+    def test_shopify_reddederse(self):
+        self.m.varyant_reddi = True
+        t = Tarayici()
+        h = t.post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["kod"]), (422, "reddedildi"))
+        self.assertEqual(self.m.taslaklar, [])
+        self.m.varyant_reddi = False                                                  # kesin ret: aynı kodla yeniden gönderilebilir
+        self.assertEqual(t.post("talep", self.IYI).durum, 201)
+
+    def test_sonucu_belirsiz_yazma(self):
+        self.m.yazma_belirsiz = "olustu"
+        t = Tarayici()
+        h = t.post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["kod"]), (409, "sonuc_belirsiz"))
+        self.m.yazma_belirsiz = None
+        h = t.post("talep", self.IYI)                                                 # yeniden oluşturulmaz, sorulur
+        self.assertEqual((h.durum, h.json()["ad"]), (200, "#D1001"))
+        self.assertEqual(len(self.m.taslaklar), 1)
+
+    def test_sinir(self):
+        t = Tarayici()
+        for i in range(5):
+            talep = UUID[:-1] + str(i)
+            self.assertEqual(t.post("talep", dict(self.IYI, talep=talep)).durum, 201, i)
+        h = t.post("talep", dict(self.IYI, talep=UUID[:-1] + "9"))
+        self.assertEqual((h.durum, h.json()["kod"]), (429, "cok_istek"))
+        self.assertTrue(h.baslik("Retry-After"))
+        self.assertEqual(len(self.m.taslaklar), 5)
+
+    def test_koken_ve_yontem(self):
+        self.assertEqual(Tarayici().istek("POST", "/api/toptan?i=talep", self.IYI, koken=False).durum, 403)
+        self.assertEqual(Tarayici().get("/api/toptan?i=talep").durum, 405)
+
+    def test_yerel_deneme_arkasi(self):
+        deneme.etkinlestir(tempfile.mktemp(suffix=".json"))
+        T.arka = self._asil[0]
+        try:
+            h = Tarayici().post("talep", self.IYI)
+            self.assertEqual(h.durum, 201)
+            k = deneme.etkin_arka().kayitlar()[-1]
+            self.assertIn("şirketsiz (girişsiz talep)", k["alici"])
+            self.assertIn("Girişsiz talep", k["etiketler"])
+            self.assertEqual([s["ad"] for s in k["satirlar"]][-1], "Eski Bardak (ESK1)")
+        finally:
+            deneme.kapat()
+
+
 class EpostaGiris(Taban):
     """Doğrulamasız giriş (sahibin kararı): POST i=eposta. Kural: e-postanın şirketine etkin katalog atanmışsa fiyat açılır."""
     KIP = "eposta"
@@ -1077,7 +1226,7 @@ class EpostaGiris(Taban):
 
     def test_kip_ve_hazir(self):
         t = Tarayici()
-        self.assertEqual(t.get("/api/toptan?i=ben").json(), {"hazir": True, "giris": False, "kip": "eposta"})
+        self.assertEqual(t.get("/api/toptan?i=ben").json(), {"hazir": True, "giris": False, "kip": "eposta", "talep": True})
         self.m.yetkiler.discard("read_customers")
         self.arka._yetki = None
         self.assertEqual(Tarayici().get("/api/toptan?i=ben").json()["hazir"], False)
