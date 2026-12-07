@@ -107,10 +107,10 @@ class DenemeArka:
         except Exception:  # noqa: BLE001
             return {"kayitlar": []}
 
-    def _ekle(self, kayit):
+    def _ekle(self, kayit, ad=None):
         with self._kilit:
             d = self._oku()
-            kayit["ad"] = "#D%d" % (1001 + len(d["kayitlar"]))
+            kayit["ad"] = ad or "#D%d" % (1001 + sum(1 for k in d["kayitlar"] if str(k.get("ad", "")).startswith("#D")))
             kayit["zaman"] = time.strftime("%Y-%m-%d %H:%M:%S")
             d["kayitlar"].append(kayit)
             self.dosya.parent.mkdir(parents=True, exist_ok=True)
@@ -125,7 +125,8 @@ class DenemeArka:
 
     # --- arayüz
     def yetkiler(self):
-        return frozenset({"customer_read_customers", "read_customers", "read_products", "read_companies", "write_draft_orders"})
+        return frozenset({"customer_read_customers", "read_customers", "write_customers", "read_products", "read_companies",
+                          "write_draft_orders"})
 
     def hazir(self):
         return True
@@ -136,7 +137,31 @@ class DenemeArka:
     def musteri_eposta(self, eposta):
         """Yalnız e-postayla giriş: hazır hesaplar müşteridir; başka e-posta Shopify'da yok sayılır (None)."""
         eposta = (eposta or "").strip().lower()
-        return dict(self._hesap(eposta), ad="") if eposta in HESAPLAR else None
+        if eposta in HESAPLAR:
+            return dict(self._hesap(eposta), ad="")
+        no = self.musteri_kimlik(eposta)                    # girişsiz sipariş talebiyle açılmış müşteri kaydı
+        return {"id": no, "eposta": eposta, "ad": "", "kisiler": []} if no else None
+
+    def musteri_kimlik(self, eposta):
+        if eposta in HESAPLAR:
+            return HESAPLAR[eposta]["id"]
+        for k in self.kayitlar():
+            if k.get("musteri_eposta") == eposta:
+                return k["musteri_no"]
+        return None
+
+    def musteri_olustur(self, girdi):
+        """Girişsiz sipariş talebinden yeni müşteri kaydı (gerçekte customerCreate)."""
+        no = str(970000000000 + _h(girdi["email"]) % 10_000_000)
+        ad = (girdi.get("addresses") or [{}])[0]
+        self._ekle({"tur": "Müşteri kaydı (yeni müşteri)", "etiketler": girdi.get("tags") or [], "satirlar": [], "ozellikler": [],
+                    "musteri_eposta": girdi["email"], "musteri_no": no,
+                    "alici": "ad: %s · soyad: %s · e-posta: %s · telefon: %s · adres: %s" % (
+                        girdi.get("firstName"), girdi.get("lastName"), girdi["email"], girdi.get("phone") or "yok",
+                        ", ".join(x for x in (ad.get("company"), ad.get("address1"), ad.get("address2"), ad.get("zip"),
+                                              ad.get("city")) if x) or "yok"),
+                    "not": girdi.get("note") or ""}, ad="Müşteri %s" % no)
+        return no
 
     def kdv_dahil(self):
         return False
@@ -273,8 +298,12 @@ class DenemeArka:
                                                         _kisa(pc.get("companyLocationId")))
         else:
             ad = girdi.get("shippingAddress") or {}
-            alici = "şirketsiz (girişsiz talep) · %s · %s" % (girdi.get("email") or "e-posta yok",
-                                                              ", ".join(x for x in (ad.get("company"), ad.get("address1"), ad.get("address2"), ad.get("city")) if x) or "adres yok")
+            mus = _kisa((girdi.get("purchasingEntity") or {}).get("customerId"))
+            vergi = next((x.get("value") for x in girdi.get("localizedFields") or []), None)
+            alici = "şirketsiz (girişsiz talep) · %s · %s · telefon: %s · vergi no alanı: %s · %s" % (
+                ("müşteri %s" % mus) if mus else "müşteri kaydı yok", girdi.get("email") or "e-posta yok",
+                girdi.get("phone") or "yok", vergi or "yok",
+                ", ".join(x for x in (ad.get("company"), ad.get("address1"), ad.get("address2"), ad.get("city")) if x) or "adres yok")
         k = self._ekle({"tur": "Taslak sipariş", "etiketler": girdi.get("tags") or [], "not": girdi.get("note") or "",
                         "ozellikler": girdi.get("customAttributes") or [], "satirlar": satirlar, "alici": alici})
         return {"ad": k["ad"]}

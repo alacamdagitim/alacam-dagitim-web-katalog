@@ -51,6 +51,7 @@ Para değerleri kuruş cinsinden tam sayıdır (125000 = 1.250,00 TL). Varyant k
   - 201 `{"durum": "olustu", "ad": "#D1042", "talep": "<uuid>"}`; aynı `talep` yeniden gelirse 200 ve aynı ad (ikinci taslak oluşmaz). Yanıt fiyat ya da tutar TAŞIMAZ.
   - 400 `gecersiz` (`alanlar` ile), 409 `sonuc_belirsiz` (aynı kodla yeniden gönderilir: sunucu sorar, bulamazsa bir kez oluşturur), 422 `reddedildi`, 429, 503 `kapali` (yetki yok).
   - Oturum okunmaz ve değişmez; taslak şirket adına açılmaz (toptan katalog uygulanmaz, Shopify'ın varsayılan fiyatları yazılır).
+  - Müşteri kaydı (sunucu içi; yanıtı değiştirmez, e-postanın kayıtlı olup olmadığı yanıttan anlaşılmaz): e-posta Shopify'da kayıtlıysa taslak o müşteriye bağlanır (`purchasingEntity.customerId`; müşteri kartı değiştirilmez). Kayıtlı değilse ve uygulamada `write_customers` varsa `customerCreate` ile yeni müşteri açılır (ad, soyad, e-posta, telefon, firma adlı adres; etiketler `Dijital Katalog`, `Girişsiz talep`, `E-posta doğrulanmadı`) ve taslak ona bağlanır. Yetki yoksa ya da müşteri açılamazsa taslak müşterisiz düşer.
 
 ## Sayfa (üretici)
 - Sipariş verilebilir her öğe `data-v="<varyant>"` taşır: satır tablolarında `tr`, işaret tablosunda varyant hücresi (`td`), tek ürün bloğu.

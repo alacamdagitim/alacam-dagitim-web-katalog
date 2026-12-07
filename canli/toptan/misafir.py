@@ -6,9 +6,14 @@ Taslak Shopify'da ürünlerin varsayılan fiyatıyla açılır (şirket verilmez
 düzenleyip müşteriye döner. Firma bilgileri başvuru formunun alanlarıdır (basvuru.ALANLAR) + e-posta; e-posta doğrulanmaz.
 Varyant kimliği olmayan liste satırları (eski kayıtlar) 0 TL'lik özel satır olarak eklenir ve notta ayrıca sayılır.
 Etiketler: "Dijital Katalog", "Sipariş Talebi", "Girişsiz talep", "talep-<uuid>", "E-posta doğrulanmadı".
+Müşteri kaydı (sahip, 7 Aralık 2026: "otomatik şekilde yeni müşteri olarak eklenebilirdi ... telefon telefona isim isime"):
+e-posta Shopify'da kayıtlı değilse ve uygulamada write_customers varsa talepten yeni müşteri açılır (ad, soyad, e-posta,
+telefon, firma adlı adres; vergi bilgisi müşteri notuna) ve taslak o müşteriye bağlanır; kayıtlıysa taslak var olan müşteriye
+bağlanır, kartı değiştirilmez. Vergi no ayrıca taslağın TAX_CREDENTIAL_TR alanına yazılır. write_customers yoksa yeni
+müşteri açılmaz (taslak müşterisiz düşer); kayıtlı e-posta yine bağlanır.
 Yineleme koruması siparis.py ile ortaktır (süreç içi kayıt + Shopify'da "talep-<uuid>" etiketli taslak araması); sahiplik
-e-postanın özetiyle tutulur. Shopify taslağı adres ya da e-posta yüzünden reddederse (kesin ret: hiçbir şey oluşmadı) aynı
-talep bu alanlar olmadan bir kez daha denenir; bilgilerin tamamı notta zaten vardır.
+e-postanın özetiyle tutulur. Shopify taslağı reddederse (kesin ret: hiçbir şey oluşmadı) aynı talep önce telefonsuz ve vergi
+no alansız, sonra yalnız satır + not + etiketlerle yeniden denenir; o durumda bilgilerin tamamı nottadır.
 Kötüye kullanım: giriş olmadığı için sınırlar sıkıdır (koruma.KURALLAR["talep"]), görünmeyen "web" alanı bot tuzağıdır.
 """
 import re
@@ -44,17 +49,28 @@ def dogrula(govde):
     return d, kalemler
 
 
-def notu(d, kalemler):
-    s = ["Dijital Katalog sipariş talebi · firma girişi yapılmadan gönderildi", "",
-         "Firma: %s" % d["firma"], "Yetkili: %s %s" % (d["ad"], d["soyad"]),
-         "E-posta: %s (DOĞRULANMADI: forma yazıldı)" % d["eposta"], "Telefon: %s" % d["telefon"]]
+def notu(d, kalemler, musteri=None, kip=2):
+    """Taslağın notu. Bilgiler yeni açılan müşteri kartına ve taslağın alanlarına yazıldıysa (kartta) ad, e-posta, telefon
+    ve adres notta yinelenmez; alanı olmayanlar (firma, işletme türü, vergi dairesi, müşteri notu) hep notta kalır."""
+    kartta = bool(musteri and musteri["yeni"] and musteri["tam"] and kip == 0)
+    s = ["Dijital Katalog sipariş talebi · firma girişi yapılmadan gönderildi", "", "Firma: %s" % d["firma"]]
+    if not kartta:
+        s += ["Yetkili: %s %s" % (d["ad"], d["soyad"]),
+              "E-posta: %s (DOĞRULANMADI: forma yazıldı)" % d["eposta"], "Telefon: %s" % d["telefon"]]
     for etiket, alan in (("İşletme türü", "isletme_turu"), ("Vergi dairesi", "vergi_dairesi"), ("Vergi no", "vergi_no")):
         if d.get(alan):
             s.append("%s: %s" % (etiket, d[alan]))
-    s.append("Adres: %s" % d["adres"].replace("\n", ", "))
-    s.append("İlçe / İl: %s" % " / ".join(x for x in (d.get("ilce"), d["il"]) if x))
-    if d.get("posta_kodu"):
-        s.append("Posta kodu: %s" % d["posta_kodu"])
+    if not kartta:
+        s.append("Adres: %s" % d["adres"].replace("\n", ", "))
+        s.append("İlçe / İl: %s" % " / ".join(x for x in (d.get("ilce"), d["il"]) if x))
+        if d.get("posta_kodu"):
+            s.append("Posta kodu: %s" % d["posta_kodu"])
+    if musteri:
+        s.append("Müşteri kaydı: %s" % (
+            "bu e-postayla müşteri kaydı var; taslağa bağlanamadı." if kip == 2 else
+            "yeni açıldı; ad, e-posta, telefon ve adres müşteri kartında (e-posta doğrulanmadı)." if kartta else
+            "yeni açıldı (kartta yalnız ad ve e-posta var; telefon ya da adres karta yazılamadı)." if musteri["yeni"] else
+            "bu e-postayla kayıtlı müşteriye bağlandı; müşteri kartı DEĞİŞTİRİLMEDİ (e-posta doğrulanmadı)."))
     if d.get("not"):
         s += ["", "Müşteri notu:", d["not"]]
     s += ["", "Fiyatlar Shopify'daki varsayılan fiyatlardır; toptan katalog uygulanmadı. Müşteri fiyat görmedi."]
@@ -69,37 +85,90 @@ def sahip(d):
     return "misafir-%s" % ortak.eposta_ozeti(d["eposta"])
 
 
-def girdi(d, kalemler, yalin=False):
-    """DraftOrderInput. yalin: Shopify adresi / e-postayı kabul etmediyse yalnız satırlar, not, etiketler."""
-    satirlar = [{"variantId": gid("ProductVariant", k["v"]), "quantity": k["adet"]} for k in kalemler]
-    for x in d["liste"]:
-        satirlar.append({"title": ("%s%s" % (x["ad"], (" (%s)" % x["kod"]) if x.get("kod") else ""))[:255],
-                         "quantity": x["adet"], "requiresShipping": True, "taxable": True,
-                         "originalUnitPriceWithCurrency": {"amount": "0.00", "currencyCode": "TRY"}})
-    g = {"lineItems": satirlar, "note": notu(d, kalemler),
-         "tags": ["Dijital Katalog", "Sipariş Talebi", ETIKET, "talep-%s" % d["talep"], basvuru.DOGRULANMADI],
-         "customAttributes": [{"key": "talep_kodu", "value": d["talep"]}, {"key": "musteri", "value": sahip(d)},
-                              {"key": "kaynak", "value": "Dijital Katalog"}, {"key": "firma", "value": d["firma"][:255]}]}
-    if yalin:
-        return g
+def _adres(d, telefon=True):
     adres = {"address1": d["adres"].replace("\n", ", ")[:255], "city": d["il"], "countryCode": "TR",
              "company": d["firma"][:255], "firstName": d["ad"], "lastName": d["soyad"]}
     if d.get("ilce"):
         adres["address2"] = d["ilce"]
     if d.get("posta_kodu"):
         adres["zip"] = d["posta_kodu"]
+    if telefon:
+        adres["phone"] = basvuru.tel_e164(d["telefon"])
+    return adres
+
+
+def musteri_girdisi(d, tam=True):
+    """CustomerInput: ad ada, soyad soyada, e-posta e-postaya, telefon telefona, adres (firma adıyla) adrese.
+    tam=False: Shopify telefonu ya da adresi kabul etmediyse yalnız ad, soyad, e-posta. Pazarlama izni VERİLMEZ."""
+    n = ["Dijital Katalog girişsiz sipariş talebiyle açıldı. E-posta doğrulanmadı (forma yazıldı).", "Firma: %s" % d["firma"]]
+    for etiket, alan in (("İşletme türü", "isletme_turu"), ("Vergi dairesi", "vergi_dairesi"), ("Vergi no", "vergi_no")):
+        if d.get(alan):
+            n.append("%s: %s" % (etiket, d[alan]))
+    g = {"firstName": d["ad"], "lastName": d["soyad"], "email": d["eposta"], "note": "\n".join(n)[:4500],
+         "tags": ["Dijital Katalog", ETIKET, basvuru.DOGRULANMADI]}
+    if tam:
+        g.update(phone=basvuru.tel_e164(d["telefon"]), addresses=[_adres(d)])
+    return g
+
+
+def _musteri(arka, d, gunluk):
+    """Talebin müşteri kaydı -> {"id", "yeni", "tam"} | None. Siparişi ASLA düşürmez: her hata "müşterisiz devam" demektir.
+    E-posta Shopify'da kayıtlıysa o müşteri kullanılır ve kartı DEĞİŞTİRİLMEZ (e-postayı yazanın o kişi olduğu doğrulanmadı).
+    Kayıtlı değilse ve uygulamada write_customers varsa yeni müşteri açılır; yetki yoksa müşterisiz devam edilir."""
+    try:
+        yetki = arka.yetkiler()
+        var = arka.musteri_eposta(d["eposta"]) if "read_customers" in yetki else None
+        if var:
+            return {"id": var["id"], "yeni": False, "tam": False}
+        if "write_customers" not in yetki:
+            return None
+        for tam in (True, False):
+            try:
+                return {"id": arka.musteri_olustur(musteri_girdisi(d, tam)), "yeni": True, "tam": tam}
+            except ShopifyHatasi as e:
+                gunluk("talep_musteri_" + str(e.kod), getattr(e, "shopify_iletisi", None))
+                if any("email" in a for a in getattr(e, "alanlar", [])):    # e-posta alınmış: arama dizini gecikmiş olabilir
+                    no = arka.musteri_kimlik(d["eposta"])
+                    return {"id": no, "yeni": False, "tam": False} if no else None
+    except Exception as e:  # noqa: BLE001 — Belirsiz dahil: müşteri açılmış olabilir, e-posta tekil olduğu için ikincisi açılmaz
+        gunluk("talep_musteri_" + str(getattr(e, "kod", type(e).__name__)))
+    return None
+
+
+def girdi(d, kalemler, musteri=None, kip=0):
+    """DraftOrderInput. kip 0: bütün alanlar (müşteri, e-posta, telefon, adresler, vergi no); kip 1: Shopify reddettiyse
+    telefonsuz ve vergi no alansız; kip 2 (yalın): yalnız satırlar, not, etiketler. Bilgilerin tamamı notta kalır."""
+    satirlar = [{"variantId": gid("ProductVariant", k["v"]), "quantity": k["adet"]} for k in kalemler]
+    for x in d["liste"]:
+        satirlar.append({"title": ("%s%s" % (x["ad"], (" (%s)" % x["kod"]) if x.get("kod") else ""))[:255],
+                         "quantity": x["adet"], "requiresShipping": True, "taxable": True,
+                         "originalUnitPriceWithCurrency": {"amount": "0.00", "currencyCode": "TRY"}})
+    g = {"lineItems": satirlar, "note": notu(d, kalemler, musteri, kip),
+         "tags": ["Dijital Katalog", "Sipariş Talebi", ETIKET, "talep-%s" % d["talep"], basvuru.DOGRULANMADI],
+         "customAttributes": [{"key": "talep_kodu", "value": d["talep"]}, {"key": "musteri", "value": sahip(d)},
+                              {"key": "kaynak", "value": "Dijital Katalog"}, {"key": "firma", "value": d["firma"][:255]}]}
+    if kip == 2:
+        return g
+    adres = _adres(d, telefon=kip == 0)
     g.update(email=d["eposta"], shippingAddress=adres, billingAddress=dict(adres))
+    if musteri:
+        g["purchasingEntity"] = {"customerId": gid("Customer", musteri["id"])}     # şirket değil: toptan katalog uygulanmaz
+    if kip == 0:
+        g["phone"] = basvuru.tel_e164(d["telefon"])
+        g["localizedFields"] = [{"key": "TAX_CREDENTIAL_TR", "value": d["vergi_no"]}]   # taslaktaki "Kimlik / vergi no" alanı
     return g
 
 
 def _olustur(arka, d, kalemler, gunluk):
-    try:
-        return arka.taslak_olustur(girdi(d, kalemler))
-    except ShopifyHatasi as e:
-        if e.kod != "taslak_reddedildi":
-            raise
-        gunluk("talep_yalin", getattr(e, "shopify_iletisi", None))      # kesin ret: hiçbir şey oluşmadı, yalın girdi denenir
-    return arka.taslak_olustur(girdi(d, kalemler, yalin=True))
+    musteri = _musteri(arka, d, gunluk)
+    for kip in (0, 1):
+        try:
+            return arka.taslak_olustur(girdi(d, kalemler, musteri, kip))
+        except ShopifyHatasi as e:
+            if e.kod not in ("taslak_reddedildi", "query_failed"):      # ikisi de kesin ret: hiçbir şey oluşmadı
+                raise
+            gunluk("talep_kip%d_%s" % (kip, e.kod), getattr(e, "shopify_iletisi", None))
+    return arka.taslak_olustur(girdi(d, kalemler, musteri, 2))
 
 
 def gonder(arka, govde, sinir=lambda: None, gunluk=lambda *a: None):

@@ -4,7 +4,8 @@ tek yerden düzeltilebilsin diye). canli/shopify.Istemci kullanılır, o dosya d
 Alan adları Shopify belgelerinden (API 2026-10) alınmıştır; "DENENMEDİ" işaretli her belge gerçek mağazada sınanmalıdır.
 Yetkiler: bugün var olanlar read_products, read_publications, read_companies, read_draft_orders, write_draft_orders;
 girişin açılması için customer_read_customers (+ customer_read_companies), şirketle başvuru için
-write_companies (yoksa başvuru taslak sipariş olarak kaydedilir), yeniden denetimde müşteri okuması için read_customers.
+write_companies (yoksa başvuru taslak sipariş olarak kaydedilir), yeniden denetimde müşteri okuması için read_customers,
+girişsiz sipariş talebinden yeni müşteri kaydı için write_customers (yoksa taslak müşterisiz düşer).
 """
 import sys
 import re
@@ -126,6 +127,15 @@ KISI_ATA = """mutation ToptanKisiAta($companyId: ID!, $customerId: ID!) {
   companyAssignCustomerAsContact(companyId: $companyId, customerId: $customerId) {
     companyContact { id } userErrors { field message }
   }
+}"""
+# Girişsiz sipariş talebinden müşteri kaydı (sahip, 7 Aralık 2026: "otomatik şekilde yeni müşteri olarak eklenebilirdi ...
+# telefon telefona isim isime"). DENENMEDİ: customerCreate (write_customers gerekir; CustomerInput.addresses 2026-10'da
+# "deprecated" işaretli ama var), customerByIdentifier (read_customers; arama dizini gecikmesinden etkilenmez).
+MUSTERI_OLUSTUR = """mutation ToptanMusteri($input: CustomerInput!) {
+  customerCreate(input: $input) { customer { id } userErrors { field message } }
+}"""
+MUSTERI_KIMLIK = """query ToptanMusteriKimlik($e: String!) {
+  customerByIdentifier(identifier: {emailAddress: $e}) { id }
 }"""
 # ======================================================================================================================
 
@@ -339,6 +349,23 @@ class ShopifyArka:
                 return {"id": kisa(c["id"]), "eposta": eposta, "ad": "",
                         "kisiler": _kisiler_coz(c.get("companyContactProfiles"))}
         return None
+
+    def musteri_olustur(self, girdi):
+        """Girişsiz sipariş talebi: yeni müşteri kaydı -> müşteri no. Shopify kabul etmezse ShopifyHatasi
+        (musteri_reddedildi; .alanlar = Shopify'ın gösterdiği alan adları). Gönderim sonrası belirsizlik Belirsiz olur."""
+        r = (self._yaz(MUSTERI_OLUSTUR, {"input": girdi}) or {}).get("customerCreate") or {}
+        no = kisa((r.get("customer") or {}).get("id"))
+        if r.get("userErrors") or not no:
+            hatalar = [x for x in r.get("userErrors") or [] if isinstance(x, dict)]
+            e = ShopifyHatasi("musteri_reddedildi", "Shopify müşteri kaydını kabul etmedi.", [x.get("message") for x in hatalar])
+            e.alanlar = [str(a).lower() for x in hatalar for a in (x.get("field") or [])]
+            raise e
+        return no
+
+    def musteri_kimlik(self, eposta):
+        """E-postanın müşteri numarası | None (customerByIdentifier: birebir eşleşme, yeni açılan kaydı da görür)."""
+        d = self._sor(MUSTERI_KIMLIK, {"e": eposta}, tahmini=5)
+        return kisa((d.get("customerByIdentifier") or {}).get("id"))
 
     # --- şirket kişisi ve konum
     def kisiler(self, musteri_id, kisi_id=None):
