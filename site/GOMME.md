@@ -77,7 +77,7 @@ ad: `Katalog`, bağlantı: `https://KATALOG-ADRESI/` › **Kaydet**.
 | `https://KATALOG-ADRESI/#s26` | 26. sayfa (`?s=26` de olur) |
 | `https://KATALOG-ADRESI/#bant-3` | 3. harf bandının (K) açılışı; bantlar: 1 A–B, 2 C–J, 3 K, 4 L–P, 5 R–S, 6 Ş, 7 T–Z, 8 türü girilmemiş |
 | `https://KATALOG-ADRESI/#t-surup` | Bir ürün türünün başladığı sayfa (adres: Shopify'daki tür adının küçük harfli, Türkçe harfsiz yazımı) |
-| `https://KATALOG-ADRESI/liste.html` | Liste görünümü (arama, harf bantları ve türler) |
+| `https://KATALOG-ADRESI/liste.html` | Liste görünümü (arama, harf bantları ve türler). Gömülü kipte (`liste.html?gomulu=1`) varsayılan kitap görünümüdür: adres kitaba gider; gömülü listeyi açmak için `liste.html?gomulu=1&g=liste` ya da bir bant / tür adresi (`liste.html?gomulu=1#/b3`) kullanılır. |
 | `https://KATALOG-ADRESI/liste.html#/b3` | Liste görünümünde 3. harf bandı (`liste.html?bant=3` de olur) |
 | `https://KATALOG-ADRESI/liste.html#/t/surup` | Liste görünümünde bir tür (`liste.html?tur=surup` de olur) |
 | `https://KATALOG-ADRESI/katalog.pdf` | Hazır katalog PDF'i (katalog değiştikçe kendiliğinden yeniden üretilir, telefonda doğrudan iner; "PDF indir" düğmesi bunu açar) |

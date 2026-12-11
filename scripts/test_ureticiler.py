@@ -993,7 +993,9 @@ def pdf_dugmesi_testi(out, tarayici=False):
                        ("index.html", "?test=iskelet&gomulu=1", ("k-pdf",), "/katalog.pdf", True, True),
                        ("index.html", "?test=iskelet&tema=klasik&renk=sakin", ("k-pdf",), "index.html?yazdir=1&tema=klasik&renk=sakin", True, False),
                        ("liste.html", "", ("l-pdf", "l-pb"), "/katalog.pdf", False, True),
-                       ("liste.html", "?gomulu=1", ("l-pdf", "l-pb"), "/katalog.pdf", True, True),
+                       ("liste.html", "?gomulu=1&g=liste", ("l-pdf", "l-pb"), "/katalog.pdf", True, True),
+                       # gömülü kipte liste.html açık istek (g=liste, bant, tür, #/…) olmadan kitaba gider: kitabın PDF düğmesi görünür
+                       ("liste.html", "?test=iskelet&gomulu=1", ("k-pdf",), "/katalog.pdf", True, True),
                        ("liste.html", "?kapak=sade", ("l-pdf", "l-pb"), "index.html?yazdir=1&kapak=sade", True, False)]
             for sayfa, sorgu, dugmeler, href, yeni, indir in vakalar:
                 res = subprocess.run([ku.CHROME, *CHROME_EK, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + str(tmp / ".profil"),

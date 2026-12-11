@@ -479,7 +479,7 @@ function guncelle(animasyonda){
     if(u.href!==location.href)history.replaceState(history.state,"",u.href);
   }catch(e){}
   var p=S.sayfalar[ilk-1];
-  E.liste.href="liste.html"+sorgu()+(p&&p.bant?"#/b"+p.bant+(turSayfasi(p)?"/t-"+encodeURIComponent(p.bolum):""):"");
+  E.liste.href="liste.html"+sorgu(GM?"g=liste":"")+(p&&p.bant?"#/b"+p.bant+(turSayfasi(p)?"/t-"+encodeURIComponent(p.bolum):""):"");
   if(E.cekmece.open)dizinIsaretle();
 }
 
@@ -1335,7 +1335,7 @@ function baslat(){
   E.sol=$("k-sol");E.sag=$("k-sag");E.no=$("k-no");E.toplam=$("k-toplam");E.kaydir=$("k-kaydir");E.seritRenk=$("k-serit-renk");
   E.ileriBolum=$("k-serit-ileri");E.ipucu=$("k-ipucu");E.geriBtn=$("k-geri");E.ileriBtn=$("k-ileri");E.duyuru=$("k-duyuru");
   E.cekmece=$("k-cekmece");E.dz=$("k-dz");E.q=$("k-q");E.sonuc=$("k-sonuc");E.araSil=$("k-ara-sil");E.liste=$("k-liste");E.zoomOran=$("k-zoom-oran");
-  E.liste.href="liste.html"+sorgu();
+  E.liste.href="liste.html"+sorgu(GM?"g=liste":"");   // gömülü kipte g=liste: liste açıkça istendi (liste.html kitaba yönlendirmez)
   pdfKur();
   if(!YAZDIR){
     E.geriBtn.addEventListener("click",geri);E.ileriBtn.addEventListener("click",ileri);

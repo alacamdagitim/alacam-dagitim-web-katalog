@@ -17,6 +17,10 @@
 <link rel="stylesheet" href="galeri.css">
 <link rel="stylesheet" href="sepet.css">
 <link rel="stylesheet" href="toptan.css">
+<script>/* Gömülü kipte (?gomulu=1) varsayılan görünüm kitaptır (sahibin isteği, 11 Aralık 2026: "mobilde de masaüstünde de kitap görünümü
+   default olarak açılsın"): liste yalnız açıkça istenirse açılır. Açık istek: kitabın "Liste görünümü" düğmesinin eklediği g=liste,
+   ?bant= / ?tur= ya da #/… adresi. Öteki her gömülü açılış, sorgu ve # parçası korunarak kitaba gider (sayfa çizilmeden). */
+(function(){var s=location.search;if(/[?&]gomulu=1(&|$)/.test(s)&&!/[?&](g=liste|bant=|tur=)/.test(s)&&!/^#\//.test(location.hash))location.replace("index.html"+s+location.hash)})()</script>
 <script>if(/[?&]gomulu=1(&|$)/.test(location.search))document.documentElement.className+=" gm";window.__hatalar=[];window.addEventListener("error",function(e){window.__hatalar.push(String(e.message||e))})</script>
 <script>/* firma girişi (toptan.js): oturum çerezi (alacam_t) varsa fiyat sütunlu düzen (f=1) istenir; girişten dönüşteki #toptan=… adresten
    silinir, okurun girişten önceki yeri (#/b3…) geri konur. Gömülü kipte (çerez gönderilmez) işaret sekmenin oturum deposundadır. */
