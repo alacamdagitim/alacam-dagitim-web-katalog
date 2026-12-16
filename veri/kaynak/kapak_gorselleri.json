@@ -1,10 +1,10 @@
 {
  "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-07T11:49:21",
-  "aday": 1292,
-  "gecen": 912,
-  "elenen": 380,
+  "zaman": "2026-12-16T13:37:01",
+  "aday": 1293,
+  "gecen": 914,
+  "elenen": 379,
   "esik": {
    "beyaz_kanal": 247,
    "kenar_halkasi": 0.06,
@@ -15,7 +15,7 @@
     0.72
    ]
   },
-  "sure_sn": 0.2
+  "sure_sn": 0.3
  },
  "kapak": [
   {
@@ -4908,9 +4908,19 @@
    "puan": 91.43
   },
   {
+   "handle": "maple-spice-baharatli-akcaagac-surubu-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-maple-spice-surup-700-ml.webp?v=1797418567",
+   "puan": 91.4
+  },
+  {
    "handle": "fo-madame-sorrel-kuzukulakli-icecek-karisimi-900-gr",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-madame-sorrel-kuzukulakli-icecek-karisimi-900-gr.webp?v=1795969851",
    "puan": 90.93
+  },
+  {
+   "handle": "kivi-surubu-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-kivi-surubu-700-ml.jpg?v=1797418343",
+   "puan": 90.6
   },
   {
    "handle": "suzer-cay-time-demlik-poset-cay-3-kg",
@@ -5660,11 +5670,6 @@
    "neden": "kenar beyaz değil 0.94; kenar dokulu 23.3"
   },
   {
-   "handle": "kivi-surubu-700-ml",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/1936.jpg?v=1796216653",
-   "neden": "kenar beyaz değil 0.73; kenar dokulu 54.0"
-  },
-  {
    "handle": "lavanta-surubu-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-lavanta-surubu-700-ml-1.jpg?v=1795970884",
    "neden": "kenar beyaz değil 0.93; kenar dokulu 29.1"
@@ -5673,11 +5678,6 @@
    "handle": "mango-surubu-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/mango-surubu-700ml-1.jpg?v=1795970871",
    "neden": "kenar beyaz değil 0.94; kenar dokulu 22.3"
-  },
-  {
-   "handle": "maple-spice-baharatli-akcaagac-surubu-700-ml",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/51521.png?v=1796216647",
-   "neden": "kenar beyaz değil 0.95; kenar dokulu 20.0"
   },
   {
    "handle": "muz-surubu-700-ml",
@@ -5738,11 +5738,6 @@
    "handle": "vanilya-surubu-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-vanilya-surubu-700-ml-1.jpg?v=1795970984",
    "neden": "kenar beyaz değil 0.93; kenar dokulu 20.3"
-  },
-  {
-   "handle": "yesil-nane-surubu-700-ml",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-yesil-nane-surubu-700-ml.jpg?v=1795970991",
-   "neden": "kenar beyaz değil 0.94; kenar dokulu 31.5"
   },
   {
    "handle": "davinci-gourmet-banana-cream-muz-kremasi-surubu-750-ml",
@@ -6838,6 +6833,16 @@
    "handle": "monin-surup-pompasi-10-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-surup-pompasi-10-ml-1.jpg?v=1795970923",
    "neden": "ürün çok küçük 0.03"
+  },
+  {
+   "handle": "yesil-elma-surubu-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-yesil-elma-surubu-700-ml-1.jpg?v=1795970990",
+   "neden": "kenar beyaz değil 0.93; kenar dokulu 26.2"
+  },
+  {
+   "handle": "yesil-nane-surubu-700-ml",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-yesil-nane-surubu-700-ml.jpg?v=1797421211",
+   "neden": "kenar beyaz değil 0.90; kenar dokulu 48.8"
   }
  ]
 }

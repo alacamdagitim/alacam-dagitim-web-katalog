@@ -7255,6 +7255,15 @@
 "renk": 0.037,
 "oran": 1.0
 },
+"https://cdn.shopify.com/s/files/1/0962/3132/6002/files/monin-yesil-elma-surubu-700-ml.png?v=1795971040": {
+"puan": 9.82,
+"gecti": false,
+"kenar_beyaz": 0.986,
+"dolu": 0.169,
+"doku": 10.4,
+"renk": 0.039,
+"oran": 1.0
+},
 "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/naturel-ekolojik-compostable-bicak-3-6-gr-2.jpg?v=1795971919": {
 "puan": 2.8,
 "gecti": false,
@@ -10207,15 +10216,6 @@
 "renk": 0.032,
 "oran": 0.7
 },
-"https://cdn.shopify.com/s/files/1/0962/3132/6002/files/yesil-cay-konsantresi-700ml-2.jpg?v=1795970989": {
-"puan": 25.59,
-"gecti": false,
-"kenar_beyaz": 0.928,
-"dolu": 0.172,
-"doku": 39.0,
-"renk": 0.025,
-"oran": 1.0
-},
 "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/yesil-cay-konsantresi-700ml.png?v=1795971056": {
 "puan": 6.24,
 "gecti": false,
@@ -10233,6 +10233,15 @@
 "doku": 21.7,
 "renk": 0.075,
 "oran": 1.0
+},
+"https://cdn.shopify.com/s/files/1/0962/3132/6002/files/yesil-nane-surubu-700-ml-7c2528.jpg?v=1797421083": {
+"puan": 11.25,
+"gecti": false,
+"kenar_beyaz": 0.983,
+"dolu": 0.357,
+"doku": 12.2,
+"renk": 0.059,
+"oran": 0.67
 }
 }
 }
