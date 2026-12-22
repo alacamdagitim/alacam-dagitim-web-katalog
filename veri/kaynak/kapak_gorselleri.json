@@ -1,9 +1,9 @@
 {
  "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-16T13:37:01",
-  "aday": 1293,
-  "gecen": 914,
+  "zaman": "2026-12-22T09:15:27",
+  "aday": 1291,
+  "gecen": 912,
   "elenen": 379,
   "esik": {
    "beyaz_kanal": 247,
@@ -15,7 +15,7 @@
     0.72
    ]
   },
-  "sure_sn": 0.3
+  "sure_sn": 0.0
  },
  "kapak": [
   {
@@ -2048,11 +2048,6 @@
    "puan": 96.61
   },
   {
-   "handle": "dogus-toz-seker",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-toz-seker-1-kg.png?v=1795972320",
-   "puan": 96.6
-  },
-  {
    "handle": "unicomix-vanilya-milkshake-icecek-tozu-1000-gr",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/unicomix-vanilya-milkshake-icecek-tozu-1000-gr.jpg?v=1795969977",
    "puan": 96.59
@@ -2816,11 +2811,6 @@
    "handle": "paslanmaz-kapali-izgara",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/paslanmaz-kapali-izgara.jpg?v=1795972649",
    "puan": 95.78
-  },
-  {
-   "handle": "dogus-kup-seker",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-kup-seker-405-adet-1-kg.png?v=1795972319",
-   "puan": 95.76
   },
   {
    "handle": "eska-aile-beyaz-aluminyum-yan-koruklu-torba",
