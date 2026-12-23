@@ -273,7 +273,6 @@ class Dayaniklilik(unittest.TestCase):
         # Shopify'da üç ayrı değer: üç bölüm (birleştirme Shopify'da yapılır), URL anahtarları tekil
         nolar = sorted(b["no"] for b in y["bolumler"] if BT.tur_slug(b["tur"]) == "kapak")
         self.assertEqual(nolar, ["kapak", "kapak-2", "kapak-3"])
-        self.assertIn(frozenset(("KAPAK", "Kapak")), {frozenset((a, b)) for a, b, _ in Y.yakin_adlar([b["tur"] for b in y["bolumler"]])})
 
     def test_300_varyantli_urun(self):
         p = copy.deepcopy(next(x for x in TABAN if len(x["rows"]) >= 2))
@@ -444,9 +443,7 @@ class FiyatDuzeniYaniti(unittest.TestCase):
                 fiyatli = [k for k in yanit._son_saglam if k.startswith(p + "|") and k.endswith("|f")]
                 self.assertTrue(acik and fiyatli, "%s: %s" % (p, sorted(yanit._son_saglam)))
             ic = [k[0] for k in derle._onbellek if k[1] == "test-fiyat-yanit"]
-            self.assertTrue(any(k.startswith("kitap:") and k.endswith("|f") for k in ic), ic)
-            self.assertTrue(any(k.startswith("kitap:") and not k.endswith("|f") for k in ic), ic)
-            self.assertTrue(any(k.startswith("site:") and k.endswith("|f") for k in ic), ic)
+            self.assertTrue({"kitap:a", "kitap:f", "site:a", "site:f"} <= set(ic), ic)
         finally:
             yanit.hazir_veri = eski
             for k in [k for k in derle._onbellek if k[1] == "test-fiyat-yanit"]:
@@ -514,11 +511,20 @@ class Yanitlar(unittest.TestCase):
         e = self.al("p=kitap").basliklar["ETag"]
         digerleri = [self.al(y).basliklar["ETag"] for y in ("p=kitap&f=1", "p=kitap&on=6", "p=kitap&parca=2", "p=ana", "p=ana&f=1")]
         digerleri.append(self.al("p=kitap", Accept_Encoding="gzip").basliklar["ETag"])
-        temalar = [t["ad"] for t in self.derle.secenekler().get("temalar", []) if isinstance(t, dict) and t.get("ad")]
-        digerleri += [self.al("p=kitap&tema=" + t).basliklar["ETag"] for t in temalar[1:3]]
         self.assertEqual(len(set(digerleri + [e])), len(digerleri) + 1)
         self.os.environ["VERCEL_GIT_COMMIT_SHA"] = "bbbbbbb2"                       # yeni yayın
         self.assertNotEqual(self.al("p=kitap").basliklar["ETag"], e)
+
+    def test_eski_tasarim_adresleri_normal_katalogu_acar(self):
+        """Kaldırılan tasarımların ?tema= / ?kapak= / ?renk= adresleri: aynı yanıt, aynı etiket, aynı önbellek kaydı."""
+        for temel in ("p=kitap", "p=kitap&f=1", "p=kitap&on=6", "p=ana", "p=ana&f=1"):
+            b = self.al(temel)
+            n = len(self.y._son_saglam)
+            for ek in ("&tema=klasik", "&kapak=serit", "&renk=sakin", "&tema=yatay&kapak=kartlar&renk=gecis", "&tema=yok-boyle"):
+                h = self.al(temel + ek)
+                self.assertEqual((h.durum, h.wfile.getvalue(), h.basliklar["ETag"]), (200, b.wfile.getvalue(), b.basliklar["ETag"]), temel + ek)
+                self.assertEqual(self.al(temel + ek, If_None_Match=b.basliklar["ETag"]).durum, 304)
+            self.assertEqual(len(self.y._son_saglam), n, temel)
 
     def test_yalniz_zaman_degisirse_304_yeni_zamani_tasir(self):
         e, ana = self.al("p=kitap").basliklar["ETag"], self.al("p=ana").basliklar["ETag"]

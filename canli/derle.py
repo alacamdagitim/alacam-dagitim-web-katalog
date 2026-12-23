@@ -3,16 +3,13 @@
   veri_al()          Shopify (ortam değişkenleri varsa ve ulaşılabilirse) ya da veri/yedek/urunler.json
                      -> {urunler, kaynak: "shopify"|"yedek", zaman, surum, hata_kodu?}
   yapi(veri)         scripts/yapi_kur.yapi_kur — bölüm = Shopify ürün türü, grup = marka; veri sürümü başına önbellekli
-  kitap(veri, tema, kapak, renk)  scripts/katalog_uret.kitap_uret(yapi, urunler, gorsel="cdn", tema=, kapak=, renk=)
-  ornek(veri, tema, kapak, renk)  kitabın dört örnek sayfası (kapak, bant açılışı, içerik, sipariş): tasarım karşılaştırma sayfası
-  bant(veri, n, tema, renk) scripts/web_uret.site_uret(..., tema=, renk=)["bant-N"] (harf bandı, 1–8)
-  ana(veri, tema, renk), arama(veri), suz(veri), liste_css(veri, tema, renk), iletisim(veri), temalar(), secenekler()
-Tema / kapak / renk verilmezse ya da bilinmiyorsa varsayılan seçim (scripts/katalog_uret.py, veri/kaynak/tasarim.json). Her
-(tema, kapak, renk) bileşimi ayrı önbelleklenir.
-fiyat=True (istekte ?f=1): fiyatlı düzen (kitap, ornek, ana, bant, liste_css): satırlı tablolarda boş fiyat sütunu, tek ürün
-satırında fiyat yeri, matris yok. Fiyatın kendisini içermez; herkese açık düzenle aynı biçimde önbelleklenir, anahtarı ayrıdır.
+  kitap(veri)        scripts/katalog_uret.kitap_uret(yapi, urunler): A4 kitap
+  bant(veri, n)      scripts/web_uret.site_uret(yapi, urunler)["bant-N"]: liste görünümünün harf bandı (1–8)
+  ana(veri), arama(veri), suz(veri), liste_css(veri), iletisim(veri): aynı üretimin öteki parçaları
+fiyat=True (istekte ?f=1): fiyatlı düzen (kitap, ana, bant, liste_css): satırlı tablolarda boş fiyat sütunu, tek ürün satırında
+fiyat yeri, matris yok. Fiyatın kendisini içermez; herkese açık düzenle aynı biçimde önbelleklenir, anahtarı ayrıdır.
 
-Üreticiler (iş B) henüz yoksa ya da hata verirse küçük bir yedek üretici devreye girer; hiçbir fonksiyon
+Üreticiler yüklenemezse ya da hata verirse küçük bir yedek üretici devreye girer; hiçbir fonksiyon
 istisna fırlatmaz. Gizli değerler hiçbir çıktıya yazılmaz.
 """
 import hashlib
@@ -250,7 +247,7 @@ def _onbellekli(tur, veri, fn):
     val = fn()
     with _kilit:
         _onbellek[key] = val
-        while len(_onbellek) > 40:   # 2 veri sürümü × (yapı, ~12 tasarım bileşimi × kitap, ~6 × site); kitap ~6 MB
+        while len(_onbellek) > 12:   # 2 veri sürümü × (yapı, 2 düzen × kitap ve liste) = 10; kitap ~6 MB
             _onbellek.popitem(last=False)
     return val
 
@@ -283,7 +280,7 @@ def _meta(veri, y=None):
 
 
 # ------------------------------------------------------------------------------------------------
-# Üreticiler (iş B) ve yedekleri
+# Üreticiler ve yedekleri
 # ------------------------------------------------------------------------------------------------
 def _uretici(modul, ad):
     try:
@@ -391,26 +388,9 @@ def _yedek_site(y, urunler):
     return out
 
 
-def tema_adi(tema):
-    try:
-        import katalog_uret
-        return katalog_uret.tema_adi(tema)
-    except Exception:  # noqa: BLE001
-        return "canli"
-
-
-def tasarim(tema=None, kapak=None, renk=None):
-    """-> {"tema", "kapak", "renk"}: çözümlenmiş adlar (bilinmeyen değer: temanın varsayılanı)."""
-    try:
-        import katalog_uret
-        return katalog_uret.tasarim_coz(tema, kapak, renk)
-    except Exception:  # noqa: BLE001
-        return {"tema": tema_adi(tema), "kapak": "", "renk": ""}
-
-
-def anahtar(tema=None, kapak=None, renk=None, fiyat=False):
-    c = tasarim(tema, kapak, renk)
-    return "%s|%s|%s" % (c["tema"], c["kapak"], c["renk"]) + ("|f" if fiyat else "")
+def anahtar(fiyat=False):
+    """Düzenin önbellek anahtarı: herkese açık ya da fiyatlı (?f=1)."""
+    return "f" if fiyat else "a"
 
 
 def urun_kimlikleri(veri):
@@ -420,36 +400,16 @@ def urun_kimlikleri(veri):
     return frozenset(str(k) for k in u) if isinstance(u, dict) else frozenset()
 
 
-def secenekler():
-    try:
-        import katalog_uret
-        return katalog_uret.secenekler()
-    except Exception:  # noqa: BLE001
-        return {"temalar": temalar()}
-
-
-def temalar():
-    try:
-        import katalog_uret
-        return katalog_uret.temalar()
-    except Exception:  # noqa: BLE001
-        return [{"ad": "canli", "baslik": "Canlı", "aciklama": "", "varsayilan": True}]
-
-
-def kitap(veri, tema=None, kapak=None, renk=None, fiyat=False):
-    """-> {meta, html, css, sayfa_sayisi, dizin, aileler, tema, kapak, renk, …}. fiyat=True: fiyatlı düzen (ayrı önbellek)."""
+def kitap(veri, fiyat=False):
+    """-> {meta, html, css, sayfa_sayisi, dizin, bantlar, aileler, …}. fiyat=True: fiyatlı düzen (ayrı önbellek)."""
     y = yapi(veri)
-    c = tasarim(tema, kapak, renk)
-    ad = c["tema"]
-    fiyat = bool(fiyat)
 
     def uret():
         fn = _uretici("katalog_uret", "kitap_uret")
         sonuc, uyari = None, None
         if fn is not None:
             try:
-                sonuc = fn(y, veri["urunler"], gorsel="cdn", tema=ad, kapak=c["kapak"] or None, renk=c["renk"] or None,
-                           urun_kimlikleri=urun_kimlikleri(veri), **({"fiyat": True} if fiyat else {}))
+                sonuc = fn(y, veri["urunler"], fiyat=bool(fiyat), urun_kimlikleri=urun_kimlikleri(veri))
                 if not isinstance(sonuc, dict) or not isinstance(sonuc.get("html"), str):
                     raise ValueError("kitap_uret biçimi")
             except Exception as e:  # noqa: BLE001
@@ -463,13 +423,10 @@ def kitap(veri, tema=None, kapak=None, renk=None, fiyat=False):
         return sonuc
     # sayfalar veri sürümüne göre önbelleklenir; meta (kaynak, zaman) her istekte o anki veriden yazılır:
     # yedek kopya ile Shopify verisi aynı sürümdeyse önbellekteki "yedek" damgası canlı yanıta taşınmaz
-    sonuc = dict(_onbellekli("kitap:%s|%s|%s" % (ad, c["kapak"], c["renk"]) + ("|f" if fiyat else ""), veri, uret))
+    sonuc = dict(_onbellekli("kitap:" + anahtar(fiyat), veri, uret))
     uyari = sonuc.pop("_uyari", None)
     m = _meta(veri, y)
     m["sayfa_sayisi"] = sonuc.get("sayfa_sayisi")
-    m["tema"] = sonuc.get("tema") or ad
-    m["kapak"] = sonuc.get("kapak") or c["kapak"]
-    m["renk"] = sonuc.get("renk") or c["renk"]
     if uyari:
         m["uretici_uyarisi"] = uyari
     m["yedek_cizim"] = _yedek_toplam(sonuc, uyari)
@@ -486,71 +443,43 @@ def _yedek_toplam(sonuc, uyari=None):
     return max(n, 1 if uyari else 0)
 
 
-def kitap_onbellekte(veri, tema=None, kapak=None, renk=None):
-    """Süreç önbelleğindeki kitap (varsayılan tasarım); yoksa None. Üretmez (/api/durum için)."""
+def kitap_onbellekte(veri):
+    """Süreç önbelleğindeki kitap (herkese açık düzen); yoksa None. Üretmez (/api/durum için)."""
     try:
-        c = tasarim(tema, kapak, renk)
         with _kilit:
-            return _onbellek.get(("kitap:%s|%s|%s" % (c["tema"], c["kapak"], c["renk"]), veri.get("surum") or _surum(veri["urunler"])))
+            return _onbellek.get(("kitap:" + anahtar(), veri.get("surum") or _surum(veri["urunler"])))
     except Exception:  # noqa: BLE001
         return None
 
 
-def ornek(veri, tema=None, kapak=None, renk=None, fiyat=False):
-    """Tasarım karşılaştırması: kitabın kapak, bant açılışı, içerik ve sipariş sayfaları (tam kitaptan, önbellekli)."""
-    import re
-    k = kitap(veri, tema, kapak, renk, fiyat)
-    o = k.get("ornek") if isinstance(k.get("ornek"), dict) else {}
-    sayfalar = {}
-    for sec in re.findall(r'<section class="sayfa[^>]*>.*?</section>(?=<section class="sayfa|$)', k.get("html") or "", re.S):
-        m = re.search(r'data-no="(\d+)"', sec)
-        if m:
-            sayfalar[int(m.group(1))] = sec
-    secim = [(a, o.get(a)) for a in ("kapak", "acilis", "icerik", "tur", "kenar", "surup", "siparis", "baz", "fo", "davinci", "cift", "dar",
-                                     "barsos", "teknik", "kadeh", "poli", "kahve", "matris", "baharat", "torba", "anka")
-             if o.get(a) in sayfalar]
-    if not secim and sayfalar:
-        nos = sorted(sayfalar)
-        secim = [("kapak", nos[0]), ("siparis", nos[-1])]
-    return {"meta": k.get("meta"), "tema": k.get("tema") or tema_adi(tema), "kapak": (k.get("meta") or {}).get("kapak"),
-            "renk": (k.get("meta") or {}).get("renk"), "sayfa_boyu": k.get("sayfa_boyu") or [210.0, 297.0],
-            "temalar": k.get("temalar") or temalar(), "css": k.get("css") or "",
-            "sayfa_sayisi": k.get("sayfa_sayisi"), "sayfalar": [{"ad": a, "no": n} for a, n in secim],
-            "html": "".join(sayfalar[n] for n in sorted({n for _a, n in secim}))}
-
-
-def _site(veri, tema=None, renk=None, fiyat=False):
+def _site(veri, fiyat=False):
     y = yapi(veri)
-    c = tasarim(tema, None, renk)
-    ad = c["tema"]
-    fiyat = bool(fiyat)
 
     def uret():
         fn = _uretici("web_uret", "site_uret")
         if fn is not None:
             try:
-                s = fn(y, veri["urunler"], tema=ad, renk=c["renk"] or None, urun_kimlikleri=urun_kimlikleri(veri),
-                       **({"fiyat": True} if fiyat else {}))
+                s = fn(y, veri["urunler"], fiyat=bool(fiyat), urun_kimlikleri=urun_kimlikleri(veri))
                 if isinstance(s, dict) and isinstance(s.get("ana"), str):
                     return s
             except Exception:  # noqa: BLE001
                 pass
         return _yedek_site(y, veri["urunler"])
-    return _onbellekli("site:%s|%s" % (ad, c["renk"]) + ("|f" if fiyat else ""), veri, uret)
+    return _onbellekli("site:" + anahtar(fiyat), veri, uret)
 
 
-def bant(veri, n, tema=None, renk=None, fiyat=False):
+def bant(veri, n, fiyat=False):
     """n: 1–8 -> harf bandının liste görünümü parçası; böyle bir bant yoksa None."""
     try:
         key = "bant-%d" % int(str(n).replace("bant-", ""))
     except ValueError:
         return None
-    v = _site(veri, tema, renk, fiyat).get(key)
+    v = _site(veri, fiyat).get(key)
     return v if isinstance(v, str) else None
 
 
-def ana(veri, tema=None, renk=None, fiyat=False):
-    return _site(veri, tema, renk, fiyat).get("ana") or ""
+def ana(veri, fiyat=False):
+    return _site(veri, fiyat).get("ana") or ""
 
 
 def arama(veri):
@@ -566,8 +495,8 @@ def suz(veri):
     return a if isinstance(a, str) and a.startswith("{") else '{"t":[],"m":[],"e":[],"f":[],"u":[]}'
 
 
-def liste_css(veri, tema=None, renk=None, fiyat=False):
-    return _site(veri, tema, renk, fiyat).get("css") or ""
+def liste_css(veri, fiyat=False):
+    return _site(veri, fiyat).get("css") or ""
 
 
 def iletisim(veri):
