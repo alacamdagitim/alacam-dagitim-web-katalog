@@ -4933,7 +4933,7 @@ def how_to_read_v2(ctx, R, fams):
 
 HOW_S_LEGEND = [
     ("1", "Stok kodu", "Siparişte ve aramada kullanılan kod. Kodu olmayan satırda “—” görünür."),
-    ("2", "Ürün", "Her satır ürünün görseliyle başlar. Satıra (ya da sondaki küçük işarete) dokunun: ürün sayfası açılır."),
+    ("2", "Ürün", "Satıra dokunun: PDF'te mağaza sayfası, internetteki katalogda sipariş kartı açılır."),
     ("3", "Ölçü ve ambalaj", "Hacim, koli içi, barkod. Bütün satırlarda aynı olan değer ailenin başında yazar."),
     ("4", "Öne çıkan ürün, QR", "Solunda renkli çizgi olan satırın ürünü tablonun solunda büyük görselle. Türün bandındaki QR: "
                                 "türün mağaza sayfası."),
