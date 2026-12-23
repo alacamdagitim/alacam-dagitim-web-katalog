@@ -117,4 +117,5 @@ def sayfa_get(h):
     except Exception:  # noqa: BLE001
         govde = _sablon()
     yanit.gonder(h, 200, govde, "text/html; charset=utf-8",
-                 onbellek="public, max-age=0, s-maxage=600, stale-while-revalidate=86400")
+                 onbellek="public, max-age=0, s-maxage=600, stale-while-revalidate=86400",
+                 etag=yanit.etiket(govde, "sayfa"))

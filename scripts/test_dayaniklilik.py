@@ -454,5 +454,191 @@ class FiyatDuzeniYaniti(unittest.TestCase):
             yanit._son_saglam.clear()
 
 
+class Yanitlar(unittest.TestCase):
+    """canli/yanit.py: ETag / 304, son sağlam yanıtların sınırı, parca, yanıt boyu ve /api/durum'un herkese açık gövdesi (ağ yok)."""
+
+    class _Istek(FiyatDuzeniYaniti._Istek):
+        def __init__(self, yol, **bas):
+            super().__init__(yol)
+            self.headers = {k.replace("_", "-"): v for k, v in bas.items()}
+
+    def setUp(self):
+        import os
+        from canli import derle, yanit
+        self.derle, self.y, self.os = derle, yanit, os
+        self.v = derle.yedek_oku()
+        self.v.update(kaynak="shopify", surum="test-yanit", zaman="2026-12-23T10:00:00Z")
+        self.gecici = False
+        self._eski = (yanit.hazir_veri, derle.kitap, derle.ana, derle.veri_al, derle.yapi_ozeti, os.environ.get("VERCEL_GIT_COMMIT_SHA"))
+        yanit.hazir_veri = lambda h, zaman_asimi=3.0, sabir=0.0: (self.v, self.gecici)
+        derle.kitap = lambda veri, *a: {"html": '<section class="sayfa pg"></section>', "sayfa_sayisi": 1, "tasarim": list(map(str, a)),
+                                        "meta": {"surum": veri["surum"], "zaman": veri["zaman"]}}
+        derle.ana = lambda veri, *a: "<p>%s %s</p>" % (veri["zaman"], a)
+        derle.veri_al = lambda **k: self.v
+        derle.yapi_ozeti = lambda veri: {"tamam": True}
+        os.environ["VERCEL_GIT_COMMIT_SHA"] = "aaaaaaa1"
+        yanit._son_saglam.clear()
+
+    def tearDown(self):
+        y, d = self.y, self.derle
+        y.hazir_veri, d.kitap, d.ana, d.veri_al, d.yapi_ozeti, sha = self._eski
+        if sha is None:
+            self.os.environ.pop("VERCEL_GIT_COMMIT_SHA", None)
+        else:
+            self.os.environ["VERCEL_GIT_COMMIT_SHA"] = sha
+        y._son_saglam.clear()
+        y._durum_sh.update({"an": None, "omur": 0.0, "sonuc": None, "is": None})
+
+    def al(self, yol, yontem="GET", **bas):
+        h = self._Istek("/api/katalog?" + yol, **bas)
+        h.command = yontem
+        self.y.katalog_get(h)
+        return h
+
+    def test_etag_ve_304(self):
+        e = self.al("p=kitap").basliklar["ETag"]
+        self.assertRegex(e, r'^W/"[0-9a-f]{32}"$')
+        for inm in (e, e[2:], '"baska", ' + e, "*"):
+            for yontem in ("GET", "HEAD"):
+                h = self.al("p=kitap", yontem, If_None_Match=inm)
+                self.assertEqual((h.durum, h.wfile.getvalue(), h.basliklar["ETag"]), (304, b"", e), inm)
+                self.assertEqual((h.basliklar["Cache-Control"], h.basliklar["X-Katalog-Surum"], h.basliklar["Vary"]),
+                                 (self.y.ONBELLEK, "test-yanit", "Accept-Encoding"))
+                self.assertFalse({"Content-Type", "Content-Length", "Content-Encoding"} & set(h.basliklar))
+        self.assertIn("max-age=0", self.y.ONBELLEK)
+        self.assertIn("s-maxage=60, stale-while-revalidate=604800", self.y.ONBELLEK)
+        h = self.al("p=kitap", If_None_Match='W/"0"')
+        self.assertEqual((h.durum, bool(h.wfile.getvalue())), (200, True))
+
+    def test_etag_neyi_ayirir(self):
+        e = self.al("p=kitap").basliklar["ETag"]
+        digerleri = [self.al(y).basliklar["ETag"] for y in ("p=kitap&f=1", "p=kitap&on=6", "p=kitap&parca=2", "p=ana", "p=ana&f=1")]
+        digerleri.append(self.al("p=kitap", Accept_Encoding="gzip").basliklar["ETag"])
+        temalar = [t["ad"] for t in self.derle.secenekler().get("temalar", []) if isinstance(t, dict) and t.get("ad")]
+        digerleri += [self.al("p=kitap&tema=" + t).basliklar["ETag"] for t in temalar[1:3]]
+        self.assertEqual(len(set(digerleri + [e])), len(digerleri) + 1)
+        self.os.environ["VERCEL_GIT_COMMIT_SHA"] = "bbbbbbb2"                       # yeni yayın
+        self.assertNotEqual(self.al("p=kitap").basliklar["ETag"], e)
+
+    def test_yalniz_zaman_degisirse_304_yeni_zamani_tasir(self):
+        e, ana = self.al("p=kitap").basliklar["ETag"], self.al("p=ana").basliklar["ETag"]
+        self.v = dict(self.v, zaman="2026-12-23T10:05:00Z")
+        h = self.al("p=kitap", If_None_Match=e)
+        self.assertEqual((h.durum, h.basliklar["X-Katalog-Zaman"]), (304, "2026-12-23T10:05:00Z"))
+        self.assertEqual(self.al("p=ana", If_None_Match=ana).durum, 200)             # zamanı metinde gösteren sayfa yenilenir
+        self.v = dict(self.v, surum="yeni-surum")
+        self.assertEqual(self.al("p=kitap", If_None_Match=e).durum, 200)
+
+    def test_veri_ve_hata_etiketsiz(self):
+        for yol, durum in (("p=veri", 200), ("p=yok", 404)):
+            h = self.al(yol, If_None_Match="*")
+            self.assertEqual((h.durum, "ETag" in h.basliklar), (durum, False), yol)
+
+    def test_parca_ve_son_saglam_siniri(self):
+        for p in ["", "1", "0", "-5", "abc", "1.5"] + [str(i) for i in range(2, 200)]:
+            self.assertEqual(self.al("p=kitap&parca=" + p).durum, 200)
+        self.assertEqual(len(self.y._son_saglam), self.y.PARCA_SINIR)
+        s = self.y.SonSaglam(adet=3, boy=100)
+        for i in range(4):
+            s.koy(i, (b"x" * 10, "t", None, {}))
+        self.assertEqual((list(s), s.toplam), ([1, 2, 3], 30))
+        s.al(1)
+        s.koy(5, ("ü" * 30, "t", None, {}))
+        self.assertEqual((list(s), s.toplam), ([3, 1, 5], 80))
+        s.koy(5, (b"y" * 95, "t", None, {}))
+        self.assertEqual((list(s), s.toplam), ([5], 95))
+        s.koy(6, (b"z" * 101, "t", None, {}))
+        self.assertEqual((list(s), s.toplam), ([], 0))
+
+    def test_hata_olursa_son_saglam_yanit(self):
+        iyi = self.al("p=kitap").wfile.getvalue()
+        self.derle.kitap = lambda *a: 1 / 0
+        h = self.al("p=kitap")
+        self.assertEqual((h.durum, h.wfile.getvalue(), h.basliklar["X-Katalog-Durum"]), (200, iyi, "son-saglam"))
+
+    def test_veri_siniri_sikistirilmis_boyla(self):
+        """gzip'li istemciye sınır sıkıştırılmış boyla ölçülür: veri kırpılmaz; gzip'siz istemcide açık boy geçerlidir."""
+        eski, self.y.SINIR = self.y.SINIR, 1_500_000
+        try:
+            ham = json.loads(self.al("p=veri").wfile.getvalue())
+            import gzip
+            gz = json.loads(gzip.decompress(self.al("p=veri", Accept_Encoding="gzip").wfile.getvalue()))
+        finally:
+            self.y.SINIR = eski
+        self.assertTrue(ham["kirpildi"])
+        self.assertNotIn("kirpildi", gz)
+        self.assertEqual(gz["urunler"], self.v["urunler"])
+        self.assertEqual(len(ham["urunler"]), len(self.v["urunler"]))
+
+    def test_hata_metni_acik_yanitta_yok(self):
+        self.v["tani"] = {"son_hata_denemeleri": [{"yol": "artimli", "kod": "query_failed", "ileti": "gizli ayrıntı"}]}
+        g = self.al("p=veri").wfile.getvalue().decode("utf-8")
+        self.assertNotIn("gizli ayrıntı", g)
+        self.assertEqual(json.loads(g)["tani"]["son_hata_denemeleri"], [{"yol": "artimli", "kod": "query_failed"}])
+
+    # --- /api/durum
+    def _durum(self):
+        h = self._Istek("/api/durum")
+        self.y.durum_get(h)
+        self.assertEqual((h.durum, h.basliklar["Cache-Control"]), (200, "public, max-age=0, s-maxage=15"))
+        self.assertNotIn("ETag", h.basliklar)
+        return json.loads(h.wfile.getvalue())
+
+    def test_durum(self):
+        sh, y = self.y.shopify, self.y
+        eski = (sh.ayar_var, sh.ayarlar, sh.Istemci, sh.yetkiler, sh.aktif_sayisi, y.time)
+        n, okuma, an = len(self.v["urunler"]), [], [1000.0]
+        yetki = sorted(y.TOPTAN_YETKILERI) + ["read_products"]
+        aktif = [n]
+
+        class Saat:
+            time, sleep, strptime = staticmethod(eski[5].time), staticmethod(lambda s: None), staticmethod(eski[5].strptime)
+            monotonic = staticmethod(lambda: an[0])
+
+        def yetkiler(ist):
+            okuma.append(1)
+            if isinstance(yetki, Exception):
+                raise yetki
+            return "Mağaza", list(yetki)
+        sh.ayar_var, sh.ayarlar, sh.Istemci = lambda env=None: True, lambda env=None: {}, lambda cfg, son_tarih=None: None
+        sh.yetkiler, sh.aktif_sayisi, y.time = yetkiler, lambda ist=None: (aktif[0], "EXACT"), Saat
+        self.v["tani"] = {"dahil_urun": n, "son_hata_denemeleri": [{"kod": "x", "ileti": "gizli ayrıntı"}]}
+        try:
+            d = self._durum()
+            self.assertEqual((d["ortam"]["surum_kaydi"], d["kaynak"], d["surum"]), ("aaaaaaa", "shopify", "test-yanit"))
+            us = d["urun_sayilari"]
+            self.assertEqual((us["shopify_aktif"], us["katalog_urun"], us["tarama_aktif"]), (n, n, n))
+            self.assertIn("esit", us)
+            for alan in ("sayilar", "kontrol", "uyari_sayisi", "esitleme", "zaman", "sure_sn"):
+                self.assertIn(alan, d)
+            self.assertEqual((d["shopify"]["erisilebilir"], d["shopify"]["toptan_yetkileri_tam"]), (True, True))
+            metin = json.dumps(d, ensure_ascii=False)
+            for yasak in ("degiskenler", "benzer_adlar", '"yetkiler"', "eksik_yetki", "read_products", "write_customers",
+                          "SHOPIFY_", "gizli ayrıntı", '"ileti"', "pdf_tetik"):
+                self.assertNotIn(yasak, metin)
+            an[0] += 50
+            self._durum()
+            self.assertEqual(len(okuma), 1)                                            # 60 sn süreç içi
+            aktif[0] = n + 1
+            an[0] += 11
+            self.assertFalse(self._durum()["urun_sayilari"]["esit"])
+            self.assertEqual(len(okuma), 2)
+            aktif[0] = n
+            an[0] += 11                                                               # tutmayan sayım 10 sn sonra yeniden sorulur
+            self.assertEqual(self._durum()["urun_sayilari"]["shopify_aktif"], n)
+            self.assertEqual(len(okuma), 3)
+            yetki.remove("write_customers")
+            an[0] += 61
+            self.assertIs(self._durum()["shopify"]["toptan_yetkileri_tam"], False)
+            yetki = sh.ShopifyHatasi("access_denied", "", ["gizli ayrıntı"])
+            an[0] += 61
+            d = self._durum()
+            self.assertEqual((d["shopify"]["hata_kodu"], d["shopify"]["toptan_yetkileri_tam"]), ("access_denied", None))
+            self.assertIsNone(d["urun_sayilari"]["esit"])
+            self.assertNotIn("gizli ayrıntı", json.dumps(d, ensure_ascii=False))
+        finally:
+            sh.ayar_var, sh.ayarlar, sh.Istemci, sh.yetkiler, sh.aktif_sayisi, y.time = eski
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

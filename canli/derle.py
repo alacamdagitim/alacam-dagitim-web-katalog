@@ -36,6 +36,9 @@ YEDEK = ROOT / "veri" / "yedek" / "urunler.json"
 VERI_TTL = 60.0          # aynı süreç içinde Shopify'ı en fazla dakikada bir oku
 VERI_TTL_GECICI = 10.0   # tam okuma sürerken sonraki adım daha erken başlayabilir
 SURE = 22.0              # bir ?p=veri eşitleme adımının süre bütçesi (yanıt hızlı dönsün)
+EKSIK_TARAMA = "eksik_tarama"            # Shopify taraması yarım geldi: önceki sağlam veri korunur, yanıt kısa önbelleklenir
+EKSILME_EN_AZ, EKSILME_ORANI = 10, 0.01  # bir adımda bundan çok ürün eksilirse etkin ürün sayımıyla karşılaştırılır
+SAYIM_PAYI, SAYIM_ORANI = 3, 0.005       # sayım ile tarama arasında olağan sayılan fark (ikisi arasında yapılan değişiklikler)
 
 _kilit = threading.Lock()          # önbellek sözlükleri
 _okuma_kilidi = threading.Lock()   # aynı anda tek Shopify okuması
@@ -46,7 +49,7 @@ _onbellek = OrderedDict()     # (tür, sürüm) -> sonuç
 _son_durum = {}               # /api/durum için son okuma tanısı
 TANI_ALANLARI = ("okuma_yolu", "taban", "sure_sn", "istek_sayisi", "tarama_urun", "dahil_urun", "kol_dilimi", "koleksiyon_ertelenen", "asamalar", "bekleme_sn", "butce",
                  "degisen_urun", "yeni_urun", "cikarilan", "koleksiyon_degisen", "getirilen", "getirme_istegi",
-                 "bekleyen", "toplu", "denemeler", "son_hata_denemeleri")
+                 "bekleyen", "toplu", "denemeler", "son_hata_denemeleri", "eksilme_denetimi")
 
 
 def simdi_iso():
@@ -99,9 +102,28 @@ def taban_sec(taban_fn=None):
 
 
 def gecici_mi(v):
-    """Yanıt kısa ömürlü önbelleklenmeli mi (yedek veri ya da süren bir tam okuma)?"""
+    """Yanıt kısa ömürlü önbelleklenmeli mi (yedek veri, süren bir tam okuma ya da yarım gelen tarama)?"""
     e = v.get("esitleme") if isinstance(v, dict) else None
-    return v.get("kaynak") != "shopify" or bool(isinstance(e, dict) and e.get("yenileme_suruyor"))
+    return (v.get("kaynak") != "shopify" or v.get("hata_kodu") == EKSIK_TARAMA
+            or bool(isinstance(e, dict) and e.get("yenileme_suruyor")))
+
+
+def eksik_tarama(taban, tani, ist):
+    """Tarama yarım mı geldi? Yalnız bir adımda çok ürün eksildiğinde (EKSILME_*) Shopify'ın etkin ürün sayımına bir kez
+    bakılır: sayım taramadan belirgin büyükse (SAYIM_*) tarama yarımdır. Gerçek toplu kapatmada sayım taramayla aynıdır,
+    değişiklik hemen geçer. Sayım okunamazsa güvenli taraf seçilir: ürünler silinmiş sayılmaz (True). Ürün eklemez, çıkarmaz."""
+    onceki, simdi = len(taban.get("urunler") or []), tani.get("dahil_urun") or 0
+    eksilen = max(onceki - simdi, tani.get("cikarilan") or 0)
+    if eksilen <= max(EKSILME_EN_AZ, onceki * EKSILME_ORANI):
+        return False
+    try:
+        sayim = shopify.aktif_sayisi(ist)[0]
+    except shopify.ShopifyHatasi:
+        sayim = None
+    tani["eksilme_denetimi"] = {"onceki": onceki, "tarama": simdi, "eksilen": eksilen, "sayim": sayim}
+    if not isinstance(sayim, int) or isinstance(sayim, bool):
+        return True
+    return sayim - simdi > max(SAYIM_PAYI, sayim * SAYIM_ORANI)
 
 
 def _shopify_oku(son_tarih=None, taban_fn=None):
@@ -115,8 +137,12 @@ def _shopify_oku(son_tarih=None, taban_fn=None):
     except shopify.ShopifyHatasi as e:
         e.taban = taban
         raise
-    if not r["urunler"]:
-        raise shopify.ShopifyHatasi("bos_yanit", "Shopify'dan ürün gelmedi.")
+    kod = "bos_yanit" if not r["urunler"] else EKSIK_TARAMA if eksik_tarama(taban, r["tani"], ist) else None
+    if kod:                      # yayımlanmaz ve taban olmaz; sonraki adım aynı sağlam tabandan yeniden dener
+        e = shopify.ShopifyHatasi(kod)
+        e.taban = taban
+        e.tani = {k: r["tani"].get(k) for k in ("asamalar", "tarama_urun", "eksilme_denetimi")}
+        raise e
     tani = dict(r["tani"], taban=nereden, sure_sn=round(time.monotonic() - t0, 2), istek_sayisi=ist.istek_sayisi)
     _son_durum.update({k: tani.get(k) for k in TANI_ALANLARI})
     return {"urunler": r["urunler"], "kaynak": "shopify", "zaman": simdi_iso(), "tani": tani, "esitleme": r["esitleme"]}
@@ -147,13 +173,17 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
                 return v
             except shopify.ShopifyHatasi as e:
                 hata = e.kod
+                try:     # hata metni herkese açık yanıtlara yazılmaz (yanit.iletisiz); tanı için işlev günlüğünde durur
+                    sys.stderr.write("shopify okuma: %s %s\n" % (e.kod, shopify.temizle(getattr(e, "shopify_iletisi", None)) or ""))
+                except Exception:  # noqa: BLE001
+                    pass
                 _son_durum["son_hata_denemeleri"] = [dict(shopify.deneme_kaydi("artimli", e),
                                                           **({"ilerleme": e.tani} if getattr(e, "tani", None) else {}))]
                 taban = getattr(e, "taban", None)
             except Exception as e:  # noqa: BLE001 — ayrıntı yazılmaz (gizli bilgi içerebilir)
                 hata = "beklenmeyen_hata"
                 _son_durum["son_hata_denemeleri"] = [{"yol": "artimli", "kod": hata, "tur": type(e).__name__}]
-                taban = None
+                taban = _son_shopify["veri"]     # süreçte sağlam Shopify verisi varsa o korunur (yoksa yedek dosya)
             _son_durum.update(hata_kodu=hata, son_deneme=simdi_iso())
             if _gecerli_taban(taban) and taban.get("kaynak") == "shopify":   # son sağlam Shopify verisi
                 v = dict(taban, hata_kodu=hata)
