@@ -22,5 +22,5 @@ web/
 veri/kaynak/products.json
 veri/kaynak/snapshot.json
 
-# yapi_kur.py komut satırının raporu (yeniden üretilebilir)
+# Kaldırılan yerel komutun eski raporu
 veri/yapi_raporu.md
