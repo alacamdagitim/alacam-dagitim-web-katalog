@@ -217,8 +217,7 @@ function yeniSurum(){
   var eski=parcaBellek,eskiTaze=TAZE,no=sira,gerek=simdiki.p==="suz"?Object.keys(eski).filter(function(k){return/^bant-/.test(k)}):[simdiki.p];
   parcaBellek={};TAZE={surum:"",kaynak:"",zaman:""};cssHazir=null;dizinleriBosalt();
   return Promise.all(gerek.map(parcaGetir)).then(function(){
-    if(no!==sira||!simdiki||okurMesgul()){return no===sira&&simdiki?yeniSurumCiz():true}   // okur başka bölüme geçtiyse orası zaten yeni bellekten çizilir
-    return yeniSurumCiz();
+    return no===sira&&simdiki?yeniSurumCiz():true;   // okur bu arada başka bölüme geçtiyse orası zaten yeni bellekten çizildi
   },function(){
     if(no===sira){parcaBellek=eski;TAZE=eskiTaze}
     return false;
