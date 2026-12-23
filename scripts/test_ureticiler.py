@@ -478,6 +478,54 @@ def ok_karakteri(ad, metin, hatalar):
         hatalar.append("%s: ok karakteri U+%04X: %r" % (ad, ord(m.group(0)), metin[max(0, i - 40):i + 10]))
 
 
+def bant_sonu_kontrolu(out):
+    """Neredeyse boş bant sonu kuralı (paginate_bant_sonu): her bantta sıradan sayfalamaya göre aynı satırlar aynı sırayla, sayfa sayısı
+    en çok aynı, son sayfa daha boş değil, taşan sayfa yok. Mutlak doluluk veriye bağlıdır; burada şart koşulmaz."""
+    hatalar, t0, not_ = [], time.time(), []
+    asil = ku.paginate_bant_sonu
+
+    def satirlar(pages):
+        o = []
+
+        def gez(b):
+            if b["type"] == "akis":
+                for kol in b["kol"]:
+                    for x in kol:
+                        gez(x)
+            elif b["type"] == "head":
+                o.append(b["fam"].anchor)
+            elif b["type"] == "seg":
+                # tablo iki parçaya bölünmüş ailede (seg) aynı satır iki kez geçer: parça sırasıyla birlikte
+                o.extend((b["fam"].segs.index(b["seg"]), u["row"].get("id")) for u in b["units"] if u["t"] == "u" and u.get("row"))
+        for p in pages:
+            for b in p["blocks"]:
+                gez(b)
+        return o
+
+    def olc(ctx, bn, secs, plain=False):
+        y = asil(ctx, bn, secs, plain)
+        d = ku.paginate_bant(ctx, bn, secs, plain)
+        a, b = y[0], d[0]
+        if satirlar(a) != satirlar(b):
+            hatalar.append("bant %s: satırlar ya da sıraları değişti" % bn)
+        if len(a) > len(b) or (len(a) == len(b) and a[-1]["used"] < b[-1]["used"] - 0.01):
+            hatalar.append("bant %s: %d sayfa / son %.0f mm, önce %d / %.0f mm" % (bn, len(a), a[-1]["used"], len(b), b[-1]["used"]))
+        if any(p["used"] > ku.BODY_H + 0.01 for p in a):
+            hatalar.append("bant %s: taşan sayfa" % bn)
+        if len(a) != len(b) or a[-1]["used"] != b[-1]["used"]:
+            not_.append("%s: %d/%.0f%% -> %d/%.0f%%" % (bn, len(b), 100 * b[-1]["used"] / ku.BODY_H, len(a), 100 * a[-1]["used"] / ku.BODY_H))
+        return y
+    ku.paginate_bant_sonu = olc
+    try:
+        for fiyat in (False, True):
+            with ku.yedek_sayaci() as kayit:
+                ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", fiyat=fiyat)
+            hatalar += ["yedek yol: %s" % (k,) for k in kayit]
+    finally:
+        ku.paginate_bant_sonu = asil
+    out.append(("bant sonu dengesi", "-", len(not_), round(time.time() - t0, 2), "; ".join(not_) or "-", hatalar))
+
+
 def ek_kontroller(out):
     """Oklar, satır düzeni, iletişim, temalar."""
     hatalar = []
@@ -1427,6 +1475,7 @@ def main():
                     out.append((ad, fn.__name__, 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:
         ek_kontroller(out)
+        bant_sonu_kontrolu(out)
     except Exception as ex:
         out.append(("ek kontroller", "ek", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     try:

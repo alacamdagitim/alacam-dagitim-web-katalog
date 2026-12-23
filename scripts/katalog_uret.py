@@ -2806,12 +2806,17 @@ def key_figures(rows, props):
 # Sayfalama (yalnız aritmetik)
 # ==========================================================================
 class Flow:
-    """Bir harf bandının içerik sayfaları."""
+    """Bir harf bandının içerik sayfaları. sinir: {sayfa sırası: kullanılacak yükseklik}; yoksa sayfa gövdesi (BODY_H)."""
 
-    def __init__(self, bant):
+    def __init__(self, bant, sinir=None):
         self.bant = bant
+        self.sinir = sinir or {}
         self.pages = []
         self.new_page()
+
+    def boy(self, ileri=0):
+        """Bu sayfanın (ileri=n: n sayfa sonrakinin) kullanılabilir yüksekliği."""
+        return self.sinir.get(len(self.pages) - 1 + ileri, BODY_H)
 
     def new_page(self):
         self.cur = dict(kind="content", bant=self.bant, sec=None, blocks=[], used=0.0, crumb=None)
@@ -2821,7 +2826,7 @@ class Flow:
         return not self.cur["blocks"]
 
     def room(self):
-        return BODY_H - self.cur["used"]
+        return self.boy() - self.cur["used"]
 
     def add(self, blk, gap, fam=None):
         g = 0.0 if self.empty() else gap
@@ -2962,11 +2967,11 @@ def can_start(flow, fam, lh, keep):
         return True
     room = flow.room()
     # tür başlığı sayfanın son 40 mm'sinde başlamaz
-    if getattr(fam, "tur_lead", False) and flow.cur["used"] + TUR_GAP > BODY_H - TUR_FREE_ZONE:
+    if getattr(fam, "tur_lead", False) and flow.cur["used"] + TUR_GAP > flow.boy() - TUR_FREE_ZONE:
         return False
     head_top = flow.cur["used"] + lead_h(fam, lh, False)
     # aile başı son 35 mm'de başlamaz; aile bütünüyle sayfaya sığıyorsa (öksüz baş riski yoksa) başlayabilir
-    if fam.layout != "single" and head_top > BODY_H - HEAD_FREE_ZONE and whole_h(fam, lh, False) > room + 1e-6:
+    if fam.layout != "single" and head_top > flow.boy() - HEAD_FREE_ZONE and whole_h(fam, lh, False) > room + 1e-6:
         return False
     if start_need(fam, lh, False, keep) > room + 1e-6:
         return False
@@ -3050,8 +3055,8 @@ class KolAkis(Flow):
         self.hfn = hfn
         Flow.__init__(self, None)
 
-    def room(self):
-        return self.hfn(len(self.pages) - 1) - self.cur["used"]
+    def boy(self, ileri=0):
+        return self.hfn(len(self.pages) - 1 + ileri)
 
     def devamsiz(self):
         """Sağ sütun (aynı sayfanın ikinci sütunu): tek aileli akışta devam başı yazılmaz, baş zaten üstte."""
@@ -3089,7 +3094,7 @@ def akis_yerlestir(flow, run, lh):
         flow.add(dict(type="head", h=fam.head_h, fam=fam), gap, fam)
         gap = 0.0
     ilk = max(0.0, flow.room() - gap)
-    hfn = lambda k: ilk if k < 2 else BODY_H
+    hfn = lambda k: ilk if k < 2 else flow.boy(k // 2)
     kols = akis_kolonlari(run, hfn, bassiz)
     taban = ((len(kols) - 1) // 2) * 2                       # son sayfanın ilk sütunu
     tavan = hfn(taban)
@@ -3325,19 +3330,110 @@ def sec_sayilari(sec):
     return len(handles), n, [g.get("ad") or "" for g in sec.get("gruplar") or []]
 
 
-def paginate_bant(ctx, bant_no, secs, plain=False):
+# Bant sonu: bandın son sayfası bu orandan az doluysa sayfalama yeniden denenir (paginate_bant_sonu)
+KUYRUK_ESIK = 0.40
+KUYRUK_ARA = 0.90          # birinci deneme: aile, marka ve tür başlığı araları bu oranda
+KUYRUK_BANT_MAX = 3        # ikinci deneme: bandın sonundan en çok bu kadar türün görsel bandı (B) sade başlığa (C) iner
+KUYRUK_BOLME = 40.0        # denge: son sayfanın bölünmüş aileyle başlamasının bedeli (mm)
+KUYRUK_ARALAR = ("TUR_GAP", "LEAF_GAP", "FAM_GAP", "TUR_AFTER", "TEK_GAP", "AFTER_LEAF_GAP")
+
+
+@contextlib.contextmanager
+def _aralar(oran):
+    """Bloklar arası boşluklar geçici olarak oran katı (üretim zaten _TEMA_KILIT altında, tema ölçüleri gibi)."""
+    g = globals()
+    eski = {k: g[k] for k in KUYRUK_ARALAR}
+    g.update({k: v * oran for k, v in eski.items()})
+    try:
+        yield
+    finally:
+        g.update(eski)
+
+
+def paginate_bant_sonu(ctx, bant_no, secs, plain=False):
+    """Bandın sayfaları; son sayfası neredeyse boş kalan bant (KUYRUK_ESIK) için sayfalama yeniden denenir. Kural her bant için
+    aynıdır; sayfa sonu kuralları değişmez (her deneme paginate_bant'ın kendisidir) ve ailelerin sırası ilk sayfalamadakiyle aynı
+    olmayan deneme kabul edilmez (boşluğa sonraki aileyi çeken kural başka bir aileyi seçebilir):
+      1. araları KUYRUK_ARA oranında daraltmak bir sayfa kazandırıyorsa o,
+      2. sondan 1, 2, 3 türün görsel bandını sade başlığa indirmek (fotoğraflı başlığa dokunulmaz) kazandırıyorsa en azı,
+      3. sayfa kazanılamıyorsa son iki sayfa dengelenir: içerik ikisine paylaştırılır, sayfa sayısı ve önceki sayfalar aynı kalır."""
+    ilk = paginate_bant(ctx, bant_no, secs, plain)
+    pages = ilk[0]
+    if plain or not bayrak("v3") or len(pages) < 2 or pages[-1]["used"] >= KUYRUK_ESIK * BODY_H:
+        return ilk
+    try:
+        sonuc, ayar, sira = ilk, (1.0, 0), _aile_sirasi(pages)
+        inebilen = sum(1 for s_ in secs if bant_inebilir(s_, ctx))
+        for ayar_ in [(KUYRUK_ARA, 0)] + [(o, k) for k in range(1, min(KUYRUK_BANT_MAX, inebilen) + 1) for o in (1.0, KUYRUK_ARA)]:
+            with _aralar(ayar_[0]):
+                y = paginate_bant(ctx, bant_no, secs, sade_son=ayar_[1])
+            if len(y[0]) < len(pages) and _aile_sirasi(y[0]) == sira:
+                sonuc, ayar = y, ayar_
+                break
+        n = len(sonuc[0])
+        if n < 2 or sonuc[0][-1]["used"] >= KUYRUK_ESIK * BODY_H:
+            return sonuc
+        en_iyi = sonuc[0][-1]["used"]                 # son sayfa hiçbir durumda bugünkünden boş kalmaz
+        alt = sum(p["used"] for p in sonuc[0][-2:]) / 2.0
+        k = 0
+        while alt + k * 8.0 < BODY_H - 8.0:
+            with _aralar(ayar[0]):
+                y = paginate_bant(ctx, bant_no, secs, sade_son=ayar[1], sinir={n - 2: alt + k * 8.0})
+            k += 1
+            if len(y[0]) == n and _kuyruk_puani(y[0]) > en_iyi + 1.0 and _aile_sirasi(y[0]) == sira:
+                en_iyi, sonuc = _kuyruk_puani(y[0]), y
+        return sonuc
+    except Exception as ex:
+        yedek_say("bant_sonu", "bant-%s" % bant_no, ex)
+        return ilk
+
+
+def _aile_sirasi(pages):
+    """Sayfalardaki ailelerin sırası (aile başları; iki sütunlu akışta sütun sırasıyla)."""
+    out = []
+
+    def gez(bloklar):
+        for b in bloklar:
+            if b["type"] == "akis":
+                for kol in b["kol"]:
+                    gez(kol)
+            elif b["type"] == "head":
+                out.append((b["fam"].sec["no"], b["fam"].anchor))
+    for p in pages:
+        gez(p["blocks"])
+    return out
+
+
+def _kuyruk_puani(pages):
+    """Son iki sayfanın dengesi: az dolu olanın yüksekliği; son sayfa bölünmüş bir ailenin devamıyla başlıyorsa KUYRUK_BOLME eksik
+    (birbirine yakın iki denge arasında aileyi bölmeyen seçilir)."""
+    b = pages[-1]["blocks"][0]
+    while b["type"] == "akis":
+        b = b["kol"][0][0]
+    return min(p["used"] for p in pages[-2:]) - (KUYRUK_BOLME if b["type"] == "cont" else 0.0)
+
+
+def bant_inebilir(sec, ctx):
+    """Türün başlığı görsel bant (B) mı ve sade başlığa (C) inebilir mi: fotoğraflı başlık ve büyük tür (≥ 40 kalem) kalır."""
+    b = tur_bicimleri(sec, tur_strip_imgs(sec, ctx))
+    return b[0] == TUR_H_B and sec_sayilari(sec)[1] < 40
+
+
+def paginate_bant(ctx, bant_no, secs, plain=False, sade_son=0, sinir=None):
     """I: sayfa doldurma, bir harf bandı. Türler arka arkaya akar (küçük tür öncekinin sayfasında devam eder); her tür bir
     tür başlığıyla, birden çok markalı türde her marka bir marka başlığıyla başlar. Sığmayan aile yerine aynı markanın
-    sonraki, sayfaya bütünüyle sığan bir ailesi öne alınabilir; liste ailesi gerekirse baş + 2 satırla başlar."""
-    flow = Flow(bant_no)
+    sonraki, sayfaya bütünüyle sığan bir ailesi öne alınabilir; liste ailesi gerekirse baş + 2 satırla başlar.
+    sade_son: sondan bu kadar türün görsel bandı sade başlıkla; sinir: {sayfa sırası: yükseklik} (bkz. paginate_bant_sonu)."""
+    flow = Flow(bant_no, sinir)
     fams = []
+    sade = {id(s_) for s_ in [s_ for s_ in secs if bant_inebilir(s_, ctx)][-sade_son:]} if sade_son else ()
     for sec in secs:
         gruplar = [g for g in sec.get("gruplar") or [] if any(l.get("aileler") for l in g.get("yapraklar") or [])]
         cok_marka = len(gruplar) > 1
         tur_strip = [] if plain else tur_strip_imgs(sec, ctx)
         v3 = bool(bayrak("v3")) and not plain
         if v3:
-            bicim = tur_bicimleri(sec, tur_strip)
+            bicim = [TUR_H_C] if id(sec) in sade else tur_bicimleri(sec, tur_strip)
         else:
             bicim = [TUR_H, TUR_H_C] if tur_strip else [TUR_H_C]
         # büyük tür (≥ 40 kalem) en küçük biçimle başlamaz (atmosfer): sığmıyorsa yeni sayfada başlar
@@ -3608,7 +3704,7 @@ def paginate(ctx, plain=False):
         opener = dict(kind="opener", bant=bn)
         pages.append(opener)
         try:
-            content, fams = paginate_bant(ctx, bn, bsecs, plain=plain)
+            content, fams = paginate_bant_sonu(ctx, bn, bsecs, plain=plain)
         except Exception as ex:
             yedek_say("bant", "bant-%s" % bn, ex)
             content, fams = paginate_bant(ctx, bn, bsecs, plain=True)
