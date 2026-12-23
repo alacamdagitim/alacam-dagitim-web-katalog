@@ -476,9 +476,10 @@ def index_main(groups, brands):
                   e(bant_adi(n)) + '</b><span class="bl-c">' + (("%d tür · " % n_tur) if n != 8 else "") + stat_line(secs) +
                   '</span><i aria-hidden="true">›</i></a><ul class="bx-t">' + turler + '</ul></li>')
     steps = [
-        ("1", "Ürünü bulun", "Arayın ya da türlere göz atın. Ürüne ya da ok işaretine tıklayınca mağaza sayfası açılır."),
-        ("2", "Sepete ekleyin", "Mağazada güncel fiyatı ve stoğu görün, sepete ekleyin. İsterseniz listeyi WhatsApp'tan yazın."),
-        ("3", "Teslimat", "Siparişiniz hazırlanır ve gönderilir. Koli ve palet siparişlerinde teslim günü ayrıca bildirilir."),
+        ("1", "Ürünü bulun", "Arayın ya da türlere göz atın. Ürün satırına dokununca sipariş kartı açılır; “Mağazada gör” mağaza sayfasını açar."),
+        ("2", "Listeye ekleyin", "Kartta miktarı yazıp “Listeye ekle” deyin."),
+        ("3", "Siparişi gönderin", "Sipariş listesinde “Siparişi gönder” deyip firma bilgilerinizi yazın ya da listeyi WhatsApp'tan yollayın. "
+                                   "Fiyat ve stok bilgisi yanıtla gelir."),
     ]
     st = "".join('<li><b>' + a + '</b><div><h3>' + e(b) + '</h3><p>' + e(c) + '</p></div></li>' for a, b, c in steps)
     c = ku.ilt()
@@ -487,7 +488,8 @@ def index_main(groups, brands):
              '<p class="or-l"><a class="mg" href="' + e(c["wa"]) + '"' + NEW + '>WhatsApp\'tan yaz ' + OK + '</a>'
              '<a class="mg" href="https://alacamdagitim.com/?utm_source=katalog&amp;utm_medium=web"' + NEW + '>Mağazaya git ' + OK + '</a></p></div>'
              '<p class="or-n"><b>Baskılı ürünler</b> Logolu bardak, çanta, kutu ve ambalajda fiyat adede ve baskıya göre değişir. '
-             'Bu ürünlerde “Mağazada gör” yerine “Teklif al” yazar; bağlantı WhatsApp\'ta teklif isteğini açar.</p>' +
+             'Bu ürünlerde “Mağazada gör” yerine “Teklif al” yazar; bağlantı WhatsApp\'ta teklif isteğini açar.</p>'
+             '<p class="or-n"><b>Firma hesabı</b> Hesabı olan firmalar “Firma girişi” ile kendi fiyatlarını görür.</p>' +
              '<div class="or-il">' + iletisim_html() + '</div></section>')
     br = ('<section class="bm" aria-labelledby="h-bm"><h2 id="h-bm">Katalogdaki markalar</h2><ul>' +
           "".join('<li>' + marka_baglantisi(n) + '</li>' for n in brands) + '</ul></section>')

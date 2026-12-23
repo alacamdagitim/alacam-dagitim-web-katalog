@@ -5890,9 +5890,11 @@ def opener_pics(fams, adet=None):
 
 def order_page(p, ctx, R):
     steps = [
-        ("1", "Ürünü bulun", "Basılı katalogda QR kodu telefonla okutun. PDF'te satıra ya da ok işaretine tıklayın."),
-        ("2", "Sepete ekleyin", "Mağazada güncel fiyatı ve stoğu görün, sepete ekleyin. İsterseniz listeyi WhatsApp'tan yazın."),
-        ("3", "Teslimat", "Siparişiniz hazırlanır ve gönderilir. Koli ve palet siparişlerinde teslim günü ayrıca bildirilir."),
+        ("1", "Ürünü bulun", "Basılı katalogda QR kodu telefonla okutun, PDF'te satıra dokunun: mağaza sayfası açılır. "
+                             "İnternetteki katalogda satıra dokunun: sipariş kartı açılır."),
+        ("2", "Listeye ekleyin", "Sipariş kartında miktarı yazıp “Listeye ekle” deyin. “Mağazada gör” ürünün mağaza sayfasını açar."),
+        ("3", "Siparişi gönderin", "Listede “Siparişi gönder” deyip firma bilgilerinizi yazın ya da listeyi WhatsApp'tan yollayın. "
+                                   "Fiyat ve stok bilgisi yanıtla gelir."),
     ]
     st = "".join('<li><b>' + a + '</b><h3>' + e(b) + '</h3><p>' + e(c) + '</p></li>' for a, b, c in steps)
     TR_ALPHA = "abcçdefgğhıijklmnoöprsştuüvwxyz"
@@ -5917,7 +5919,8 @@ def order_page(p, ctx, R):
                      '</b></a>' + iletisim_blok("ilt--or", saat=True, tel=False) + '</div>' +
                      qr(c["wa"], "WhatsApp'tan yaz", "qr--l") + qr(with_utm(c["web_url"] + "/", "qr"), "Mağazaya git", "qr--l") + '</div>'
                      '<p class="or-n"><b>Baskılı ürünler</b> Logolu bardak, çanta, kutu ve ambalajda fiyat adede ve baskıya göre değişir. '
-                     'Bu ürünlerde “Mağazada gör” yerine “Teklif al” yazar; QR, WhatsApp\'ta teklif isteğini açar.</p>'
+                     'Bu ürünlerde “Mağazada gör” yerine “Teklif al” yazar; QR, WhatsApp\'ta teklif isteğini açar.<br>'
+                     '<b>Firma hesabı</b> Hesabı olan firmalar internetteki katalogda “Firma girişi” ile kendi fiyatlarını görür.</p>'
                      '<section class="or-m"><h3>Katalogdaki markalar</h3><ul>' + brands + '</ul></section>'
                      + siparis_alti(ctx, R), "_siparis")
 
