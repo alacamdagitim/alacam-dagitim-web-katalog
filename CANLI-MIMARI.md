@@ -141,7 +141,7 @@ Uçlar, alanlar ve hata kodları: `canli/toptan/SOZLESME.md`. Arayüz adı "Firm
 
 ## Güncellik ve açılış hızı
 
-Mağazadaki değişiklik kataloğa birkaç dakika içinde yansır. Uzun süre kimse girmezse işlev uyur; `nobet` iş akışı kitabı 285 sn'de bir isteyerek bunu önler. Yeni yayından sonraki ilk açılış birkaç saniye sürer (ölçüm: 3,6 ve 7,4 sn), sonrakiler saniyenin altındadır. Kitap yaklaşık 320 KB (fiyatlı 370 KB) iner; değişmediyse 304 döner.
+Mağazadaki değişiklik kataloğa birkaç dakika içinde yansır. Uzun süre kimse girmezse işlev uyur; `nobet` iş akışı kitabı 285 sn'de bir isteyerek bunu önler. Yeni yayından sonraki ilk açılış birkaç saniye sürer (ölçüm: 3,6 ve 7,4 sn), sonrakiler saniyenin altındadır. Kitap yaklaşık 340 KB (fiyatlı 400 KB), ilk parça 32 KB iner; değişmediyse 304 döner.
 
 | İş akışı | Ne zaman | Ne yapar |
 |---|---|---|

@@ -7,7 +7,7 @@ Shopify mağazasındaki güncel üründen kendiliğinden üretilen, sayfa çevir
 | `/` | Kitap görünümü |
 | `/liste.html` | Liste görünümü |
 | `/katalog.pdf` | Hazır PDF |
-| `/urunler`, `/urunler.json` | Bütün ürünler, düz sayfa ve JSON |
+| `/urunler`, `/urunler.json` | Bütün ürünler, düz sayfa ve JSON (yalnız yayında; yerelde `/api/katalog?p=duz`, `?p=besleme`) |
 | `/api/durum` | Tanı: `urun_sayilari.esit` `true` olmalı |
 
 Belgeler:
