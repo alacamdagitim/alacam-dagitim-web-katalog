@@ -3,7 +3,9 @@
    Liste WhatsApp'a ya da e-postaya hazır mesaj olarak gider (adresler sayfadaki iletişim bölümünden) ya da panoya kopyalanır. Fiyat yok, üyelik yok:
    liste yalnız bu cihazda (localStorage) durur. Sunucuya yalnız okur "Siparişi gönder" derse gider: girişsiz sipariş talebi (site/toptan.js
    talepAc: firma bilgisi formu; liste Shopify'a taslak sipariş düşer, yanıtta fiyat yoktur). Düğme yalnız sunucu açık dediğinde çizilir (i=ben "talep").
-   kitap.js'e ve liste.js'e bağımlı değildir; sayfaların HTML'ini okur (table.lt satırı, işaret tablosu hücresi, tek ürün satırı).
+   Yalnız ortak.js'e bağımlıdır (kitap.js ve liste.js'e değil); sayfaların HTML'ini okur (table.lt satırı, işaret tablosu hücresi, tek ürün satırı).
+   Giriş düğmesi her genişlikte vardır, liste boşken de: kitapta üst çubuk; listede üst çubuk, dar ekranda alt çubuk (#l-alt-sepet).
+   Miktarın ne olduğu (1 paket = kaç adet, koli içi) yalnız satırda yazıyorsa gösterilir (paketBilgisi); yazmıyorsa hiçbir şey eklenmez.
    İki görünüm aynı listeyi paylaşır (aynı anahtar): kitapta eklenen ürün liste görünümünde de işaretlidir.
    Görsele dokunmak galeriyi, satır sonundaki ok mağazayı eskisi gibi açar. Fiyatlı düzende okun ardındaki sepet düğmesi (button.se-b)
    satırın içindedir: tıklanınca (Enter / Boşluk dahil) satırın kartı açılır. Baskı kipinde (?yazdir=1) çalışmaz.
@@ -15,11 +17,11 @@
    API: AlacamSiparis.liste() · .ekle(oge) · .cikar(anahtar) · .temizle() · .mesaj() · .ac() */
 (function(){
 "use strict";
-var W=window,d=document;
+var W=window,d=document,O=W.AlacamOrtak,esc=O.esc,el=O.el,duyur=O.duyur;
 if(/[?&]yazdir=1(&|$)/.test(location.search))return;
 var ANAHTAR="alacam-siparis-1",SINIR=300;
 var KAPSAM=".k-yuva, #l-icerik";      // ürün satırlarının bulunduğu yerler: kitabın sayfaları, liste görünümünün içeriği
-var L=[],kartEl=null,panelEl=null,perde=null,hap=null,btn=null,sonOdak=null,acik=null;
+var L=[],kartEl=null,panelEl=null,perde=null,btn=null,sonOdak=null,katman=null,acik=null;
 /* firma girişi: toptan oturumu varsa AlacamToptan (site/toptan.js), yoksa null; null iken her şey ziyaretçi davranışıdır */
 function T(){var t=W.AlacamToptan;return t&&t.acik&&t.acik()?t:null}
 function oku(){
@@ -28,20 +30,7 @@ function oku(){
   catch(e){L=[]}
 }
 function yaz(){try{W.localStorage.setItem(ANAHTAR,JSON.stringify(L))}catch(e){}}
-function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}
 function metin(n){return n?n.textContent.replace(/\s+/g," ").trim():""}
-/* ekran okuyucu duyurusu: sayfada hazır bölge varsa (kitap: #k-duyuru) o, yoksa (liste görünümü) kendi bölgesi */
-var duyuruEl=null;
-function duyur(s){
-  var a=d.getElementById("k-duyuru")||duyuruEl;
-  if(!a&&d.body){
-    a=duyuruEl=el("div");a.setAttribute("aria-live","polite");a.setAttribute("role","status");
-    a.style.cssText="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0";
-    d.body.appendChild(a);
-  }
-  if(a)a.textContent=s;
-}
 function bul(k){for(var i=0;i<L.length;i++)if(L[i].k===k)return i;return-1}
 
 /* ---- sayfadaki öğeden ürün bilgisi ---- */
@@ -99,6 +88,39 @@ function ogeBul(t){
   o.v=o.isaret.getAttribute("data-v")||o.satir.getAttribute("data-v")||"";   // Shopify varyant kimliği (sayfa: data-v)
   return o;
 }
+/* Satırın paket ve koli bilgisi: "1 paket = 50 adet · Koli içi 2500 adet". Yalnız sayfada o satır için yazan değer okunur:
+     1. üreticinin verdiği öznitelikler (data-pk: paket içi, data-kl: koli içi) satırda ya da hücrede,
+     2. satırın "Paket içi" / "Koli içi" sütunu,
+     3. ürünün ya da ailenin özellik satırı (değer bütün satırlarda aynıysa üretici sütun yerine oraya yazar).
+   Paket içi 1 ya da boşsa "1 = …" denmez: satırın kendisi koli de olabilir, birim uydurulmaz. */
+function rakam(s){s=String(s||"").replace(/\s+/g," ").trim();return/^\d[\d.]*( [a-zçğıöşü]+)?$/.test(s)?s:""}
+function sutun(tr,ad){
+  var tb=tr.closest("table"),bas=tb&&tb.querySelectorAll("thead tr:last-child th"),n=bas?bas.length:0;
+  for(var i=0;i<n;i++)if(metin(bas[i])===ad){var h=tr.cells[i-(n-tr.cells.length)];return h?rakam(metin(h).replace(ad,"")):""}   // görsel hücresi birkaç satırı kaplıyorsa satır soldan eksiktir: sağdan sayılır
+  return"";
+}
+function ozellik(kok,ad){
+  var a=kok?kok.querySelectorAll(".props span, .pr span"):[];
+  for(var i=0;i<a.length;i++){var k=a[i].querySelector("i");if(k&&metin(k)===ad)return rakam(metin(a[i].querySelector("b")))}
+  return"";
+}
+function aileBasi(oge){   // ailenin başlık bloğu: liste görünümünde ailenin kutusu, kitapta aynı sayfadaki .fam
+  var fm=oge.closest("article.fm");if(fm)return fm;
+  var blk=oge.closest(".blk"),id=blk&&blk.getAttribute("data-aile"),sayfa=oge.closest(".k-sayfa")||d;if(!id)return null;
+  return[].filter.call(sayfa.querySelectorAll(".fam[data-aile]"),function(x){return x.getAttribute("data-aile")===id})[0]||null;
+}
+function paketBilgisi(o){
+  function al(oz,ad){
+    var v=rakam(o.isaret.getAttribute(oz)||o.satir.getAttribute(oz));if(v)return v;
+    if(!o.tek&&!matrisMi(o.satir.closest("table"))){v=sutun(o.satir,ad);if(v)return v}
+    return ozellik(o.tek?o.satir:aileBasi(o.satir),ad);
+  }
+  function birimli(v){return/[a-zçğıöşü]/.test(v)?v:v+" adet"}
+  var p=al("data-pk","Paket içi"),k=al("data-kl","Koli içi"),a=[];
+  if(p&&p!=="1")a.push("1 paket = "+birimli(p));
+  if(k&&k!=="1")a.push("Koli içi "+birimli(k));
+  return a.join(" · ");
+}
 /* sayfalardaki satırları listeye göre işaretle (sayfalar çevrildikçe yeniden bağlanır). Fiyatlı düzende satırın sonundaki sepet
    düğmesi (.se-b) aynı işareti taşır: görünüşü sepet.css'te (.sp-secili .se-b), adı burada */
 var isaretT=0,SE_AD="Listeye ekle",SE_AD_VAR="Listede, miktarı değiştir";
@@ -127,7 +149,8 @@ var eslesti=false;
 function eslestir(o){if(!o.v)return;var i=bul(o.k);if(i>=0&&!L[i].v){L[i].v=o.v;eslesti=true}}
 function isaretPlanla(){if(!isaretT)isaretT=setTimeout(isaretle,120)}
 
-/* ---- giriş: geniş ekranda araç çubuğu düğmesi, dar ekranda (liste doluysa) sağ altta düğme ---- */
+/* ---- giriş düğmesi: kitapta üst çubukta; liste görünümünde geniş ekranda üst çubukta, dar ekranda alttaki çubukta (liste.html) ---- */
+var IKON_LISTE='<path d="M4 6h16M4 12h16M4 18h9M18 15v6M15 18h6"/></svg>',altBtn=null;
 function girisCiz(){
   var n=L.length,ust=d.getElementById("k-ust"),lust=d.querySelector(".hd-s");
   if(!btn&&ust){
@@ -135,21 +158,20 @@ function girisCiz(){
     var once=d.getElementById("k-liste")||d.getElementById("k-pdf");
     if(once)ust.insertBefore(btn,once);else ust.appendChild(btn);
     btn.addEventListener("click",panelAc);
-  }else if(!btn&&lust){      // liste görünümü: üst çubukta, "Kitap görünümü" düğmesinin önünde
+  }else if(!btn&&lust){      // liste görünümü: "Kitap görünümü" düğmesinin önünde
     btn=el("button","l-kitap sp-l");btn.type="button";btn.id="l-sepet";btn.title="Sipariş listesi";
     var lonce=d.getElementById("l-kitap");
     if(lonce)lust.insertBefore(btn,lonce);else lust.appendChild(btn);
     btn.addEventListener("click",panelAc);
-    d.documentElement.classList.add("sp-liste");
+    altBtn=d.getElementById("l-alt-sepet");if(altBtn)altBtn.addEventListener("click",panelAc);
   }
+  var say=n?'<b class="sp-say">'+n+"</b>":"",ad="Sipariş listesi"+(n?", "+n+" ürün":"");
   if(btn){
-    btn.setAttribute("aria-label","Sipariş listesi"+(n?", "+n+" ürün":""));
-    btn.innerHTML=(btn.id==="l-sepet"?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9M18 15v6M15 18h6"/></svg><span>Sipariş listesi</span>':
-      '<svg class="k-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9M18 15v6M15 18h6"/></svg><span class="k-etiket" aria-hidden="true">Sipariş listesi</span>')+(n?'<b class="sp-say">'+n+"</b>":"");
+    btn.setAttribute("aria-label",ad);
+    btn.innerHTML=(btn.id==="l-sepet"?'<svg viewBox="0 0 24 24" aria-hidden="true">'+IKON_LISTE+"<span>Sipariş listesi</span>":
+      '<svg class="k-i" viewBox="0 0 24 24" aria-hidden="true">'+IKON_LISTE+'<span class="k-etiket" aria-hidden="true">Sipariş listesi</span>')+say;
   }
-  if(n&&!hap){hap=el("button","sp-hap");hap.type="button";hap.addEventListener("click",panelAc);d.body.appendChild(hap)}
-  d.documentElement.classList.toggle("sp-dolu",n>0);   // liste doluyken sağ alttaki düğme sayfanın sonunu örtmesin (sepet.css)
-  if(hap){if(n){hap.hidden=false;hap.innerHTML='Sipariş listesi <b class="sp-say">'+n+"</b>";hap.setAttribute("aria-label","Sipariş listesi, "+n+" ürün")}else hap.hidden=true}
+  if(altBtn){altBtn.setAttribute("aria-label",ad);altBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+IKON_LISTE+"<span>Sipariş listesi</span>"+say}
 }
 function degisti(){yaz();girisCiz();isaretle()}
 
@@ -158,10 +180,10 @@ function adetKutusu(n){return'<div class="sp-adet"><button type="button" data-ad
 function kapat(){
   [kartEl,panelEl,perde].forEach(function(e){if(e&&e.parentNode)e.parentNode.removeChild(e)});
   kartEl=panelEl=perde=null;acik=null;kart=null;
+  if(katman){katman.bitti();katman=null}
   d.documentElement.classList.remove("sp-modal");
   var a=d.querySelectorAll(".sp-acik");for(var i=0;i<a.length;i++)a[i].classList.remove("sp-acik");
-  if(sonOdak&&sonOdak.focus&&d.contains(sonOdak)){try{sonOdak.focus({preventScroll:true})}catch(e){}}
-  sonOdak=null;
+  O.odakla(sonOdak);sonOdak=null;
 }
 /* Perdeye dokunmak kartı kapatır. Kart dokunuşla açıldıysa ve hemen ardından (330 ms içinde) aynı yere ikinci dokunuş geldiyse
    bu bir çift dokunuştur: kart kapanır, "alacam-cift-dokunus" olayı yayılır; kitap görünümü orayı yakınlaştırır (site/kitap.js). */
@@ -172,26 +194,17 @@ function perdeTik(e){
   if(cift){try{d.dispatchEvent(new CustomEvent("alacam-cift-dokunus",{detail:{x:e.clientX,y:e.clientY}}))}catch(x){}}
 }
 var ax=0,ay=0;
-function perdeAc(){perde=el("div","sp-perde");perde.addEventListener("click",perdeTik);d.body.appendChild(perde);d.documentElement.classList.add("sp-modal")}
+function perdeAc(){perde=el("div","sp-perde");perde.addEventListener("click",perdeTik);d.body.appendChild(perde);d.documentElement.classList.add("sp-modal");katman=O.katman(kapat)}   // Geri düğmesi kartı / paneli kapatır
 /* kart ve panel "modal" katmandır: Tab içinde döner; açıkken sayfanın kendi tuşları (sayfa çevirme, arama) çalışmaz */
-function odaklanir(kap){
-  return [].filter.call(kap.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])'),function(x){return x.offsetParent!==null||x.getClientRects().length});
-}
 function tus(e){
   var kap=kartEl||panelEl;if(!kap)return;
   if(e.key==="Escape"||e.key==="Esc"){e.preventDefault();e.stopPropagation();kapat();return}
-  if(e.key==="Tab"){
-    var o=odaklanir(kap);if(!o.length){e.preventDefault();return}
-    var ilk=o[0],son=o[o.length-1],simdi=d.activeElement;
-    if(!kap.contains(simdi)){e.preventDefault();(e.shiftKey?son:ilk).focus()}
-    else if(e.shiftKey&&simdi===ilk){e.preventDefault();son.focus()}
-    else if(!e.shiftKey&&simdi===son){e.preventDefault();ilk.focus()}
-    return;
-  }
+  if(e.key==="Tab"){O.sekme(e,kap);return}
   if(e.key==="Enter"&&e.target.closest&&e.target.closest(".sp-adet--t")&&T()){e.preventDefault();adetUygula(e.target,e.target.value,true)}   // yazılan miktar Enter'la da oturur
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.stopPropagation();   // sayfanın tuş dinleyicilerine (kitap.js: sayfa çevirme) ulaşmasın; düğmelerin kendi Enter/Boşluk davranışı sürer
 }
 function kartAc(o){
+  o.paket=paketBilgisi(o);
   if(T())return kartAcT(o);
   kapat();sonOdak=d.activeElement;acik=o;
   var i=bul(o.k),var_=i>=0,n=var_?L[i].adet:1;
@@ -199,12 +212,13 @@ function kartAc(o){
   perdeAc();
   kartEl=el("div","sp-kart");kartEl.setAttribute("role","dialog");kartEl.setAttribute("aria-modal","true");kartEl.setAttribute("aria-label","Ürünü listeye ekle");
   kartEl.innerHTML=(o.img?'<img src="'+esc(o.img)+'" alt="">':'<span class="sp-gorselsiz" aria-hidden="true"></span>')+
-    '<div class="sp-ad">'+(o.aile?"<small>"+esc(o.aile)+"</small>":"")+"<strong>"+esc(o.ad)+"</strong>"+(o.kod?'<span>Stok kodu '+esc(o.kod)+"</span>":"")+"</div>"+
+    '<div class="sp-ad">'+(o.aile?"<small>"+esc(o.aile)+"</small>":"")+"<strong>"+esc(o.ad)+"</strong>"+(o.kod?'<span>Stok kodu '+esc(o.kod)+"</span>":"")+(o.paket?'<span class="sp-paket">'+esc(o.paket)+"</span>":"")+"</div>"+
     '<div class="sp-alt">'+adetKutusu(n)+'<button type="button" class="sp-ekle">'+(var_?"Miktarı güncelle":"Listeye ekle")+"</button></div>"+
+    '<p class="sp-not" role="status"></p>'+
     '<div class="sp-ek">'+(o.url?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener">Mağazada gör</a>':"")+(var_?'<button type="button" class="sp-cikar">Listeden çıkar</button>':"")+
     '<button type="button" class="sp-vazgec">Kapat</button></div>';
   d.body.appendChild(kartEl);
-  var b=kartEl.querySelector(".sp-ekle");try{b.focus({preventScroll:true})}catch(e){}
+  O.odakla(kartEl.querySelector(".sp-ekle"));
 }
 function panelAc(){
   kapat();sonOdak=d.activeElement;
@@ -214,7 +228,7 @@ function panelAc(){
   if(G.adim==="ozet"&&!G.mesgul)G.adim="liste";
   if(G.adim==="liste"&&T()){var tk=talepOku();if(tk&&tk.belirsiz)G.adim="belirsiz"}
   d.body.appendChild(panelEl);panelCiz();
-  var k=panelEl.querySelector(".sp-kapat");try{k.focus({preventScroll:true})}catch(e){}
+  O.odakla(panelEl.querySelector(".sp-kapat"));
 }
 function waAdres(){
   var a=d.querySelector('#k-iletisim a[href*="wa.me/"], #l-iletisim a[href*="wa.me/"]');if(!a)return"";
@@ -259,6 +273,10 @@ function adetDegis(kap,fark){
   var c=kap.querySelector("output"),n=Math.max(1,Math.min(9999,(parseInt(c.textContent,10)||1)+fark));
   c.textContent=n;return n;
 }
+function dolu(){   // liste sınırda: kart açık kalır, nedeni yazılır
+  var p=kartEl&&kartEl.querySelector(".sp-not"),m="Liste dolu: en çok "+SINIR+" ürün eklenebilir. Eklemek için listeden bir ürün çıkarın.";
+  if(p)p.textContent=m;else duyur(m);
+}
 function icTik(e){
   var t=e.target;if(!t.closest)return;
   if(T()&&icTikT(e))return;
@@ -271,8 +289,9 @@ function icTik(e){
   }
   if(t.closest(".sp-ekle")&&acik){
     var adet=parseInt(kartEl.querySelector("output").textContent,10)||1,i=bul(acik.k);
+    if(i<0&&L.length>=SINIR){dolu();return}
     if(i>=0)L[i].adet=adet;
-    else if(L.length<SINIR)L.push({k:acik.k,ad:acik.ad,aile:acik.aile,kod:acik.kod,url:acik.url,img:acik.img,adet:adet,v:acik.v||""});
+    else L.push({k:acik.k,ad:acik.ad,aile:acik.aile,kod:acik.kod,url:acik.url,img:acik.img,adet:adet,v:acik.v||""});
     duyur(acik.ad+" listede, miktar "+adet);kapat();degisti();return;
   }
   if(t.closest(".sp-cikar")&&acik){var j=bul(acik.k);if(j>=0)L.splice(j,1);duyur(acik.ad+" listeden çıkarıldı");kapat();degisti();return}
@@ -283,11 +302,10 @@ function icTik(e){
     var si=parseInt(sil.parentNode.getAttribute("data-i"),10),sad=L[si]?L[si].ad:"";
     L.splice(si,1);degisti();panelCiz();if(sad)duyur(sad+" listeden çıkarıldı");
     // panel yeniden çizildi: odak sıradaki satırın (yoksa öncekinin) silme düğmesine, liste boşaldıysa "Kapat"a geçer
-    var sl=panelEl.querySelectorAll(".sp-sil"),so=sl[Math.min(si,sl.length-1)]||panelEl.querySelector(".sp-kapat");
-    if(so){try{so.focus({preventScroll:true})}catch(x){}}
+    var sl=panelEl.querySelectorAll(".sp-sil");O.odakla(sl[Math.min(si,sl.length-1)]||panelEl.querySelector(".sp-kapat"));
     return;
   }
-  if(t.closest(".sp-temizle")){L=[];degisti();panelCiz();duyur("Liste temizlendi");var sk=panelEl.querySelector(".sp-kapat");if(sk){try{sk.focus({preventScroll:true})}catch(x){}}return}
+  if(t.closest(".sp-temizle")){L=[];degisti();panelCiz();duyur("Liste temizlendi");O.odakla(panelEl.querySelector(".sp-kapat"));return}
   var kop=t.closest(".sp-kop");if(kop)kopyala(kop);
 }
 
@@ -326,7 +344,7 @@ function kartAcT(o){
   perdeAc();
   kartEl=el("div","sp-kart sp-kart--t");kartEl.setAttribute("role","dialog");kartEl.setAttribute("aria-modal","true");kartEl.setAttribute("aria-label","Ürünü listeye ekle");
   kartEl.innerHTML=(o.img?'<img src="'+esc(o.img)+'" alt="">':'<span class="sp-gorselsiz" aria-hidden="true"></span>')+
-    '<div class="sp-ad">'+(o.aile?"<small>"+esc(o.aile)+"</small>":"")+"<strong>"+esc(o.ad)+"</strong>"+(o.kod?'<span>Stok kodu '+esc(o.kod)+"</span>":"")+"</div>"+
+    '<div class="sp-ad">'+(o.aile?"<small>"+esc(o.aile)+"</small>":"")+"<strong>"+esc(o.ad)+"</strong>"+(o.kod?'<span>Stok kodu '+esc(o.kod)+"</span>":"")+(o.paket?'<span class="sp-paket">'+esc(o.paket)+"</span>":"")+"</div>"+
     '<div class="sp-fiyat"></div>'+
     '<fieldset class="sp-sec" hidden><legend>Seçenek</legend><div class="sp-sec-ic"></div></fieldset>'+
     '<div class="sp-alt">'+adetKutusuT(n,f)+'<button type="button" class="sp-ekle">'+(i>=0?"Miktarı güncelle":"Listeye ekle")+"</button></div>"+
@@ -335,7 +353,7 @@ function kartAcT(o){
   d.body.appendChild(kartEl);
   kartEl.addEventListener("change",yazildi);kartEl.addEventListener("input",yaziliyor);
   kartEkCiz();kartFiyatCiz();
-  var b=kartEl.querySelector(".sp-ekle");try{b.focus({preventScroll:true})}catch(e){}
+  O.odakla(kartEl.querySelector(".sp-ekle"));
   if(kart.sec)t.fiyatIste([kart.sec]);
   if(o.v)t.urun(o.v).then(function(s){if(kart&&kart.o===o)secenekCiz(s)});
 }
@@ -347,7 +365,8 @@ function kartEkCiz(){   // "Listeden çıkar" ve düğme yazısı seçili seçen
 }
 function kartFiyatCiz(){
   if(!kartEl||!kart)return;var t=T();if(!t)return;
-  var f=kart.sec?t.fiyat(kart.sec):null,h="";
+  var f=kart.sec?t.fiyat(kart.sec):null,h="",pb=kartEl.querySelector(".sp-paket");
+  if(pb)pb.hidden=!!(kart.sec&&kart.o.v&&kart.sec!==kart.o.v);   // bilgi satırın kendi seçeneği (paket) içindir; koli seçiliyken gösterilmez
   if(!kart.sec)h='<p class="sp-yok">Bu satırın fiyatı katalogda tanımlı değil.</p>';
   else if(f===null)h='<p class="sp-yok">Bu ürün toptan kataloğunuzda yok.</p>';
   else if(f){
@@ -355,7 +374,7 @@ function kartFiyatCiz(){
     var km=t.kademeMetni(f),kr=t.kuralMetni(f);
     if(km)h+='<p class="sp-kd">'+esc(km)+"</p>";
     if(kr)h+='<p class="sp-kural">'+esc(kr)+"</p>";
-  }
+  }else h=t.fiyatHata([kart.sec])?'<p class="sp-yok">Fiyat şu an alınamadı. <button type="button" class="sp-fiyat-iste">Yeniden dene</button></p>':'<p class="sp-yok">Fiyat yükleniyor…</p>';
   var kutu=kartEl.querySelector(".sp-fiyat");if(kutu.innerHTML!==h)kutu.innerHTML=h;
   var inp=kartEl.querySelector(".sp-adet input");
   if(f&&inp&&d.activeElement!==inp){var r=t.kural(f,inp.value);if(r.degisti)inp.value=r.adet}   // fiyat sonradan geldiyse miktar kurala uyar
@@ -391,8 +410,9 @@ function secenekSec(v){
 function kartEkle(){
   var t=T(),o=kart.o,inp=kartEl.querySelector(".sp-adet input"),f=kart.sec?t.fiyat(kart.sec):undefined;
   var adet=t.kural(f,inp.value).adet,k=kartAnahtar(),i=bul(k),sec=secenekBul(kart.sec),ozel=!!(sec&&o.v&&kart.sec!==o.v);
+  if(i<0&&L.length>=SINIR){dolu();return}
   if(i>=0){L[i].adet=adet;if(kart.sec)L[i].v=kart.sec}
-  else if(L.length<SINIR){
+  else{
     var x={k:k,ad:ozel?o.ad+" · "+(sec.ad||sec.sku):o.ad,aile:o.aile,kod:ozel?(sec.sku||o.kod):o.kod,url:o.url,img:o.img,adet:adet,v:kart.sec||""};
     if(ozel)x.sk=o.k;
     L.push(x);
@@ -508,11 +528,17 @@ function panelFiyatYaz(){
     if(inp&&d.activeElement!==inp)sinirYaz(inp.parentNode,f,x.adet);
   });
   if(duzeldi){yaz();linkYaz()}
-  var ara=panelEl.querySelector(".sp-ara b"),not=panelEl.querySelector(".sp-ara-not"),gon=panelEl.querySelector(".sp-gonder");
+  var ara=panelEl.querySelector(".sp-ara b"),not=panelEl.querySelector(".sp-ara-not"),gon=panelEl.querySelector(".sp-gonder, footer .sp-fiyat-iste");
   if(ara)ara.textContent=bekleyen&&!top?"":t.bicim(top);
   var gs=L.length-haric-bekleyen;
   if(not)not.textContent=[t.kdvMetni(),haric?haric+" satır gönderime katılmaz.":"",gs>KALEM_SINIR?"Bir talepte en çok "+KALEM_SINIR+" ürün gönderilebilir.":""].filter(Boolean).join(" ");
-  if(gon){gon.disabled=G.mesgul||bekleyen>0||gs<1||gs>KALEM_SINIR;gon.textContent=bekleyen?"Fiyatlar yükleniyor…":"Siparişi gönder"}
+  var hatali=bekleyen>0&&t.fiyatHata(L.map(function(x){return x.v}));
+  if(not&&hatali)not.textContent="Fiyatlar şu an alınamadı; arada kendiliğinden yeniden denenir. Listeniz saklı.";
+  if(gon){
+    gon.disabled=G.mesgul||(!hatali&&(bekleyen>0||gs<1||gs>KALEM_SINIR));
+    gon.classList.toggle("sp-fiyat-iste",hatali);gon.classList.toggle("sp-gonder",!hatali);
+    gon.textContent=hatali?"Fiyatları yeniden iste":bekleyen?"Fiyatlar yükleniyor…":"Siparişi gönder";
+  }
 }
 function gecmisHtml(){
   var a=gecmisOku();if(!a.length)return"";
@@ -522,15 +548,18 @@ function gecmisHtml(){
   }).join("")+"</ul></details>";
 }
 function gecmistenEkle(i){
-  var g=gecmisOku()[i];if(!g)return;var n=0;
+  var g=gecmisOku()[i];if(!g)return;var n=0,disari=0;
   g.kalemler.forEach(function(x){
     if(!x||typeof x.k!=="string"||typeof x.ad!=="string")return;
     var j=bul(x.k),adet=Math.max(1,parseInt(x.adet,10)||1);
     if(j>=0){L[j].adet=adet;n++}
     else if(L.length<SINIR){var y={k:x.k,ad:x.ad,aile:String(x.aile||""),kod:String(x.kod||""),url:String(x.url||""),img:String(x.img||""),adet:adet,v:String(x.v||"")};if(x.sk)y.sk=String(x.sk);L.push(y);n++}
+    else disari++;
   });
-  degisti();panelCiz();duyur(n+" ürün listeye eklendi");
-  var k=panelEl&&panelEl.querySelector(".sp-gonder");if(k){try{k.focus({preventScroll:true})}catch(e){}}
+  degisti();panelCiz();
+  var gm=n+" ürün listeye eklendi"+(disari?"; liste dolu (en çok "+SINIR+"), "+disari+" ürün eklenemedi":"");
+  if(disari&&T())T().bildir(gm);else duyur(gm);
+  if(panelEl)O.odakla(panelEl.querySelector(".sp-gonder"));
 }
 /* -- özet ve gönderim -- */
 function ozetHtml(){
@@ -567,25 +596,28 @@ function ozetAc(){
   var g=gidecek();if(!g.k.length||g.k.length>KALEM_SINIR)return;
   G.adim="ozet";G.ozet=null;G.ileti="";G.gidecek=g;G.uyari=null;
   panelCiz();
-  var h=panelEl.querySelector(".sp-ozet h3");if(h){try{h.focus({preventScroll:true})}catch(e){}}
+  O.odakla(panelEl.querySelector(".sp-ozet h3"));
   G.mesgul=true;
   T().istek("ozet",{kalemler:g.k.map(function(x){return{v:x.v,adet:x.adet}})}).then(function(y){
     if(y.kod===200&&typeof y.v.toplam==="number"&&typeof y.v.ara==="number")G.ozet=y.v;
     else{
       G.ileti=(y.v&&y.v.ileti)||"Tutarlar şu an hesaplanamadı. Biraz sonra yeniden deneyin.";
       if((y.kod===429||y.kod===503)&&y.v.bekle>0){G.bekle=Date.now()+Math.min(600,y.v.bekle)*1000;G.beklemeIleti=y.v.ileti}
-      if(y.kod===401||y.kod===403)toptanYenile();
+      if(y.kod===401||y.kod===403)oturumKapandi(T());
     }
   },function(){G.ileti="Bağlantı kurulamadı. Bağlantınızı kontrol edip yeniden deneyin."}).then(function(){G.mesgul=false;ozetTutarYaz()});
 }
-function toptanYenile(){var t=W.AlacamToptan;if(t&&t.yenile)t.yenile()}
-function gonder(yeniden){   // yeniden: sonucu belirsiz talebi aynı kodla sor
+/* oturum düştü: panel az sonra ziyaretçi haline döner; ileti ondan bağımsız kısa bildirimde kalır */
+function oturumKapandi(t){if(t&&t.bildir)t.bildir("Oturumunuz kapanmış. Yeniden giriş yapın; listeniz saklı.");var a=W.AlacamToptan;if(a&&a.yenile)a.yenile()}
+/* yeniden: sonucu belirsiz talebi aynı kodla sor. Fiyatlar bir kez istenir (iste); gelmezse beklenmez, soru fiyatsız (k: 0) gider: talep
+   oluşmuşsa sunucu adını döndürür, oluşmamışsa fiyat uymadığı için hiçbir şey oluşturmaz ve güncel değerleri bildirir. */
+function gonder(yeniden,istendi){
   var t=T();if(!t||G.mesgul||Date.now()<G.bekle)return;
   var kayit=talepOku(),g;
   if(yeniden){
     if(!kayit)return;
     g={kalemler:kayit.kalemler.map(function(x){var f=t.fiyat(x.v);return{v:x.v,adet:x.adet,k:f?t.birim(f,x.adet):0}}),not:kayit.not||""};
-    if(g.kalemler.some(function(x){return t.fiyat(x.v)===undefined})){t.fiyatIste(g.kalemler.map(function(x){return x.v})).then(function(){gonder(true)});return}
+    if(!istendi&&g.kalemler.some(function(x){return t.fiyat(x.v)===undefined})){t.fiyatIste(g.kalemler.map(function(x){return x.v})).then(function(){gonder(true,true)});return}
   }else{
     var oz={};((G.ozet&&G.ozet.kalemler)||[]).forEach(function(x){if(x&&typeof x.k==="number")oz[x.v]=x.k});
     g={kalemler:G.gidecek.k.map(function(x){return{v:x.v,adet:x.adet,k:x.v in oz?oz[x.v]:x.k}}),not:G.not.trim().slice(0,500)};
@@ -617,11 +649,11 @@ function gonder(yeniden){   // yeniden: sonucu belirsiz talebi aynı kodla sor
         G.degisen[vv]=etiket;
       });
       G.adim="liste";G.uyari=v.ileti||"Bazı satırlar değişti.";panelCiz();
-      var u=panelEl&&panelEl.querySelector(".sp-uyari button");if(u){try{u.focus({preventScroll:true})}catch(e){}}
+      if(panelEl)O.odakla(panelEl.querySelector(".sp-uyari button"));
       return;
     }
     if((y.kod===429||y.kod===503)){G.bekle=Date.now()+Math.min(600,Math.max(1,parseInt(v.bekle,10)||5))*1000;G.beklemeIleti=v.ileti;bekleYaz();return}
-    if(y.kod===401||y.kod===403){if(p)p.textContent="Oturumunuz kapanmış. Yeniden giriş yapın; listeniz saklı.";toptanYenile();return}
+    if(y.kod===401||y.kod===403){oturumKapandi(t);return}
     if(b)b.disabled=false;if(p)p.textContent=v.ileti||"Talep gönderilemedi. Biraz sonra yeniden deneyin.";
   },function(){
     // bağlantı koptu: talep sunucuya ulaşmış olabilir; yeniden gönderilmez, aynı kodla sorulur
@@ -631,7 +663,7 @@ function gonder(yeniden){   // yeniden: sonucu belirsiz talebi aynı kodla sor
 }
 function sonucGoster(){
   if(!panelEl)return;panelCiz();
-  var h=panelEl.querySelector(".sp-sonuc h3");if(h){try{h.focus({preventScroll:true})}catch(e){}}
+  O.odakla(panelEl.querySelector(".sp-sonuc h3"));
 }
 function gecmisEkle(ad,kalemler){
   var vs={};kalemler.forEach(function(x){vs[x.v]=1});
@@ -642,12 +674,13 @@ function icTikT(e){
   var t=e.target,ad=t.closest("[data-adet]");
   if(ad&&ad.closest(".sp-adet--t")){adetAdimT(ad);return true}
   if(t.closest(".sp-ekle")&&kart){kartEkle();return true}
+  if(t.closest(".sp-fiyat-iste")){T().fiyatYeniden();if(kart)kartFiyatCiz();panelFiyatYaz();return true}
   if(t.closest(".sp-gonder")||t.closest(".sp-yeniden-gonder")){ozetAc();return true}
   if(t.closest(".sp-onay")){gonder(false);return true}
   if(t.closest(".sp-sor")){gonder(true);return true}
-  if(t.closest(".sp-geri")){G.adim="liste";G.ileti="";panelCiz();var k=panelEl.querySelector(".sp-gonder")||panelEl.querySelector(".sp-kapat");if(k){try{k.focus({preventScroll:true})}catch(x){}}return true}
-  if(t.closest(".sp-son-temizle")){L=[];G.adim="liste";degisti();panelCiz();duyur("Liste temizlendi");var sk=panelEl.querySelector(".sp-kapat");if(sk){try{sk.focus({preventScroll:true})}catch(x){}}return true}
-  if(t.closest(".sp-son-koru")){G.adim="liste";panelCiz();var sg=panelEl.querySelector(".sp-gonder")||panelEl.querySelector(".sp-kapat");if(sg){try{sg.focus({preventScroll:true})}catch(x){}}return true}
+  if(t.closest(".sp-geri")){G.adim="liste";G.ileti="";panelCiz();O.odakla(panelEl.querySelector(".sp-gonder")||panelEl.querySelector(".sp-kapat"));return true}
+  if(t.closest(".sp-son-temizle")){L=[];G.adim="liste";degisti();panelCiz();duyur("Liste temizlendi");O.odakla(panelEl.querySelector(".sp-kapat"));return true}
+  if(t.closest(".sp-son-koru")){G.adim="liste";panelCiz();O.odakla(panelEl.querySelector(".sp-gonder")||panelEl.querySelector(".sp-kapat"));return true}
   var yg=t.closest(".sp-yeniden");if(yg){gecmistenEkle(+yg.getAttribute("data-g"));return true}
   return false;
 }
@@ -658,7 +691,10 @@ d.addEventListener("alacam-toptan",function(e){
     if(kartEl&&kart){kartFiyatCiz();if(kart.secenekler)[].forEach.call(kartEl.querySelectorAll(".sp-sec-s"),function(l){var v=l.querySelector("input").value,f=T()&&T().fiyat(v);l.querySelector("b").textContent=f?T().bicim(f.k):f===null?"—":""})}
     panelFiyatYaz();
   }else if(tur==="durum"){
-    if(!T()){G.adim="liste";G.mesgul=false}
+    if(!T()){
+      G.adim="liste";G.mesgul=false;
+      if(kartEl&&kart)kartAc(kart.o);   // fiyatlı kart açıkken oturum bitti: aynı ürünün fiyatsız kartı
+    }
     if(panelEl&&!G.mesgul)panelCiz();
   }
 });
