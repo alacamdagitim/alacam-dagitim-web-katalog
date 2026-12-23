@@ -146,22 +146,22 @@ function akit(){
     })(parca);
   }
 }
-/* düşen fiyat isteği: hâlâ gereken kimlikler (sayfada, listede ya da açık kartta) artan aralıklarla kendiliğinden yeniden istenir; art arda
-   iki düşüşten sonra kart ve panel "alınamadı" der (fiyatHata), okur düğmeyle hemen isteyebilir (fiyatYeniden) */
+/* düşen fiyat isteği: hâlâ gereken kimlikler (sayfada, listede ya da açık kartta) artan aralıklarla kendiliğinden yeniden istenir;
+   bu arada kart ve panel "alınamadı" der (fiyatHata), okur düğmeyle hemen isteyebilir (fiyatYeniden) */
 var YENIDEN_SN=[4,12,30,60],yenidenN=0,yenidenZ=0;
 function yenidenPlanla(){
   if(yenidenZ||!acik())return;
   yenidenZ=setTimeout(function(){yenidenZ=0;if(d.hidden){yenidenPlanla();return}yenidenIste()},YENIDEN_SN[Math.min(yenidenN,YENIDEN_SN.length-1)]*1000);
 }
 function yenidenIste(){
-  var gerek={},v;
+  var gerek={},v,kart=!!d.querySelector(".sp-kart--t");
   [].forEach.call(d.querySelectorAll("#k-kitap-ic [data-v], #l-icerik [data-v]"),function(e){gerek[e.getAttribute("data-v")]=1});
   if(W.AlacamSiparis)W.AlacamSiparis.liste().forEach(function(x){if(x.v)gerek[x.v]=1});
-  var vs=Object.keys(hataZ).filter(function(x){return!(x in F)&&(gerek[x])});
+  var vs=Object.keys(hataZ).filter(function(x){return!(x in F)&&(kart||gerek[x])});
   for(v in hataZ)delete hataZ[v];
   if(vs.length)fiyatIste(vs);
 }
-function fiyatHata(vs){return yenidenN>=2&&vs.some(function(v){return v&&hataZ[v]&&!(v in F)&&!kuyrukta[v]})}
+function fiyatHata(vs){return vs.some(function(v){return v&&hataZ[v]&&!(v in F)&&!kuyrukta[v]})}
 function fiyatYeniden(){clearTimeout(yenidenZ);yenidenZ=0;yenidenIste()}
 function fiyatDustu(p){var t=Date.now();p.forEach(function(v){hataZ[v]={t:t}});yenidenN++;yenidenPlanla()}
 /* sayfadaki fiyat hücreleri: bellekteki yanıtla; bilinmeyen boş kalır (yükleniyor), katalogda olmayan "—" */
@@ -283,6 +283,8 @@ function bildir(m){
   bildirimEl.textContent=m;bildirimEl.hidden=false;
   clearTimeout(bildirimZ);bildirimZ=setTimeout(function(){bildirimEl.hidden=true},4200);
 }
+
+function bildirimGizle(){if(bildirimEl)bildirimEl.hidden=true}
 
 /* ---- üst çubuktaki giriş düğmesi ---- */
 var dugme=null;
@@ -504,8 +506,8 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
     '<div class="t-tuzak" aria-hidden="true"><label for="t-f-web">Web sitesi</label><input id="t-f-web" name="web" type="text" tabindex="-1" autocomplete="off"></div>'+
     (liste.length?'<label class="t-kutucuk"><input type="checkbox" name="liste"'+(t.liste_yok?"":" checked")+"><span>Sipariş listemi de ilet ("+liste.length+" ürün)</span></label>":"")+
     '<p class="t-ince t-zor-not"><span aria-hidden="true">*</span> Zorunlu alan</p>'+
-    '<p class="t-genel-hata" role="alert"></p></div>'+
-    '<div class="t-b-alt">'+KVKK+'<button type="submit" class="t-ana">'+GONDER+"</button></div></form>",{odak:"#t-f-firma",donus:donus});
+    "</div>"+
+    '<div class="t-b-alt"><p class="t-genel-hata" role="alert"></p>'+KVKK+'<button type="submit" class="t-ana">'+GONDER+"</button></div></form>",{odak:"#t-f-firma",donus:donus});
   var form=f.querySelector("form"),genel=f.querySelector(".t-genel-hata"),gon=f.querySelector(".t-ana"),mesgul=false;
   /* Bekleme: sunucu "bekle" dediyse (yoğunluk, belirsiz sonuç) ya da bağlantı yarıda koptuysa düğme o süre kapalıdır, sonra AYNI talep koduyla
      gönderilir. Erken yineleme, sunucunun başka bir kopyasında ikinci taslak oluşturabilir. Süre taslakta durur: form kapanıp açılsa da sürer. */
@@ -560,6 +562,7 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
     var sonra=0,kutu=acikKutu;if(kutu)kutu.kilitli=function(){bildir(tp?"Siparişiniz gönderiliyor, sonuç birazdan burada.":"Başvurunuz gönderiliyor, sonuç birazdan burada.")};
     istek(UC,g).then(function(y){
       var v=y.v||{};if(kutu)kutu.kilitli=null;
+      bildirimGizle();
       if(y.kod===201||y.kod===200){
         if(!d.contains(f)){   // kutu bu arada yok oldu: sonuç bildirimde; talep kodu durur (aynı liste yeniden gönderilirse ikinci taslak oluşmaz)
           bildir(tp?"Sipariş talebiniz bize ulaştı"+(v.ad?" · "+v.ad:""):"Başvurunuz bize ulaştı");if(!tp)ben();return;
@@ -593,6 +596,7 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
       if(ilk){try{ilk.focus()}catch(x4){}}
     },function(){
       if(kutu)kutu.kilitli=null;
+      bildirimGizle();
       if(tp&&navigator.onLine!==false)sonra=KOPMA_SN;   // istek sunucuya ulaşmış olabilir: hemen yinelenmez
       genel.textContent=tp?(sonra?"Bağlantı kesildi; talebiniz bize ulaşmış olabilir. Yazdıklarınız saklı. Süre dolunca yeniden gönderin; aynı talep ikinci kez oluşturulmaz.":
         "Bağlantı yok. Yazdıklarınız saklı; bağlantınız gelince yeniden gönderin."):"Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden deneyin.";

@@ -1161,7 +1161,7 @@ function degistirDene(){
 
 function duzenYenile(n){   // kitap kurulana (ya da süren yenileme bitene) kadar bekler; en çok n deneme
   if(!S.hazir||S.kismi||tazeSuruyor){if(n>0)setTimeout(function(){duzenYenile(n-1)},800);return}
-  tazeN=0;tazele(true);
+  tazeN=-1;tazele(true);   // düşerse ilk yineleme TAZE_ARA[0] sn sonra
 }
 function baslangicSayfasi(){
   var m=/^#(?:s|p-)(\d+)$/.exec(location.hash);
