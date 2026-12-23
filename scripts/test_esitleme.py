@@ -718,23 +718,13 @@ class QrMatris(unittest.TestCase):
                     k = r * n + c
                     self.assertEqual((b[k >> 3] >> (7 - (k & 7))) & 1, (rows[r] >> c) & 1, (u, r, c))
 
-    def test_kutu_kipleri(self):
+    def test_kutu(self):
         import katalog_uret as ku
-        u, eski = self.ADRESLER[1], ku.CUR["qr"]
-        try:
-            ku.CUR["qr"] = True
-            self.assertIn("<svg", ku.qr_kutu(u))
-            ku.CUR["qr"] = "matris"
-            k = ku.qr_kutu(u)
-            self.assertNotIn("<svg", k)
-            self.assertIn(' data-qrm="%s"' % ku.qr_bit(u), k)
-            self.assertIn(' data-qr="', k)
-            ku.CUR["qr"] = False
-            k = ku.qr_kutu(u)
-            self.assertNotIn("data-qrm", k)
-            self.assertIn(' data-qr="', k)
-        finally:
-            ku.CUR["qr"] = eski
+        u = self.ADRESLER[1]
+        k = ku.qr_kutu(u)
+        self.assertNotIn("<svg", k)
+        self.assertIn(' data-qrm="%s"' % ku.qr_bit(u), k)
+        self.assertIn(' data-qr="', k)
 
 
 class DuzCikti(unittest.TestCase):

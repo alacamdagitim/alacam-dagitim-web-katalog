@@ -57,7 +57,7 @@ html{scroll-padding-top:calc(var(--hd-h) + 8px)}
 @media (min-width:1000px){.l-alt{display:none}}
 @media print{.l-alt{display:none}}
 /* seçenek adları veriden gelir (Shopify'da nasıl yazıldıysa): Türkçe büyük harf çevirisi "Single" sözcüğünü "SİNGLE" yapar */
-.lt.mx thead th.mc,p.l2h{text-transform:none;letter-spacing:.02em;font-size:12px}
+.lt.mx thead th.mc{text-transform:none;letter-spacing:.02em;font-size:12px}
 /* ---------- süzgeç (#/f): tür, marka, etiket (site/liste.js > süzgeç) ---------- */
 .fl-yok{display:none!important}
 .fl-sil{visibility:hidden}
@@ -96,6 +96,6 @@ html{scroll-padding-top:calc(var(--hd-h) + 8px)}
 @media (min-width:1280px){.hd-s{width:min(760px,62%)}}
 @media (pointer:coarse){.fl-l label{padding:10px 6px 10px 0}.fl-l input{width:20px;height:20px}.fl-c,.fl-t{min-height:40px}.fl-q{height:44px;font-size:16px}}
 @media (min-width:1000px){.fl-gor{display:none}.fl-h{margin-top:28px}.fl-h h1{font-size:32px}.fl-l{max-height:13.5em}}
-.ct img.ti,.ct img.vi,.ct img.fim,.ct img.hi,.ct img.sgi,.ct .foto[data-galeri]{cursor:zoom-in}
+.ct img.ti,.ct img.vi,.ct img.hi,.ct .foto[data-galeri]{cursor:zoom-in}
 .hd-s{flex-wrap:nowrap}
 @media (min-width:1000px){.gm .l-kitap,.gm .sr-i{height:44px}}

@@ -1,18 +1,18 @@
 /* Alaçam Dağıtım · katalog görüntüleyici (kitap görünümü)
    Sunucudan hazır A4 sayfaları alır (/api/katalog?p=kitap), sayfa çevirmeli kitap olarak gösterir.
-   Bağımlılık: ortak.js (adres parametreleri, Türkçe katlama, geçmiş katmanları, tazelik). Ayrıntı: GOMME.md ve CANLI-MIMARI.md (iş C). */
+   Bağımlılık: ortak.js (adres parametreleri, Türkçe katlama, geçmiş katmanları, tazelik). Ayrıntı: GOMME.md ve CANLI-MIMARI.md. */
 (function(){
 "use strict";
 var d=document,de=d.documentElement,W=window,O=W.AlacamOrtak;
 var qs=O.qs,GM=O.gomulu,YAZDIR=O.yazdir,TEST=qs.get("test")||"";
-var esc=O.esc,katla=O.katla,tpar=O.tpar,tq=O.tq,sorgu=O.sorgu;
+var esc=O.esc,katla=O.katla,tq=O.tq,sorgu=O.sorgu;
 var IKON_OK='<svg class="k-ok-i" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 var API=de.getAttribute("data-api")||"/api/katalog";
 var MM=96/25.4,PW=210*MM,PH=297*MM;
 var SURE=520;
 /* Harf bantları (etiketler scripts/bant.py ile aynı): katalog Shopify ürün türüne göre bölümlenir, türler baş harfine göre bantlanır.
-   renk yalnız yedek: asıl renk yanıttaki bantlar / sayfa verisinden gelir; yedek, varsayılan "uclu" paletin --b-koyu değerleridir
-   (katalog_uret.PALETLER["uclu"]["renk"]: sarı ailesi #16181D, petrol #1D5C63, kiremit #9A4A2A, nötr #4A4F59). */
+   renk yalnız yedek: asıl renk yanıttaki bantlar / sayfa verisinden gelir; yedek, paletin --b-koyu değerleridir
+   (katalog_uret.UCLU_BANT: sarı ailesi #16181D, petrol #1D5C63, kiremit #9A4A2A, nötr #4A4F59). */
 var BANT={1:{etiket:"A–B",renk:"#16181D"},2:{etiket:"C–J",renk:"#1D5C63"},3:{etiket:"K",renk:"#9A4A2A"},4:{etiket:"L–P",renk:"#16181D"},
   5:{etiket:"R–S",renk:"#1D5C63"},6:{etiket:"Ş",renk:"#9A4A2A"},7:{etiket:"T–Z",renk:"#16181D"},8:{etiket:"Türü girilmemiş",renk:"#4A4F59"}};
 /* özel sayfalar: data-bolum "_" ile başlar (tür anahtarları yalnız a-z, 0-9 ve - içerir) */
@@ -124,7 +124,7 @@ function cozumle(veri){
   if(b.surum)meta.surum=b.surum;
   return{sayfalar:sayfalar,css:css,dizin:Array.isArray(o.dizin)?o.dizin:[],bantlar:Array.isArray(o.bantlar)?o.bantlar:[],aileler:ail,
     kaynak:b.kaynak||meta.kaynak||o.kaynak||"",zaman:b.zaman||meta.zaman||o.zaman||null,fiyatli:!!o.__fiyatli,iletisim:o.iletisim&&typeof o.iletisim==="object"?o.iletisim:null,
-    tema:o.tema||meta.tema||"",ozel:o.ozel&&typeof o.ozel==="object"?o.ozel:{},meta:meta,boyut:Array.isArray(o.sayfa_boyu)&&o.sayfa_boyu.length===2&&o.sayfa_boyu[0]>0&&o.sayfa_boyu[1]>0?o.sayfa_boyu:null};
+    ozel:o.ozel&&typeof o.ozel==="object"?o.ozel:{},meta:meta,boyut:Array.isArray(o.sayfa_boyu)&&o.sayfa_boyu.length===2&&o.sayfa_boyu[0]>0&&o.sayfa_boyu[1]>0?o.sayfa_boyu:null};
 }
 
 /* bölüm (tür) ve bant bilgilerini tamamla: eksikse sayfaların kendi işaretlemesinden türet */
@@ -166,7 +166,7 @@ function bolumleriTamamla(){
     if(!b.son){var son=b.sayfa;S.sayfalar.forEach(function(p){if(p.bant===b.no)son=p.no});b.son=son}
   });
   S.bantlar=bt.sort(function(a,b){return a.sayfa-b.sayfa});
-  S.renk={};bt.forEach(function(b){if(/^#[0-9a-f]{6}$/i.test(b.renk||""))S.renk[b.no]=b.renk});   // temanın bant renkleri
+  S.renk={};bt.forEach(function(b){if(/^#[0-9a-f]{6}$/i.test(b.renk||""))S.renk[b.no]=b.renk});   // sunucunun bant renkleri
   if(!Object.keys(S.aileler).length){   // aile-sayfa eşlemesi gelmediyse işaretlemeden
     S.sayfalar.forEach(function(p){
       [].forEach.call(p.el.querySelectorAll("[data-aile]"),function(x){var k=x.getAttribute("data-aile");if(k&&!S.aileler[k])S.aileler[k]=p.no});
@@ -309,14 +309,11 @@ function kaydirmaAyarla(){
   E.ic.style.transform=x?"translateX("+x+"px)":"";
 }
 
-/* sayfa boyu (mm): dikey A4 210 × 297, yatay tema 297 × 210; ölçek, yayılar ve baskı buna göre */
+/* sayfa boyu (mm): sunucudan gelir (sayfa_boyu; dikey A4 210 × 297); ölçek, yayılar ve baskı buna göre */
 function sayfaBoyu(b){
   if(!b)return;
   PW=b[0]*MM;PH=b[1]*MM;
   de.style.setProperty("--sw",b[0]+"mm");de.style.setProperty("--sh",b[1]+"mm");
-  de.classList.toggle("k-yatay",b[0]>b[1]);
-  var st=$("k-sayfa-boyu")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-boyu"}));
-  st.textContent=b[0]>b[1]?"@page{size:A4 landscape;margin:0}":"";
   S.boyut="";
 }
 /* ---------- ölçek ve yerleşim ---------- */
@@ -325,8 +322,7 @@ function olc(){
   if(!w||!h)return;
   S.boyut=w+"x"+h;
   var dar=w<640;
-  var yatay=PW>PH;   // yatay sayfa: iki sayfa yan yana ancak geniş ekranda
-  var ikili=qs.get("tek")==="1"?false:(qs.get("cift")==="1"?true:(yatay?(w>=h*1.7&&w>=900):(w>=h*1.02&&w>=600)));
+  var ikili=qs.get("tek")==="1"?false:(qs.get("cift")==="1"?true:(w>=h*1.02&&w>=600));
   var padX=dar?(GM?6:8):(ikili?72:64),padY=dar?10:(GM?14:22);
   if(ikili!==S.ikili||!S.yayilar.length){
     var simdiki=S.yayilar.length?(yayiSayfalari(S.cur)[0]||1):S.baslangic||1;
@@ -512,7 +508,7 @@ function metinBul(kap,terimler){
     if(k.indexOf(" "+ilk)>=0){
       var el=n.parentElement;
       // satır ya da kart düzeyine çık
-      var ust=el.closest("tr, .vc, li, .fh, h3, p")||el;
+      var ust=el.closest("tr, li, .fh, h3, p")||el;
       return ust;
     }
   }
@@ -1012,7 +1008,7 @@ function istek(url,ctl,taze,erken){   // erken: sayfa başında başlatılmış 
   });
 }
 /* Kitap isteği sayfanın başında (canli/sablon_kitap.html) başlar: betikler inerken kitap da iner. O yanıt bir kez, yalnız aynı
-   adres için kullanılır; düşerse istek olağan yoldan bir kez yinelenir. Yenileme (taze) ve tema denemeleri hep kendi isteğini yapar. */
+   adres için kullanılır; düşerse istek olağan yoldan bir kez yinelenir. Yenileme (taze) hep kendi isteğini yapar. */
 function getir(taze){
   var url=API+"?p=kitap"+tq(),fiyatli=/[?&]f=1(&|$)/.test(url),on=W.__kitapOn;W.__kitapOn=null;
   var erken=!taze&&on&&on.url===url&&on.p?on:null;
@@ -1035,7 +1031,7 @@ function getir(taze){
 }
 function uygula(c){   // çözümlenmiş kitap yanıtını duruma yaz (ilk yükleme ve kendini yenileme aynı yoldan)
   S.sayfalar=c.sayfalar;S.N=c.sayfalar.length;S.dizin=c.dizin;S.bantlar=c.bantlar;S.aileler=c.aileler;S.kaynak=c.kaynak;S.zaman=c.zaman;S.metin=null;
-  S.fiyatli=c.fiyatli;S.iletisim=c.iletisim;S.tema=c.tema;S.ozel=c.ozel;S.meta=c.meta;if(c.tema)de.setAttribute("data-tema",c.tema);
+  S.fiyatli=c.fiyatli;S.iletisim=c.iletisim;S.ozel=c.ozel;S.meta=c.meta;
   sayfaBoyu(c.boyut);
   var st=$("k-sayfa-css")||d.head.appendChild(Object.assign(d.createElement("style"),{id:"k-sayfa-css"}));
   st.textContent=kapsamla(c.css,".kk");

@@ -1,6 +1,6 @@
 """Toptan giriş (dal: toptan-giris): e-postayla Shopify müşteri girişi, şirket kataloğunun fiyatları, taslak sipariş, başvuru.
 
-Sözleşme: canli/toptan/SOZLESME.md. Mimari notları: CANLI-MIMARI.md > "Toptan giriş (dal: toptan-giris)".
+Sözleşme: canli/toptan/SOZLESME.md. Mimari notları: CANLI-MIMARI.md > "Toptan giriş".
   koruma.py  köken / içerik türü / gövde sınırı, alan doğrulama, süreç içi istek sınırları
   oturum.py  imzalı çerezler (oturum ve giriş: PKCE + state)
   kimlik.py  Shopify Customer Account API (OpenID keşfi, yetki adresi, kod değişimi, müşteri sorgusu)

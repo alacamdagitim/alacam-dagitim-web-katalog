@@ -30,8 +30,8 @@ try{h=sessionStorage.getItem("alacam-toptan-don")||"";sessionStorage.removeItem(
 if(!/^#[\w\/.%-]*$/.test(h))h="";try{history.replaceState(null,"",location.pathname+q+h)}catch(e){}})()</script>
 <script>/* Kitap isteği sayfanın başında başlar (betikler inerken o da iner); kitap.js > yukle, getir bu yanıtları kullanır.
    Önce küçük ilk parça (?on=6: kapak ve ilk sayfalar), sonra kitabın tamamı (düşük öncelikle). Baskıda (PDF), belirli bir
-   sayfaya açılan bağlantıda ve tema denemelerinde ilk parça istenmez. */
-(function(){var W=window,q=location.search;if(!W.fetch||/[?&](test|tema|kapak|renk)=/.test(q))return;
+   sayfaya açılan bağlantıda ilk parça istenmez; test kiplerinde istek kitap.js'e bırakılır. */
+(function(){var W=window,q=location.search;if(!W.fetch||/[?&]test=/.test(q))return;
 var u=(document.documentElement.getAttribute("data-api")||"/api/katalog")+"?p=kitap"+(W.__fiyatli?"&f=1":""),c=W.AbortController?new AbortController():null,
 o={credentials:"same-origin",signal:c?c.signal:undefined,headers:{"Accept":"application/json, text/html;q=0.9"}},k={url:u,ctl:c};
 try{if(!/[?&](yazdir|s)=/.test(q)&&location.hash.length<2){k.ilk=fetch(u+"&on=6",o);k.ilk.catch(function(){});o.priority="low"}

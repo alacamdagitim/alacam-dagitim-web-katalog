@@ -29,7 +29,6 @@ CSS_T = "text/css; charset=utf-8"
 SINIR = 4_000_000            # Vercel yanıt sınırı 4,5 MB; her yanıt 4 MB altında tutulur. Sınır sıkıştırılmış gövdeye uygulanır
                              # (23 Aralık 2026'da yayında ölçüldü: ?p=kitap&f=1 açık hali 6,0 MB, gzip'li 0,4 MB, yanıt 200)
 PARCA = 3_000_000            # sıkıştırma kabul etmeyen istemci için kitap HTML parçası
-TOPLAM = 55.0                # işlev süresi 60 sn
 SABIR = 9.0                  # sayfa isteği: eldeki veri eskiyse canlı veri en çok bu kadar beklenir (sn)
 ESKI_VERI = 600.0            # son eşitlemesi bundan eski veri "eski" sayılır (sn): uzun süre kimse girmemiş
 ON_SINIR = 12                # ?p=kitap&on=N: kitabın yalnız ilk N sayfası (hızlı açılış); N en çok bu kadar
@@ -40,7 +39,7 @@ PARCA_SINIR = 20             # ?parca=N en çok bu kadar (6 MB'lık kitap 3 par�
 
 class SonSaglam:
     """Son sağlam yanıtlar (anahtar -> (gövde, tür, kaynak, başlıklar)); en eski kullanılan atılır. Adet ve toplam gövde boyu
-    sınırlıdır: tasarım birleşimleri 1000'i aşar, süreç belleği dolmasın."""
+    sınırlıdır: süreç belleği dolmasın."""
 
     def __init__(self, adet=60, boy=48_000_000):
         self.adet, self.boy, self.toplam = adet, boy, 0
@@ -338,25 +337,19 @@ def fiyat_istendi(q):
 
 
 def _katalog_uret(h, p, q, veri):
-    """-> (durum, gövde, tür). ?tema=<ad>&kapak=<ad>&renk=<ad> kitap ve ornek için; tema ve renk ana, bant-N ve css için
-    (bilinmeyen ad: temanın varsayılanı). ?f=1 kitap, ornek, ana, bant-N ve css için fiyatlı düzen."""
-    c = derle.tasarim(q.get("tema"), q.get("kapak"), q.get("renk"))
-    tema, kapak, renk = c["tema"], c["kapak"] or None, c["renk"] or None
+    """-> (durum, gövde, tür). ?f=1: kitap, ana, bant-N ve css için fiyatlı düzen. Tanınmayan parametreler (eski tasarım
+    denemelerinin ?tema=, ?kapak=, ?renk= adresleri de) yok sayılır."""
     f = fiyat_istendi(q)
     if p == "kitap":
-        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk, f), h, _parca_no(q), _on_sayisi(q)), JSON_T
-    if p == "ornek":
-        return 200, _json(derle.ornek(veri, tema, kapak, renk, f)), JSON_T
-    if p == "temalar":
-        return 200, _json(derle.secenekler()), JSON_T
+        return 200, _kitap_govdesi(derle.kitap(veri, f), h, _parca_no(q), _on_sayisi(q)), JSON_T
     if p == "ana":
-        return 200, derle.ana(veri, tema, renk, f), HTML_T
+        return 200, derle.ana(veri, f), HTML_T
     if p == "arama":
         return 200, derle.arama(veri), JSON_T
     if p == "suz":
         return 200, derle.suz(veri), JSON_T
     if p == "css":
-        return 200, derle.liste_css(veri, tema, renk, f), CSS_T
+        return 200, derle.liste_css(veri, f), CSS_T
     if p == "iletisim":
         return 200, derle.iletisim(veri), HTML_T
     # makinelerin okuyabildiği çıktılar (canli/duz.py): /urunler, /urunler.json, /robots.txt, /sitemap.xml, /llms.txt (vercel.json)
@@ -374,21 +367,20 @@ def _katalog_uret(h, p, q, veri):
         return 200, duz.llms(veri, taban), "text/plain; charset=utf-8"
     m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
-        b = derle.bant(veri, m.group(1), tema, renk, f)
+        b = derle.bant(veri, m.group(1), f)
         if b is None:
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
-    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ornek", "temalar", "ana", "bant-N", "arama", "suz", "css",
-                                                               "iletisim", "duz", "besleme", "robots", "harita", "llms"]}), JSON_T
+    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ana", "bant-N", "arama", "suz", "css", "iletisim",
+                                                               "duz", "besleme", "robots", "harita", "llms"]}), JSON_T
 
 
 def katalog_get(h):
     t0 = time.monotonic()
     q = _sorgu(h)
     p = (q.get("p") or "kitap").strip().lower()
-    # fiyatlı düzen (?f=1) ayrı anahtarla (derle.anahtar "|f" ekler); düzen fiyat içermediği için başlıklar aynıdır
-    anahtar = ((p if p != "kitap" else "kitap:%d:%d" % (_parca_no(q), _on_sayisi(q))) + "|" +
-               derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk"), fiyat_istendi(q)))
+    # fiyatlı düzen (?f=1) ayrı anahtarla; düzen fiyat içermediği için başlıklar aynıdır
+    anahtar = (p if p != "kitap" else "kitap:%d:%d" % (_parca_no(q), _on_sayisi(q))) + "|" + derle.anahtar(fiyat_istendi(q))
     try:
         if p == "veri" and h.headers.get(IC_BASLIK):
             # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın
@@ -415,7 +407,7 @@ def katalog_get(h):
             _son_saglam.koy(anahtar, (govde, tur, veri.get("kaynak"), ek))
         # ?p=veri etiketsizdir: gövdesindeki zaman ve eşitleme durumu sürüm değişmeden de değişir, okuyanlar onlara bakar
         e = (etiket(govde, "%s|%s|%s" % (veri.get("surum"), anahtar, "gzip" if _gzip_kabul(h) else "duz"),
-                    veri.get("zaman") if p in ("kitap", "ornek") else None) if durum == 200 and p != "veri" else None)
+                    veri.get("zaman") if p == "kitap" else None) if durum == 200 and p != "veri" else None)
         return gonder(h, durum, govde, tur, veri.get("kaynak"), ek, onbellek=KISA if gecici else ONBELLEK, etag=e)
     except Exception:  # noqa: BLE001 — katalog sayfası 500 dönmez
         pass
@@ -524,18 +516,15 @@ def durum_get(h):
             d["_yapi_ozeti"] = derle.yapi_ozeti(veri)
             ym = y.get("meta", {})
             d["sayilar"].update(tur=ym.get("tur"), bolum=ym.get("bolum"), marka=ym.get("marka"), bant=ym.get("bant"),
-                                aile=ym.get("aile"), sayfa_tahmini=ym.get("sayfa_tahmini"))
+                                aile=ym.get("aile"))
             d.update(kontrol=ym.get("kontrol"), uyari_sayisi=len(ym.get("uyarilar") or []),
                      uyarilar=(ym.get("uyarilar") or [])[:20])
         else:
             d["yapi"] = "hesaplaniyor"
-        ko = derle._onbellek.get(("kitap", veri.get("surum")))
-        if ko:
-            d["sayilar"]["kitap_sayfa"] = ko.get("sayfa_sayisi")
-        # S2: varsayılan tasarımın kitabı süreç önbelleğindeyse yedek çizim sayısı (üretmez; yoksa alan yok)
+        # kitap süreç önbelleğindeyse yedek çizim sayısı (üretmez; yoksa alan yok)
         kv = derle.kitap_onbellekte(veri)
         if kv:
-            d["sayilar"].setdefault("kitap_sayfa", kv.get("sayfa_sayisi"))
+            d["sayilar"]["kitap_sayfa"] = kv.get("sayfa_sayisi")
             d["uretim"] = {"yedek_cizim": derle._yedek_toplam(kv, kv.get("_uyari"))}
     except Exception:  # noqa: BLE001
         d["veri_hatasi"] = True

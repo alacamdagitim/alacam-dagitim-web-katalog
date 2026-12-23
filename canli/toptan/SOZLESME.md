@@ -1,4 +1,4 @@
-# Toptan giriş · sunucu–tarayıcı sözleşmesi (dal: toptan-giris)
+# Toptan giriş · sunucu–tarayıcı sözleşmesi
 
 Herkese açık katalog fiyatsızdır ve öyle kalır. Fiyatlar yalnız girişten sonra, kişiye özel yanıtlarda gider.
 Bütün yanıtlar JSON, `Cache-Control: private, no-store`, `X-Robots-Tag: noindex`. Hata gövdesi: `{"kod": "...", "ileti": "Türkçe açıklama"}`.

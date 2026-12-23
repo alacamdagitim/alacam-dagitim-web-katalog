@@ -65,7 +65,7 @@ function ornekle(im){
   sayac.ornek++;if(t0)sayac.ms+=performance.now()-t0;
   return k;
 }
-function kutusu(im){var p=im.parentElement;return p&&p.matches(".kare, .tu-k")?p:im}
+function kutusu(im){var p=im.parentElement;return p&&p.matches(".kare")?p:im}
 function uygulaKarar(im,k){
   im.setAttribute("data-zemin",k);
   var kutu=kutusu(im),t=k.charAt(0);
