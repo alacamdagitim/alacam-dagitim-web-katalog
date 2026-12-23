@@ -96,6 +96,11 @@ function gorunur(kap,e){   // öğe, kayan kutusunun içinde görünür olana ka
   if(r.left<sol)kap.scrollLeft+=r.left-sol;else if(r.right>sol+kap.clientWidth)kap.scrollLeft+=Math.min(r.left-sol,r.right-sol-kap.clientWidth);
 }
 
+/* kaydırma çubuğunun genişliği (--cubuk): bir kutu açılıp sayfa kilitlenince çubuk kaybolur, sayfa o kadar içeride kalır (sepet.css, galeri.css) */
+if(W.ResizeObserver)new ResizeObserver(function(){
+  if(!de.classList.contains("sp-modal")&&!de.classList.contains("g-kilit"))de.style.setProperty("--cubuk",Math.max(0,W.innerWidth-de.clientWidth)+"px");
+}).observe(de);
+
 /* ---------- geçmiş: "Geri" önce açık katmanı kapatır ----------
    Açık her katman (sipariş kartı, liste paneli, form, galeri, içindekiler …) için geçmişte bir kayıt durur; kaydın state'indeki k, o anda
    açık katman sayısıdır. Geri tuşu kaydı geri alır ve en üstteki katmanı kapatır; katman düğmesiyle kapanırsa kaydı biz geri alırız.

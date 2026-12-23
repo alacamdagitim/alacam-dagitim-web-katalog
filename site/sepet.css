@@ -3,7 +3,8 @@
 .sp-btn{position:relative}
 .sp-say{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;background:#FEC61F;color:#16181D;font:700 12px/1 var(--fb,system-ui)}
 /* kart, panel ya da form açıkken arkadaki sayfa kaymaz. Yalnız kök kilitlenir: gövde de kilitlenirse yapışık çubuklar yerinden oynar. */
-html.sp-modal{overflow:hidden;scrollbar-gutter:stable}
+html.sp-modal{overflow:hidden}
+html.sp-modal body{padding-right:var(--cubuk,0px)}   /* kaybolan kaydırma çubuğunun yeri (ortak.js ölçer): arkadaki sayfa yana kaymaz */
 .sp-panel ul,.sp-govde,.sp-kart--t,.t-b-ic,.t-kutu{overscroll-behavior:contain}
 .sp-perde{position:fixed;inset:0;z-index:100;background:rgba(22,24,29,.38)}
 .sp-kart{position:fixed;left:0;right:0;bottom:0;z-index:110;max-width:560px;margin:0 auto;background:#fff;color:#16181D;font-family:var(--fb,system-ui);
@@ -85,7 +86,7 @@ html.sp-modal{overflow:hidden;scrollbar-gutter:stable}
 
 /* liste görünümü, geniş ekran: sipariş düğmesi arama kutusunu daraltmasın. Üst çubuğun sağ yanı genişler; orta genişlikte
    düğme yalnız simge olur (sayı köşede) */
-@media (min-width:1000px){html.sp-liste:not(.gm) .hd-s{width:min(800px,66%)}}   /* gömülü kipte logo satırı yok: çubuk tam genişlikte kalır */
+@media (min-width:1000px){html:not(.gm) .hd-s{width:min(880px,72%)}}   /* gömülü kipte logo satırı yok: çubuk tam genişlikte kalır */
 @media (min-width:1000px) and (max-width:1279.98px){
   #l-sepet{position:relative;width:48px;padding:0;justify-content:center}
   #l-sepet span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

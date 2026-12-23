@@ -115,10 +115,11 @@ function paketBilgisi(o){
     if(!o.tek&&!matrisMi(o.satir.closest("table"))){v=sutun(o.satir,ad);if(v)return v}
     return ozellik(o.tek?o.satir:aileBasi(o.satir),ad);
   }
+  function sayi(v){return parseInt(v.replace(/\./g,""),10)||0}
   function birimli(v){return/[a-zçğıöşü]/.test(v)?v:v+" adet"}
   var p=al("data-pk","Paket içi"),k=al("data-kl","Koli içi"),a=[];
-  if(p&&p!=="1")a.push("1 paket = "+birimli(p));
-  if(k&&k!=="1")a.push("Koli içi "+birimli(k));
+  if(sayi(p)>1)a.push("1 paket = "+birimli(p));
+  if(sayi(k)>1)a.push("Koli içi "+birimli(k));
   return a.join(" · ");
 }
 /* sayfalardaki satırları listeye göre işaretle (sayfalar çevrildikçe yeniden bağlanır). Fiyatlı düzende satırın sonundaki sepet
@@ -533,7 +534,7 @@ function panelFiyatYaz(){
   var gs=L.length-haric-bekleyen;
   if(not)not.textContent=[t.kdvMetni(),haric?haric+" satır gönderime katılmaz.":"",gs>KALEM_SINIR?"Bir talepte en çok "+KALEM_SINIR+" ürün gönderilebilir.":""].filter(Boolean).join(" ");
   var hatali=bekleyen>0&&t.fiyatHata(L.map(function(x){return x.v}));
-  if(not&&hatali)not.textContent="Fiyatlar şu an alınamadı; arada kendiliğinden yeniden denenir. Listeniz saklı.";
+  if(not&&hatali)not.textContent="Fiyatlar şu an alınamadı; kendiliğinden yeniden denenecek. Listeniz saklı.";
   if(gon){
     gon.disabled=G.mesgul||(!hatali&&(bekleyen>0||gs<1||gs>KALEM_SINIR));
     gon.classList.toggle("sp-fiyat-iste",hatali);gon.classList.toggle("sp-gonder",!hatali);

@@ -94,7 +94,7 @@ html.t-yer:not(.t-var) .k-bos{min-width:44px}
 .t-kutucuk input{width:20px;height:20px;margin:0;flex:none;accent-color:#16181D;border-radius:0}
 .t-zor-not{margin-top:8px!important}
 .t-zor-not span{color:#9A4A2A}
-.t-genel-hata{margin:6px 0 0!important;font:600 13.5px/1.4 var(--fb,system-ui);color:#9A4A2A}
+.t-genel-hata{margin:0 0 10px!important;font:600 13.5px/1.4 var(--fb,system-ui);color:#9A4A2A}
 .t-genel-hata:empty{display:none}
 .t-b-alt{padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid #e2e2de}
 .t-b-alt .t-ana{width:100%}
