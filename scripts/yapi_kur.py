@@ -26,6 +26,7 @@ Komut satırı (veri/yedek/urunler.json -> veri/katalog_yapi.json + veri/yapi_ra
 Ağ kullanmaz.
 """
 import copy
+import functools
 import json
 import math
 import re
@@ -64,6 +65,7 @@ def tr_upper(s):
     return (s or "").replace("i", "İ").replace("ı", "I").upper()
 
 
+@functools.lru_cache(maxsize=65536)
 def fold(s):
     s = tr_lower(s).translate(str.maketrans("çğıöşüâîû", "cgiosuaiu"))
     s = unicodedata.normalize("NFKD", s)
@@ -1366,6 +1368,22 @@ def _uyari(uyarilar, handle, neden):
     uyarilar.append(OrderedDict([("handle", handle), ("neden", neden)]))
 
 
+def _yinelenen_kodlar(products, uyarilar):
+    """Aynı stok kodunu taşıyan birden çok satır: kod başına bir uyarı (/api/durum > uyarilar). Yalnız bilgi: hiçbir satır atılmaz,
+    birleştirilmez; katalogda görünen değişmez. Düzeltme Shopify'da yapılır."""
+    yer = OrderedDict()
+    for p in products:
+        for r in p["rows"]:
+            kod = _s(r.get("sku")).strip()
+            if kod:
+                yer.setdefault(kod, []).append(p["handle"])
+    for kod, handles in yer.items():
+        if len(handles) > 1:
+            say = Counter(handles)
+            _uyari(uyarilar, handles[0], "stok kodu %s %d satırda: %s" % (
+                kod, len(handles), ", ".join("%s (%d)" % (h, n) if n > 1 else h for h, n in list(say.items())[:6])))
+
+
 def _s(v):
     return v if isinstance(v, str) else ("" if v is None else str(v))
 
@@ -1496,6 +1514,7 @@ def _kur(urunler):
 
     # --- kontroller (hata yerine onarım + rapor)
     kontrol = _dogrula_onar(bolumler, products, builder, uyarilar)
+    _yinelenen_kodlar(products, uyarilar)
     all_fams = [(b, g, y, f) for b in bolumler for g in b["gruplar"] for y in g["yapraklar"] for f in y["aileler"]]
 
     sab = Counter(f["sablon"] for (_, _, _, f) in all_fams)

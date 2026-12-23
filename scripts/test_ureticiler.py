@@ -523,6 +523,13 @@ def ek_kontroller(out):
                 f = next((f for f in fams if f.title.startswith(adlar[0])), None)
                 if f is None or f.layout != "satir":
                     hatalar.append("satır düzeni bekleniyordu: " + adlar[0])
+    # yinelenen stok kodu: yalnız uyarı; satırlar olduğu gibi kalır
+    yk = [{"handle": "a%d" % i, "title": "Ürün %d" % i, "type": "Bardak", "brand": "COOK", "rows": [{"id": "r%d" % i, "sku": k}]}
+          for i, k in enumerate(("K-1", "K-2", " K-1 ", None, None, "K-3"))]
+    ym = yapi_kur.yapi_kur(yk)["meta"]
+    uy = [u["neden"] for u in ym["uyarilar"]]
+    if uy != ["stok kodu K-1 2 satırda: a0, a2"] or ym["kontrol"]["satir_cikti"] != 6 or not ym["kontrol"]["tamam"]:
+        hatalar.append("yinelenen stok kodu uyarısı: %s" % uy)
     # statik dosyalar
     for p in sorted((ROOT / "site").rglob("*")):
         if p.is_file() and p.suffix in STATIK_UZANTI:

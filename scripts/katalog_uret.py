@@ -27,6 +27,7 @@ import base64
 import concurrent.futures
 import contextlib
 import datetime
+import functools
 import hashlib
 import html
 import json
@@ -1355,8 +1356,11 @@ def qr_svg(text):
 # ==========================================================================
 def cdn_base(url):
     """CDN adresinin boyut/biçim parametresiz hali (aynı görseli tanımak için)."""
-    if not isinstance(url, str):
-        return ""
+    return _cdn_base(url) if isinstance(url, str) else ""
+
+
+@functools.lru_cache(maxsize=16384)
+def _cdn_base(url):
     base, _, q = url.partition("?")
     keep = [x for x in q.split("&") if x and not re.match(r"(?:width|height|format|crop)=", x)]
     return base + ("?" + "&".join(keep) if keep else "")
