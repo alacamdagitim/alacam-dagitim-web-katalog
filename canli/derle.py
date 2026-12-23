@@ -173,6 +173,10 @@ def veri_al(son_tarih=None, yedek_zorla=False, taban_fn=None):
                 return v
             except shopify.ShopifyHatasi as e:
                 hata = e.kod
+                try:     # hata metni herkese açık yanıtlara yazılmaz (yanit.iletisiz); tanı için işlev günlüğünde durur
+                    sys.stderr.write("shopify okuma: %s %s\n" % (e.kod, shopify.temizle(getattr(e, "shopify_iletisi", None)) or ""))
+                except Exception:  # noqa: BLE001
+                    pass
                 _son_durum["son_hata_denemeleri"] = [dict(shopify.deneme_kaydi("artimli", e),
                                                           **({"ilerleme": e.tani} if getattr(e, "tani", None) else {}))]
                 taban = getattr(e, "taban", None)
