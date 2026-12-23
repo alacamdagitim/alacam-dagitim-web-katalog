@@ -10,7 +10,7 @@
    Baskıda (?yazdir=1) çalışmaz. Gömülü kipte (?gomulu=1: katalog başka bir sitenin sayfasındaki çerçevede) tarayıcılar çerezi
    göndermez; oturum orada çerezle değil istek başlığıyla (X-Alacam-Oturum) taşınır: değer bellekte ve sekmenin oturum deposunda
    (sessionStorage) durur, sekme kapanınca silinir. İçinde fiyat yoktur. Fiyatlı düzen işareti de aynı depodadır (alacam-toptan-f).
-   API: AlacamToptan.acik() · .durum() · .fiyat(v) · .fiyatIste([v]) · .bicim(kuruş) · .birim(f,adet) · .kural(f,adet) · .kuralMetni(f) ·
+   API: AlacamToptan.acik() · .durum() · .fiyat(v) · .fiyatIste([v]) · .fiyatHata([v]) · .fiyatYeniden() · .bicim(kuruş) · .birim(f,adet) · .kural(f,adet) · .kuralMetni(f) ·
         .kademeMetni(f) · .urun(v) · .istek(i,gövde) · .uuid() · .guncelle(v,değerler) · .kdvMetni() · .girisAc() · .basvuruAc() · .bildir(metin) ·
         .talepAcik() · .talepAc(odak dönüşü): girişsiz sipariş talebi (firma bilgisi formu; sunucu ?i=talep, yanıtta fiyat yok)
    Olay: document > "alacam-toptan" (detail.tur: "durum" | "fiyat" | "duzen") */
@@ -21,11 +21,10 @@ if(/[?&]yazdir=1(&|$)/.test(q))return;
 var GM=/[?&]gomulu=1(&|$)/.test(q);
 var API="/api/toptan",IPUCU="alacam-toptan-hazir",DON="alacam-toptan-don",TASLAK="alacam-toptan-basvuru";
 var OT_BASLIK="X-Alacam-Oturum",OT_DEPO="alacam-toptan-oturum",F_DEPO="alacam-toptan-f",jeton=null;
-var D={hazir:false,giris:false},F={},URUN={},hataZ={},HATA_SN=15;
+var D={hazir:false,giris:false},F={},URUN={},hataZ={},HATA_SN=15;   // HATA_SN: düşen kimlik, okur istemeden bu süre içinde yeniden sorulmaz
 
 /* ---- yardımcılar ---- */
-function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}
+var O=W.AlacamOrtak,esc=O.esc,el=O.el,duyur=O.duyur;
 function yerel(){try{return W.localStorage}catch(e){return null}}
 function oturumluk(){try{return W.sessionStorage}catch(e){return null}}
 /* fiyatlı düzen işareti: kendi adresinde alacam_t çerezi (sunucu yazar), gömülü kipte sekmenin oturum deposu (bu dosya yazar) */
@@ -47,16 +46,6 @@ function jetonYaz(v){
   jeton=/^[A-Za-z0-9_.-]{20,3000}$/.test(v||"")?v:"";
   var s=oturumluk();try{if(s){if(jeton)s.setItem(OT_DEPO,jeton);else s.removeItem(OT_DEPO)}}catch(e){}
 }
-var duyuruEl=null;
-function duyur(s){
-  var a=d.getElementById("k-duyuru")||duyuruEl;
-  if(!a&&d.body){
-    a=duyuruEl=el("div");a.setAttribute("aria-live","polite");a.setAttribute("role","status");
-    a.style.cssText="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0";
-    d.body.appendChild(a);
-  }
-  if(a){a.textContent="";setTimeout(function(){a.textContent=s},30)}
-}
 function yay(tur){try{d.dispatchEvent(new CustomEvent("alacam-toptan",{detail:{tur:tur}}))}catch(e){}}
 function uuid(){
   var c=W.crypto;
@@ -70,14 +59,17 @@ function uuid(){
 var SVG_KISI='<svg class="t-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.6 7.5-5.6s6.3 2 7.5 5.6"/></svg>';
 
 /* ---- sunucu ---- */
+/* ISTEK_SN: yanıtsız kalan istek bırakılır (sunucunun kendi sınırı 30 sn); çağıran bunu bağlantı kopması gibi görür */
+var ISTEK_SN=40;
 function istek(i,govde,ek){
-  var o={credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}};
+  var o={credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}},ctl=W.AbortController?new AbortController():null,zm;
+  if(ctl){o.signal=ctl.signal;zm=setTimeout(function(){ctl.abort()},ISTEK_SN*1000)}
   if(GM)o.headers[OT_BASLIK]=jetonOku()||"0";   // gömülü kip: oturum başlıkta; başlık geldiyse sunucu çerezi okumaz ve yazmaz
   if(govde!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(govde)}
   return fetch(API+"?i="+encodeURIComponent(i)+(ek||""),o).then(function(r){
     if(GM){var y=r.headers.get(OT_BASLIK);if(y!==null)jetonYaz(y)}   // yeni ya da yenilenmiş oturum; çıkışta "0"
     return r.text().then(function(m){var v=null;try{v=m?JSON.parse(m):null}catch(e){}return{kod:r.status,v:v&&typeof v==="object"?v:{}}});
-  });
+  }).then(function(y){clearTimeout(zm);return y},function(e){clearTimeout(zm);throw e});
 }
 
 /* ---- para ve miktar kuralları (kuruş; 125000 = 1.250,00 ₺) ---- */
@@ -123,7 +115,7 @@ function fiyatIste(vs){
   if(acik()){
     var simdi=Date.now();
     vs.forEach(function(v){
-      if(!/^\d{1,24}$/.test(v)||v in F||kuyrukta[v]||(hataZ[v]&&simdi-hataZ[v]<HATA_SN*1000))return;
+      if(!/^\d{1,24}$/.test(v)||v in F||kuyrukta[v]||(hataZ[v]&&simdi-hataZ[v].t<HATA_SN*1000))return;
       kuyrukta[v]=1;kuyruk.push(v);
     });
     akit();
@@ -139,13 +131,13 @@ function akit(){
     (function(p){
       istek("fiyat",{v:p}).then(function(y){
         if(y.kod===200&&y.v.f&&typeof y.v.f==="object"){
-          p.forEach(function(v){var x=y.v.f[v];F[v]=gecerli(x)?x:null});
+          p.forEach(function(v){var x=y.v.f[v];F[v]=gecerli(x)?x:null;delete hataZ[v]});yenidenN=0;
           if("kdv_dahil" in y.v&&y.v.kdv_dahil!==D.kdv_dahil){D.kdv_dahil=y.v.kdv_dahil;kdvYaz()}
         }else{
-          var t=Date.now();p.forEach(function(v){hataZ[v]=t});
+          fiyatDustu(p);
           if(y.kod===401||y.kod===403)ben();   // oturum kapanmış ya da toptan değil: durumu yeniden sor
         }
-      },function(){var t=Date.now();p.forEach(function(v){hataZ[v]=t})}).then(function(){
+      },function(){fiyatDustu(p)}).then(function(){
         p.forEach(function(v){delete kuyrukta[v]});istekte--;
         doldur();yay("fiyat");
         bekleyenler=bekleyenler.filter(function(b){if(b.k()){b.ok();return false}return true});
@@ -154,6 +146,24 @@ function akit(){
     })(parca);
   }
 }
+/* düşen fiyat isteği: hâlâ gereken kimlikler (sayfada, listede ya da açık kartta) artan aralıklarla kendiliğinden yeniden istenir; art arda
+   iki düşüşten sonra kart ve panel "alınamadı" der (fiyatHata), okur düğmeyle hemen isteyebilir (fiyatYeniden) */
+var YENIDEN_SN=[4,12,30,60],yenidenN=0,yenidenZ=0;
+function yenidenPlanla(){
+  if(yenidenZ||!acik())return;
+  yenidenZ=setTimeout(function(){yenidenZ=0;if(d.hidden){yenidenPlanla();return}yenidenIste()},YENIDEN_SN[Math.min(yenidenN,YENIDEN_SN.length-1)]*1000);
+}
+function yenidenIste(){
+  var gerek={},v;
+  [].forEach.call(d.querySelectorAll("#k-kitap-ic [data-v], #l-icerik [data-v]"),function(e){gerek[e.getAttribute("data-v")]=1});
+  if(W.AlacamSiparis)W.AlacamSiparis.liste().forEach(function(x){if(x.v)gerek[x.v]=1});
+  var vs=Object.keys(hataZ).filter(function(x){return!(x in F)&&(gerek[x])});
+  for(v in hataZ)delete hataZ[v];
+  if(vs.length)fiyatIste(vs);
+}
+function fiyatHata(vs){return yenidenN>=2&&vs.some(function(v){return v&&hataZ[v]&&!(v in F)&&!kuyrukta[v]})}
+function fiyatYeniden(){clearTimeout(yenidenZ);yenidenZ=0;yenidenIste()}
+function fiyatDustu(p){var t=Date.now();p.forEach(function(v){hataZ[v]={t:t}});yenidenN++;yenidenPlanla()}
 /* sayfadaki fiyat hücreleri: bellekteki yanıtla; bilinmeyen boş kalır (yükleniyor), katalogda olmayan "—" */
 function doldur(kok){
   if(!acik())return;
@@ -229,47 +239,38 @@ function guncelle(v,o){   // sipariş yanıtındaki güncel değerler (409): bel
 
 /* ---- modal kutular: Tab içeride döner, Esc kapatır, odak açanına döner ---- */
 var acikKutu=null;
-function odaklanir(kap){
-  return[].filter.call(kap.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]):not([tabindex="-1"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'),function(x){return x.offsetParent!==null||x.getClientRects().length});
-}
-function kutuKapat(){
-  var k=acikKutu;if(!k)return;acikKutu=null;
+function kutuKapat(zorla){
+  var k=acikKutu;if(!k)return;
+  if(k.kilitli&&zorla!==true){k.kilitli();return}   // gönderim sürüyor: kutu, sonucu gösterene kadar kapanmaz
+  acikKutu=null;k.katman.bitti();
   [k.el,k.perde].forEach(function(e){if(e&&e.parentNode)e.parentNode.removeChild(e)});
   if(!k.modalVardi)de.classList.remove("sp-modal");
   de.classList.remove("t-modal");
   d.removeEventListener("keydown",kutuTus,true);
   if(k.kapaninca)k.kapaninca();
-  var o=k.donus;if(o&&o.focus&&d.contains(o)){try{o.focus({preventScroll:true})}catch(e){}}
+  O.odakla(k.donus);
 }
 function kutuTus(e){
   var k=acikKutu;if(!k)return;
   if(e.key==="Escape"||e.key==="Esc"){e.preventDefault();e.stopPropagation();kutuKapat();return}
-  if(e.key==="Tab"){
-    var o=odaklanir(k.el);if(!o.length){e.preventDefault();return}
-    var ilk=o[0],son=o[o.length-1],s=d.activeElement;
-    if(!k.el.contains(s)){e.preventDefault();(e.shiftKey?son:ilk).focus()}
-    else if(e.shiftKey&&s===ilk){e.preventDefault();son.focus()}
-    else if(!e.shiftKey&&s===son){e.preventDefault();ilk.focus()}
-    return;
-  }
+  if(e.key==="Tab"){O.sekme(e,k.el);return}
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.stopPropagation();   // sayfanın tuşları (kitapta sayfa çevirme) kutu açıkken çalışmaz
 }
 function kutuAc(sinif,baslikId,html,secenek){
-  kutuKapat();secenek=secenek||{};
+  kutuKapat(true);secenek=secenek||{};
   var ae=d.activeElement;if(!ae||ae===d.body)ae=dugme;   // kendiliğinden açılan kutu (girişten dönüş): odak kapanınca giriş düğmesine
   var k={donus:secenek.donus||ae,modalVardi:de.classList.contains("sp-modal"),kapaninca:secenek.kapaninca};
   k.perde=el("div","t-perde"+(secenek.saydam?" t-perde--saydam":""));
-  k.perde.addEventListener("click",kutuKapat);
+  k.perde.addEventListener("click",function(){kutuKapat()});
   k.el=el("div","t-kutu "+sinif,html);
   k.el.setAttribute("role","dialog");k.el.setAttribute("aria-modal","true");
   if(baslikId)k.el.setAttribute("aria-labelledby",baslikId);else if(secenek.etiket)k.el.setAttribute("aria-label",secenek.etiket);
   d.body.appendChild(k.perde);d.body.appendChild(k.el);
   de.classList.add("sp-modal","t-modal");
-  acikKutu=k;
+  acikKutu=k;k.katman=O.katman(kutuKapat);   // Geri düğmesi kutuyu kapatır
   d.addEventListener("keydown",kutuTus,true);
   k.el.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-t-kapat]");if(b){e.preventDefault();kutuKapat()}});
-  var ilk=secenek.odak?k.el.querySelector(secenek.odak):odaklanir(k.el)[0];
-  if(ilk){try{ilk.focus({preventScroll:true})}catch(e){}}
+  O.odakla(secenek.odak?k.el.querySelector(secenek.odak):O.odaklanir(k.el)[0]);
   return k.el;
 }
 
@@ -338,7 +339,7 @@ function epostaGirisAc(){
     istek("eposta",{eposta:ep}).then(function(y){
       if(y.kod===200&&y.v.giris===true){
         kutuKapat();
-        return ben().then(function(){donus=String(y.v.durum||"");tepki()});
+        donus=String(y.v.durum||"");return ben();   // tepki() oturum bilgisi gelince (ben)
       }
       hata.textContent=y.kod===400?((y.v&&y.v.ileti)||"Geçerli bir e-posta adresi yazın."):
         y.kod===429?"Çok fazla deneme yapıldı. Biraz sonra yeniden deneyin.":"Giriş şu anda yapılamadı. Biraz sonra yeniden deneyin.";
@@ -352,7 +353,10 @@ var kipBekle=false;
 function girisAc(){
   if(D.kip===undefined){     // giriş kipi henüz bilinmiyor (i=ben yanıtı gelmedi): yanıtı bekle
     if(kipBekle)return;kipBekle=true;
-    ben().then(function(){kipBekle=false;if(D.hazir&&!D.giris&&D.kip!==undefined)girisAc()});return;
+    ben().then(function(){
+      kipBekle=false;if(D.hazir&&!D.giris&&D.kip!==undefined)girisAc();
+      else if(benHata)bildir("Bağlantı kurulamadı. Biraz sonra yeniden deneyin.");
+    });return;
   }
   if(D.kip==="eposta"){epostaGirisAc();return}
   var f=kutuAc("t-giris-kutu","t-g-bas",
@@ -379,7 +383,7 @@ function bilgiAc(baslik,metin,dugmeler){
 }
 /* ---- hesap menüsü ---- */
 function menuAc(){
-  var dr=D.durum,satir=dr==="toptan"?"Toptan fiyatlar açık"+(kdvMetni()?" · "+(D.kdv_dahil?"KDV dahil":"KDV hariç"):""):dr==="bekliyor"?"Toptan fiyatlar henüz açık değil":"Başvuru formunu doldurun";
+  var dr=D.durum,satir=dr==="toptan"?"Toptan fiyatlar açık"+(kdvMetni()?" · "+(D.kdv_dahil?"KDV dahil":"KDV hariç"):""):dr==="bekliyor"?"Toptan fiyatlar henüz açık değil":dr==="tanimsiz"?"Başvuru formunu doldurun":"Hesap bilgisi alınamadı, yeniden deneniyor";
   var f=kutuAc("t-menu",null,
     '<p class="t-m-ad">'+esc(D.firma||D.ad||D.eposta||"")+"</p>"+(D.eposta&&(D.firma||D.ad)?'<p class="t-m-ep">'+esc(D.eposta)+"</p>":"")+
     '<p class="t-m-durum">'+esc(satir)+(D.deneme?" · deneme":"")+"</p>"+
@@ -462,6 +466,10 @@ function basvuruAc(){
   if(!D.giris)return girisAc();
   formAc(false);
 }
+/* KOPMA_SN: yarıda kopan talebin yeniden gönderilebileceği süre (sunucunun belirsiz sonuç süresiyle aynı). KVKK: bilgilendirme satırı (iki formda da, gönderme düğmesinin üstünde; onay kutusu değildir) */
+var KOPMA_SN=75;
+var KVKK='<p class="t-kvkk">Bilgileriniz yalnızca talebinizi yanıtlamak ve sipariş kaydı açmak için kullanılır. Kişisel verilerin korunması: '+
+  '<a href="https://alacamdagitim.com/policies/privacy-policy" target="_blank" rel="noopener">Gizlilik Politikası</a></p>';
 function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan başvurusu (alanlar ortak, talepte e-posta da yazılır)
   var DEPO=tp?TALEP_TASLAK:TASLAK,UC=tp?"talep":"basvuru",GONDER=tp?"Siparişi gönder":"Onaya gönder";
   function oku(){var s=oturumluk();try{var v=JSON.parse(s&&s.getItem(DEPO)||"{}");return v&&typeof v==="object"?v:{}}catch(e){return{}}}
@@ -497,8 +505,29 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
     (liste.length?'<label class="t-kutucuk"><input type="checkbox" name="liste"'+(t.liste_yok?"":" checked")+"><span>Sipariş listemi de ilet ("+liste.length+" ürün)</span></label>":"")+
     '<p class="t-ince t-zor-not"><span aria-hidden="true">*</span> Zorunlu alan</p>'+
     '<p class="t-genel-hata" role="alert"></p></div>'+
-    '<div class="t-b-alt"><button type="submit" class="t-ana">'+GONDER+"</button></div></form>",{odak:"#t-f-firma",donus:donus});
+    '<div class="t-b-alt">'+KVKK+'<button type="submit" class="t-ana">'+GONDER+"</button></div></form>",{odak:"#t-f-firma",donus:donus});
   var form=f.querySelector("form"),genel=f.querySelector(".t-genel-hata"),gon=f.querySelector(".t-ana"),mesgul=false;
+  /* Bekleme: sunucu "bekle" dediyse (yoğunluk, belirsiz sonuç) ya da bağlantı yarıda koptuysa düğme o süre kapalıdır, sonra AYNI talep koduyla
+     gönderilir. Erken yineleme, sunucunun başka bir kopyasında ikinci taslak oluşturabilir. Süre taslakta durur: form kapanıp açılsa da sürer. */
+  function beklet(sn){var x=oku();x.son=Date.now()+Math.min(600,Math.max(1,sn))*1000;yaz(x);say()}
+  function say(){
+    if(!d.contains(gon)||mesgul)return;
+    var x=oku(),kalan=Math.ceil(((x.son||0)-Date.now())/1000);
+    if(kalan>0){gon.disabled=true;gon.textContent="Yeniden gönder ("+kalan+" sn)";setTimeout(say,1000)}
+    else{gon.disabled=false;gon.textContent=x.son?"Yeniden gönder":GONDER}
+  }
+  /* yineleme hakkı bitti, sonuç hâlâ belirsiz: yeniden gönderme önerilmez, kod firmaya iletilir */
+  function takil(kod){
+    var a=d.querySelector('#k-iletisim a[href*="wa.me/"], #l-iletisim a[href*="wa.me/"]'),m=a&&/wa\.me\/(\d{8,15})/.exec(a.getAttribute("href")||"");
+    f.querySelector(".t-b-ic").innerHTML='<div class="t-tamam" tabindex="-1"><h3>Talebinizin sonucu belli değil</h3><p>Yeniden göndermeyin; talebiniz bize ulaşmış olabilir. '+
+      'Aşağıdaki kodu bize iletin, sipariş kaydınızı kontrol edelim. Listeniz bu cihazda duruyor.</p><p class="t-eposta"><span>Talep kodu</span><b>'+esc(kod)+"</b></p></div>";
+    f.querySelector(".t-b-alt").innerHTML=(m?'<a class="t-ana t-ana--bag" href="https://wa.me/'+m[1]+"?text="+encodeURIComponent("Merhaba, katalogdan gönderdiğim sipariş talebinin sonucu belli olmadı. Talep kodu: "+kod)+'" target="_blank" rel="noopener">WhatsApp ile ilet</a>':"")+
+      '<button type="button" class="t-ikinci" data-t-kapat>Kapat</button>';
+    O.odakla(f.querySelector(".t-tamam"));
+  }
+  function imzala(kl,ep){return JSON.stringify([kl.k,kl.l,String(ep||"").trim().toLowerCase()])}
+  if(tp&&t.takili&&t.takili===t.talep&&t.imza===imzala(kal,t.eposta)){takil(t.takili);return}
+  if(t.son>Date.now())say();
   form.addEventListener("input",function(e){
     var x=oku();
     alanlar.forEach(function(a){x[a[0]]=form.elements[a[0]].value});
@@ -523,15 +552,19 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
       if(!kl.n){genel.textContent="Sipariş listeniz boş.";return}
       g.kalemler=kl.k;g.liste=kl.l;
       // aynı içerik aynı talep koduyla gider (bağlantı koparsa yeniden gönderim ikinci taslak oluşturmaz); içerik değiştiyse yeni kod
-      var imza=JSON.stringify([kl.k,kl.l,g.eposta.toLowerCase()]);
-      if(k.imza!==imza||!k.talep){k.talep=uuid();k.imza=imza;yaz(k)}
+      var imza=imzala(kl,g.eposta);
+      if(k.imza!==imza||!k.talep){k.talep=uuid();k.imza=imza;delete k.takili;yaz(k)}
     }else if(form.elements.liste&&form.elements.liste.checked)g.liste=listeOzeti();
     g.talep=k.talep||uuid();
     mesgul=true;gon.disabled=true;gon.textContent="Gönderiliyor…";
+    var sonra=0,kutu=acikKutu;if(kutu)kutu.kilitli=function(){bildir(tp?"Siparişiniz gönderiliyor, sonuç birazdan burada.":"Başvurunuz gönderiliyor, sonuç birazdan burada.")};
     istek(UC,g).then(function(y){
-      var v=y.v||{};
+      var v=y.v||{};if(kutu)kutu.kilitli=null;
       if(y.kod===201||y.kod===200){
-        if(tp){var x=oku();delete x.talep;delete x.imza;yaz(x)}   // firma bilgileri sekme açıkken kalır (yeni talepte yeniden yazılmaz)
+        if(!d.contains(f)){   // kutu bu arada yok oldu: sonuç bildirimde; talep kodu durur (aynı liste yeniden gönderilirse ikinci taslak oluşmaz)
+          bildir(tp?"Sipariş talebiniz bize ulaştı"+(v.ad?" · "+v.ad:""):"Başvurunuz bize ulaştı");if(!tp)ben();return;
+        }
+        if(tp){var x=oku();delete x.talep;delete x.imza;delete x.son;yaz(x)}   // firma bilgileri sekme açıkken kalır (yeni talepte yeniden yazılmaz)
         else{var s=oturumluk();try{if(s)s.removeItem(TASLAK)}catch(x2){}}
         f.querySelector(".t-b-ic").innerHTML=tp
           ?'<div class="t-tamam" tabindex="-1"><h3>Sipariş talebiniz bize ulaştı'+(v.ad?" · "+esc(v.ad):"")+".</h3><p>Fiyat ve stok bilgisiyle size döneceğiz.</p></div>"
@@ -541,7 +574,7 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
           :'<button type="button" class="t-ana" data-t-kapat>Kapat</button>';
         var lt=f.querySelector(".t-liste-temizle");
         if(lt)lt.addEventListener("click",function(){if(W.AlacamSiparis&&W.AlacamSiparis.temizle)W.AlacamSiparis.temizle();kutuKapat()});
-        try{f.querySelector(".t-tamam").focus()}catch(x3){}
+        O.odakla(f.querySelector(".t-tamam"));
         duyur(tp?"Sipariş talebiniz bize ulaştı":"Başvurunuz bize ulaştı");
         if(!tp)ben();
         return;
@@ -552,10 +585,21 @@ function formAc(tp,donus){   // tp: girişsiz sipariş talebi; değilse toptan b
         if(x&&p){x.setAttribute("aria-invalid","true");p.textContent=String(a[k2]);if(!ilk)ilk=x}
       });
       if(!tp&&y.kod===401){genel.textContent="Oturumunuz kapanmış. Yeniden giriş yapın; yazdıklarınız saklı.";return}
+      if(tp&&y.kod===409&&v.kod==="sonuc_belirsiz"&&!(v.bekle>0)){
+        var tk=oku();tk.takili=tk.talep=String(v.talep||g.talep);yaz(tk);takil(tk.takili);return;
+      }
+      if(v.bekle>0&&(y.kod===409||y.kod===429||y.kod===503))sonra=v.bekle;
       genel.textContent=v.ileti||(tp?"Sipariş gönderilemedi. Biraz sonra yeniden deneyin.":"Başvuru gönderilemedi. Biraz sonra yeniden deneyin.");
       if(ilk){try{ilk.focus()}catch(x4){}}
-    },function(){genel.textContent=tp?"Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden gönderebilirsiniz, aynı talep ikinci kez oluşturulmaz.":"Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden deneyin."}).then(function(){
-      mesgul=false;if(d.contains(gon)&&gon.classList.contains("t-ana")&&gon.closest("form")){gon.disabled=false;gon.textContent=GONDER}
+    },function(){
+      if(kutu)kutu.kilitli=null;
+      if(tp&&navigator.onLine!==false)sonra=KOPMA_SN;   // istek sunucuya ulaşmış olabilir: hemen yinelenmez
+      genel.textContent=tp?(sonra?"Bağlantı kesildi; talebiniz bize ulaşmış olabilir. Yazdıklarınız saklı. Süre dolunca yeniden gönderin; aynı talep ikinci kez oluşturulmaz.":
+        "Bağlantı yok. Yazdıklarınız saklı; bağlantınız gelince yeniden gönderin."):"Bağlantı kurulamadı. Yazdıklarınız saklı; yeniden deneyin.";
+    }).then(function(){
+      mesgul=false;
+      if(sonra)beklet(sonra);
+      else if(d.contains(gon)){gon.disabled=false;gon.textContent=GONDER}
     });
   });
 }
@@ -598,31 +642,39 @@ function fiyatSil(){   // oturum toptan değilken fiyat ne bellekte ne ekranda k
   var h=d.querySelectorAll(".fy[data-v]");
   for(var i=0;i<h.length;i++)if(h[i].textContent)h[i].textContent="";
 }
-var ilkKez=true;
+/* Yalnız 200 yanıtı oturumu değiştirir. 503 ya da kopan bağlantı "giriş yok" demek değildir: durum, düzen işareti ve düğme olduğu gibi
+   kalır, soru artan aralıklarla yinelenir. */
+var BEN_SN=[2,8,30],benN=0,benZ=0,benHata=false;
 function ben(){
+  clearTimeout(benZ);benZ=0;
   return istek("ben").then(function(y){
-    var v=y.v;
-    TALEP_ACIK=y.kod===200&&v.talep===true;   // girişsiz sipariş talebi: giriş kurulu olmasa da açık olabilir
-    if(y.kod!==200||v.hazir!==true){D={hazir:false,giris:false}}
+    if(y.kod!==200)throw new Error(String(y.kod));
+    var v=y.v;benHata=false;benN=0;
+    TALEP_ACIK=v.talep===true;   // girişsiz sipariş talebi: giriş kurulu olmasa da açık olabilir
+    if(v.hazir!==true){D={hazir:false,giris:false}}
     else if(v.giris!==true){D={hazir:true,giris:false,kip:v.kip}}
     else{D=v;D.hazir=true;D.giris=true}
     if(GM&&D.hazir&&D.kip!=="eposta")D={hazir:false,giris:false};   // çerçevede yalnız e-postayla giriş çalışır (Shopify'ın giriş sayfası çerçevede açılmaz)
-  },function(){D={hazir:false,giris:false};TALEP_ACIK=false}).then(function(){
     var ls=yerel();try{if(ls){if(D.hazir)ls.setItem(IPUCU,"1");else ls.removeItem(IPUCU)}}catch(e){}
     if(!D.hazir)de.classList.remove("t-yer");
     kontrolCiz();kdvYaz();duzenAyarla();
     if(acik())taramaKur();
     yay("durum");
-    if(ilkKez){ilkKez=false;tepki()}
+    tepki();
+    return D;
+  }).catch(function(){
+    benHata=true;
+    if(benN<BEN_SN.length)benZ=setTimeout(ben,BEN_SN[benN++]*1000);
     return D;
   });
 }
+W.addEventListener("online",function(){if(benHata){benN=0;ben()}});
 
 W.AlacamToptan={
   acik:acik,
   durum:function(){var o={};for(var k in D)if(Object.prototype.hasOwnProperty.call(D,k))o[k]=D[k];return o},
   fiyat:function(v){v=String(v||"");return v in F?F[v]:undefined},
-  fiyatIste:fiyatIste,bicim:bicim,birim:birim,kural:kural,kuralMetni:kuralMetni,kademeMetni:kademeMetni,
+  fiyatIste:fiyatIste,fiyatHata:fiyatHata,fiyatYeniden:fiyatYeniden,bicim:bicim,birim:birim,kural:kural,kuralMetni:kuralMetni,kademeMetni:kademeMetni,
   urun:urun,istek:istek,uuid:uuid,guncelle:guncelle,kdvMetni:kdvMetni,
   girisAc:girisAc,basvuruAc:basvuruAc,bildir:bildir,duyur:duyur,yenile:function(){return ben()},
   talepAcik:function(){return TALEP_ACIK},talepAc:talepAc
