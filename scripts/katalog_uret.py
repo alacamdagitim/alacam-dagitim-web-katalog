@@ -4589,6 +4589,13 @@ JS = r"""
   }
   // dikey kesik: yazının gerçek mürekkebi (harf altı / üstü) kendisini ya da üst öğelerini kesen kutunun dışında kalıyor mu. Satır
   // sınırlaması (line-clamp) kasıtlıdır: taban çizgisi kutunun altında kalan satırlar gizli sayılır, denetlenmez
+  // mürekkep büyük puntoda ölçülüp küçültülür: Linux'ta Chrome küçük yazının ölçüsünü tam piksele yuvarlar (sağlam yazı 1 px kesik görünür)
+  function murekkep(st, yazi){
+    var px = parseFloat(st.fontSize), B = 200;
+    tuval.font = st.fontStyle + ' ' + st.fontWeight + ' ' + B + 'px ' + st.fontFamily;
+    var m = tuval.measureText(yazi);
+    return {inis: m.actualBoundingBoxDescent * px / B, cikis: m.actualBoundingBoxAscent * px / B};
+  }
   function dikeyKesik(p, no, o){
     var gez = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, ar = document.createRange();
     while ((n = gez.nextNode())) {
@@ -4611,7 +4618,7 @@ JS = r"""
       tuval.font = st.fontStyle + ' ' + st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily;
       var yazi = n.nodeValue.replace(/\s+/g, ' ');
       if (st.textTransform === 'uppercase') yazi = yazi.toLocaleUpperCase('tr');
-      var m = tuval.measureText(yazi), pay = Math.max(0.6, parseFloat(st.fontSize) * 0.04), en = 0;
+      var m = tuval.measureText(yazi), mk = murekkep(st, yazi), pay = Math.max(0.6, parseFloat(st.fontSize) * 0.04), en = 0;
       for (var i = 0; i < kutular.length; i++) {
         var q = kutular[i];
         if (!q.width || !q.height) continue;
@@ -4619,7 +4626,7 @@ JS = r"""
         var taban = q.top + (q.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
         if (taban > alt + 0.5 || taban < ust) continue;
         // çok satırlı yazıda hangi satırda kuyruklu harf olduğu ayrıca bakılır
-        var inis = m.actualBoundingBoxDescent, cikis = m.actualBoundingBoxAscent;
+        var inis = mk.inis, cikis = mk.cikis;
         if (kutular.length > 1 && (taban + inis > alt + pay || taban - cikis < ust - pay)) {
           var sat = '', kr2 = document.createRange();
           for (var c = 0; c < n.nodeValue.length; c++) {
@@ -4627,8 +4634,8 @@ JS = r"""
             var cr = kr2.getBoundingClientRect();
             if (cr.width && Math.abs(cr.top - q.top) < 2) sat += n.nodeValue.charAt(c);
           }
-          var ms = tuval.measureText(sat);
-          inis = ms.actualBoundingBoxDescent; cikis = ms.actualBoundingBoxAscent;
+          var ms = murekkep(st, sat);
+          inis = ms.inis; cikis = ms.cikis;
         }
         en = Math.max(en, taban + inis - alt, ust - (taban - cikis));
       }
