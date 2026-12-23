@@ -55,8 +55,7 @@ html.sp-modal body{padding-right:var(--cubuk,0px)}   /* kaybolan kaydırma çubu
 /* fiyatlı düzenin sepet düğmesi (button.se-b, satırın en sağında): ürün listedeyse sepetin gövdesi dolar, simge koyulaşır */
 .kk .sp-secili .se-b,.kk .sp-acik .se-b,#l-icerik .sp-secili .se-b,#l-icerik .sp-acik .se-b{color:#16181D!important}   /* temanın ok rengini ezer */
 .kk .sp-secili .se-b .sb,#l-icerik .sp-secili .se-b .sb{fill:currentColor}
-@media (max-width:640px){   /* kitap görünümü, telefon: düğme yalnız simge, sayı köşede; yeri tam ekran düğmesinden gelir */
-  #k-tam{display:none}
+@media (max-width:640px){   /* kitap görünümü, telefon: düğme yalnız simge, sayı köşede; yeri tam ekran düğmesinden gelir (kitap.css) */
   #k-sepet .sp-say{position:absolute;top:1px;right:0;min-width:17px;height:17px;padding:0 3px;font-size:11px}
 }
 /* dokunmatik ekran: dokunma hedefi en az 40 px */
