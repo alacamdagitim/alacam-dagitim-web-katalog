@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alaçam Dağıtım · Ürün Kataloğu 2027 · Tasarım arşivi</title>
-<meta name="description" content="Alaçam Dağıtım ürün kataloğu için bugüne kadar yapılan bütün tasarımlar: yayındaki Atmosfer v3, dokuz tema, on kapak, altı renk paleti ve önceki denemeler; her birinin durumu (beğenildi, reddedildi, denendi).">
+<meta name="description" content="Alaçam Dağıtım ürün kataloğu için bugüne kadar yapılan bütün tasarımlar: yayındaki tasarım (Atmosfer v3), kaldırılan temalar, kapaklar ve renk paletleri, önceki denemeler; her birinin durumu (beğenildi, reddedildi, denendi).">
 <meta name="theme-color" content="#111111">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -63,7 +63,6 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 .kt-b>p{margin:0;font-size:13.5px;color:#3d414a}
 .kt-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
 .kt-a .btn{min-height:40px;padding:0 12px;font-size:13.5px}
-.par{display:inline-block;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;padding:2px 6px;background:var(--z);color:#3d414a;user-select:all}
 /* durum etiketi: kare, düz */
 .dr{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
 .dr li{font-size:13px;line-height:1.35;color:#3d414a}
@@ -78,7 +77,6 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 .mp{margin:0;min-width:0}
 .mp a{display:block;text-decoration:none}
 .mp-k{position:relative;width:100%;aspect-ratio:210/297;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.1),0 14px 30px -18px rgba(0,0,0,.45)}
-.mp-k>.kok{position:absolute;left:0;top:0;width:210mm;height:297mm;transform-origin:0 0;transform:scale(var(--s,.3))}
 .mp-k>img{display:block;width:100%;height:100%;object-fit:cover}
 .mp--g .mp-k{aspect-ratio:auto}
 .mp--g .mp-k>img{height:auto;object-fit:contain}
@@ -86,12 +84,10 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 .mp figcaption span{min-width:0}
 .mp figcaption i{font:500 12px var(--fb);font-style:normal;color:var(--s);white-space:nowrap}
 .mp a:hover figcaption span{text-decoration:underline;text-decoration-color:var(--y);text-decoration-thickness:3px;text-underline-offset:3px}
-.yuk{display:grid;place-items:center;height:100%;padding:8px;text-align:center;font:500 12px var(--fb);color:var(--s)}
 /* yerleşimler */
 .ls{display:grid;gap:14px;margin-top:14px}
 .kg{display:grid;gap:12px;margin-top:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .kg .kt-b{padding:10px 10px 8px;gap:6px;flex:1 1 auto}
-.bos-not{position:absolute;left:8%;right:8%;top:40%;padding:8px 10px;background:#fff;border:1.5px solid var(--r);color:var(--r);font:600 12px/1.35 var(--fb);text-align:center}
 .kg .kt-b h3{font-size:16px}
 .kg .kt-b>p{font-size:12.5px}
 .kg .iz{padding:10px;background:#e4e2db}
@@ -115,7 +111,6 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
   .bo>header h2{font-size:28px}
   .iz{gap:16px;padding:16px}
   .iz--4,.iz--7{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .iz--y{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kg{grid-template-columns:repeat(3,minmax(0,1fr))}
   .ls .kt{display:grid;grid-template-columns:300px minmax(0,1fr)}
   .ls .kt-b{padding:16px 18px}
@@ -124,7 +119,6 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
   .kg{grid-template-columns:repeat(5,minmax(0,1fr))}
   .pg{grid-template-columns:repeat(3,minmax(0,1fr))}
   .iz--6{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .iz--y{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ls .kt{grid-template-columns:330px minmax(0,1fr)}
 }
 @media (max-width:639.98px){.hd nav .btn:first-child{display:none}.hd img{height:26px}.btn{min-height:40px;padding:0 12px;font-size:13.5px}.fl button{padding:0 11px;font-size:13.5px}.fl>span{flex:1 1 100%}}
@@ -141,34 +135,30 @@ code{font:500 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace}
 <main class="w" id="main">
   <section class="giris">
     <h1>Tasarım arşivi</h1>
-    <p>Bugüne kadar yapılan <b>bütün tasarımlar</b> tek yerde: yayındaki tasarım, dokuz tema, on kapak, altı renk paleti ve önceki denemeler. Her kartta durumu yazar (<b>şu an varsayılan</b>, <b>beğenildi</b>, <b>reddedildi</b> ve nedeni, <b>denendi</b>). Canlı tasarımlar bugünkü veriyle çizilir; <b>Aç</b> o seçimle kataloğu, <b>Liste</b> liste görünümünü açar. Eklenmesini ya da geri gelmesini istediğiniz tasarımın adını yazmanız yeterli.</p>
+    <p>Bugüne kadar yapılan <b>bütün tasarımlar</b> ve kararlar. Her kartta durumu yazar (<b>şu an yayında</b>, <b>beğenildi</b>, <b>reddedildi</b> ve nedeni, <b>denendi</b>). Yayındaki tasarım dışındaki temalar, kapaklar ve renk paletleri 24 Aralık 2026'da koddan kaldırıldı: burada tarifleri ve durumları durur, <b>canlı çizilmezler</b>; eski adresleri (<code>?tema=</code>, <code>?kapak=</code>, <code>?renk=</code>) bugünkü kataloğu açar. Yeniden görmek için depodaki <code>c868cf7</code> kaydı açılıp yerel sunucu çalıştırılır.</p>
     <nav aria-label="Bölümler"><a href="#yayinda">Şu an yayında</a><a href="#temalar">Temalar</a><a href="#kapaklar">Kapaklar</a><a href="#renkler">Renk paletleri</a><a href="#onceki">Önceki denemeler</a></nav>
   </section>
   <div class="fl" role="group" aria-label="Kartları süz"><span>Göster</span>
     <button type="button" data-f="" aria-pressed="true">Tümü<i></i></button><button type="button" data-f="begen" aria-pressed="false">Beğenilen<i></i></button><button type="button" data-f="red" aria-pressed="false">Reddedilen<i></i></button>
   </div>
-  <div id="pano"><p class="yuk" style="height:120px">Yükleniyor…</p></div>
-  <p class="alt">Varsayılan seçim <code>veri/kaynak/tasarim.json</code> dosyasında: <code>"varsayilan"</code> (tema) ve temanın <code>{"kapak": …, "renk": …}</code> seçimi. Adresle: <code>index.html?tema=…&amp;kapak=…&amp;renk=…</code>; liste görünümünde <code>liste.html?tema=…&amp;renk=…</code>; gömülü <code>&amp;gomulu=1</code>, baskı <code>&amp;yazdir=1</code>. Kapak ve renk her temayla çalışır.</p>
+  <div id="pano"></div>
+  <p class="alt">Katalog yılı ve sipariş sayfasının fotoğrafı <code>veri/kaynak/tasarim.json</code> dosyasında durur. Bu sayfa yayında yoktur; yalnız yerel sunucuda açılır.</p>
 </main>
 <script>
 (function(){
 "use strict";
-var d=document,API=d.documentElement.getAttribute("data-api")||"/api/katalog";
-var GM=/[?&]gomulu=1(&|$)/.test(location.search);
-var AD={kapak:"Kapak",acilis:"Bant açılışı",icerik:"İçerik sayfası",surup:"Şurup: tür başlığı",siparis:"Sipariş ve iletişim",barsos:"Bar Sos, dört marka",
-  davinci:"DaVinci Gourmet şurupları",kadeh:"Kadeh: fotoğraf ve bant",poli:"Her satır görselli",kahve:"Kahve: öne çıkan ürün",matris:"Baskılı karton bardak, matris",
-  baharat:"Baharat, iki sütun",torba:"Torba",anka:"Çay kazanları, teknik föy"};
+var d=document;
 /* Durumlar sahibin geri bildiriminden (4 Aralık 2026). [tür, kısa not]; tür: yayin | begen | red | denendi */
-var ETIKET={yayin:"Şu an varsayılan",begen:"Beğenildi",red:"Reddedildi",denendi:"Denendi"};
+var ETIKET={yayin:"Şu an yayında",begen:"Beğenildi",red:"Reddedildi",denendi:"Denendi"};
 var TEMA=[
-  {ad:"secki",baslik:"Seçki",k:"sade",r:"sakin",acik:"Canlı'nın düzeni, Klasik'in bant açılışları ve Görsel'in büyük görselli tür başlıkları bir arada; sakin renk, sade kapak.",d:[["denendi",""]]},
-  {ad:"satir",baslik:"Satır",k:"sade",r:"marka",acik:"Rubikap dili: tek vurgu rengi, ince gri üst şerit, kalın alt şerit, bol beyaz alan; ürünler ferah satırlarda.",d:[["begen","Rubikap gibi ölçülü ve sade"]]},
-  {ad:"urunkarti",baslik:"Ürün kartı",k:"sade",r:"marka",acik:"Dikey A4'te iki sütunlu ürün kartları: büyük kesik görsel, stok kodu, ölçü, paket ve barkod.",d:[["red","“Kocaman kartlar istemiyorum, hep satır.”"]]},
-  {ad:"yatay",baslik:"Yatay",k:"sade",r:"marka",acik:"Yatay A4: ürün blokları sayfanın iç üçte ikisinde, dış üçte birde fotoğraf paneli.",d:[["begen","Düzen beğenildi, ama A4 dikey olmalı"],["red","Boydan boya dikey fotoğraf paneli istenmedi"]]},
-  {ad:"canli",baslik:"Canlı",k:"canli",r:"canli",acik:"Doygun harf bandı renkleri, beyaz sayfa; kutu yerine çizgi, hiza ve boşluk.",d:[["denendi","Kapaktaki ürün ızgarası dışında iyi bulundu (kapak, Kapaklar'da reddedildi)"]]},
-  {ad:"klasik",baslik:"Klasik (v1)",k:"klasik",r:"klasik",acik:"v1 ruhu: koyu bant renkleri, renkli tablo başlık çubukları, zebra satırlar; sık ve endüstriyel.",d:[["begen","Bant açılışı beğenildi"]]},
-  {ad:"vitrin",baslik:"Vitrin",k:"vitrin",r:"canli",acik:"v2 havası: sarı imza rengi, açık renkli tür panelleri, gri karelerde büyük ürün görselleri.",d:[["denendi",""]]},
-  {ad:"gorsel",baslik:"Görsel",k:"gorsel",r:"canli",acik:"Bol ürün görseli: kolaj kapak, mozaik bant açılışları, büyük kahraman görselli tür başlıkları.",d:[["begen","İçerik sayfasındaki tür başlığı beğenildi"],["red","“Renkler karışık”"]]}];
+  {ad:"secki",baslik:"Seçki",acik:"Canlı'nın düzeni, Klasik'in bant açılışları ve Görsel'in büyük görselli tür başlıkları bir arada; sakin renk, sade kapak.",d:[["denendi",""]]},
+  {ad:"satir",baslik:"Satır",acik:"Rubikap dili: tek vurgu rengi, ince gri üst şerit, kalın alt şerit, bol beyaz alan; ürünler ferah satırlarda.",d:[["begen","Rubikap gibi ölçülü ve sade"]]},
+  {ad:"urunkarti",baslik:"Ürün kartı",acik:"Dikey A4'te iki sütunlu ürün kartları: büyük kesik görsel, stok kodu, ölçü, paket ve barkod.",d:[["red","“Kocaman kartlar istemiyorum, hep satır.”"]]},
+  {ad:"yatay",baslik:"Yatay",acik:"Yatay A4: ürün blokları sayfanın iç üçte ikisinde, dış üçte birde fotoğraf paneli.",d:[["begen","Düzen beğenildi, ama A4 dikey olmalı"],["red","Boydan boya dikey fotoğraf paneli istenmedi"]]},
+  {ad:"canli",baslik:"Canlı",acik:"Doygun harf bandı renkleri, beyaz sayfa; kutu yerine çizgi, hiza ve boşluk.",d:[["denendi","Kapaktaki ürün ızgarası dışında iyi bulundu (kapak, Kapaklar'da reddedildi)"]]},
+  {ad:"klasik",baslik:"Klasik (v1)",acik:"v1 ruhu: koyu bant renkleri, renkli tablo başlık çubukları, zebra satırlar; sık ve endüstriyel.",d:[["begen","Bant açılışı beğenildi"]]},
+  {ad:"vitrin",baslik:"Vitrin",acik:"v2 havası: sarı imza rengi, açık renkli tür panelleri, gri karelerde büyük ürün görselleri.",d:[["denendi",""]]},
+  {ad:"gorsel",baslik:"Görsel",acik:"Bol ürün görseli: kolaj kapak, mozaik bant açılışları, büyük kahraman görselli tür başlıkları.",d:[["begen","İçerik sayfasındaki tür başlığı beğenildi"],["red","“Renkler karışık”"]]}];
 var KAPAK=[
   {ad:"sade",baslik:"Sade",acik:"Sarı zemin, logodaki büyük eğik A; logo, başlık, sayılar, harf bantları, iletişim. Fotoğraf yok.",d:[["begen","Sarı, büyük A"]]},
   {ad:"cerceve",baslik:"Çerçeve",acik:"Tipografi üstte; ortada 104 mm kare ortam fotoğrafı, yanında harf bantları (v2'nin kapağı).",d:[["denendi",""]]},
@@ -181,12 +171,12 @@ var KAPAK=[
   {ad:"vitrin",baslik:"Vitrin",acik:"Açık gri zemin, beyaz paneller, dokuz büyük ürün görseli.",d:[["denendi",""]]},
   {ad:"gorsel",baslik:"Görsel",acik:"Üst üste binen kesik ürün kartlarından kolaj.",d:[["denendi",""]]}];
 var PALET=[
-  {ad:"uclu",baslik:"Üçlü",acik:"Üç renk ailesi bantlara dönüşümlü: sarı, petrol, kiremit; türü girilmemiş nötr. İçeride açık tonlar.",d:[]},
-  {ad:"sakin",baslik:"Sakin",acik:"Her banda ayrı ton, sekizi aynı açıklık ve doygunlukta; çizgiler nötr arduvaz.",d:[["red","Çok renk bir arada: “renkler karışık”"]]},
-  {ad:"gecis",baslik:"Geçiş",acik:"Alfabe boyunca tek geçiş: A–B lacivertten T–Z yeşile.",d:[["denendi",""]]},
-  {ad:"marka",baslik:"Marka",acik:"Yalnız siyah ve sarı; bantları harfler ayırır. Rubikap temalarının rengi.",d:[["denendi",""]]},
-  {ad:"canli",baslik:"Canlı",acik:"Eski doygun renkler: her bant ayrı, parlak bir renk (A–B mavi).",d:[["red","Çok renk bir arada: “renkler karışık”"]]},
-  {ad:"klasik",baslik:"Klasik (v1)",acik:"v1 paleti: koyu tonlar (A–B koyu mavi).",d:[["begen","v1 / v2'nin mavi renkleri beğenildi"],["red","Çok renk bir arada: “renkler karışık”"]]}];
+  {ad:"uclu",baslik:"Üçlü",acik:"Üç renk ailesi bantlara dönüşümlü: sarı, petrol, kiremit; türü girilmemiş nötr. İçeride açık tonlar.",r:[["#16181D",17.76],["#1D5C63",7.6],["#9A4A2A",6.2],["#16181D",17.76],["#1D5C63",7.6],["#9A4A2A",6.2],["#16181D",17.76],["#4A4F59",8.22]],d:[]},
+  {ad:"sakin",baslik:"Sakin",acik:"Her banda ayrı ton, sekizi aynı açıklık ve doygunlukta; çizgiler nötr arduvaz.",r:[["#416C98",5.49],["#715D92",5.7],["#92583F",5.69],["#46764C",5.31],["#10787B",5.26],["#8F546D",5.74],["#786829",5.51],["#616A76",5.48]],d:[["red","Çok renk bir arada: “renkler karışık”"]]},
+  {ad:"gecis",baslik:"Geçiş",acik:"Alfabe boyunca tek geçiş: A–B lacivertten T–Z yeşile.",r:[["#334673",9.27],["#245277",8.24],["#115E77",7.26],["#056972",6.42],["#1A726A",5.74],["#367960",5.17],["#527E55",4.69],["#5B6470",6.0]],d:[["denendi",""]]},
+  {ad:"marka",baslik:"Marka",acik:"Yalnız siyah ve sarı; bantları harfler ayırır. Rubikap temalarının rengi.",r:[["#111111",18.88],["#111111",18.88],["#111111",18.88],["#111111",18.88],["#111111",18.88],["#111111",18.88],["#111111",18.88],["#111111",18.88]],d:[["denendi",""]]},
+  {ad:"canli",baslik:"Canlı",acik:"Eski doygun renkler: her bant ayrı, parlak bir renk (A–B mavi).",r:[["#2F5BD3",5.9],["#7357C9",5.34],["#E0782F",3.04],["#2E8B57",4.25],["#1597A8",3.49],["#C2334D",5.42],["#D0368A",4.59],["#3F4A59",8.99]],d:[["red","Çok renk bir arada: “renkler karışık”"]]},
+  {ad:"klasik",baslik:"Klasik (v1)",acik:"v1 paleti: koyu tonlar (A–B koyu mavi).",r:[["#1F5FAD",6.37],["#6A4C9C",6.72],["#C2410C",5.18],["#2F7D4A",5.06],["#167B8C",4.95],["#A3243B",7.31],["#7A4A2E",7.38],["#4A5562",7.59]],d:[["begen","v1 / v2'nin mavi renkleri beğenildi"],["red","Çok renk bir arada: “renkler karışık”"]]}];
 var V2_ORNEK=[["s1.jpg","Kapak: çerçeve","1"],["s3.jpg","Bant açılışı (A–B)","3"],["s48.jpg","Kahve, vurgu panelleri","48"],["s59.jpg","Baskılı karton bardak","59"],
   ["s82.jpg","Pastacılık, PET Bardak","82"],["s90.jpg","Polikarbonat Bardak açılışı","90"],["s141.jpg","Torba","141"]];
 var KAPAK_ADAY=[["aday-1.jpg","Kafede siyah bardak standı"],["aday-2.jpg","Kırmızı parti bardakları"],["aday-3.jpg","Bomonti bardakta bira"],
@@ -195,66 +185,15 @@ var ILK=[["1-kapak.jpg","Kapak"],["2-icindekiler.jpg","İçindekiler"],["3-acili
   ["5-vitrin.jpg","Vitrin sayfası"],["6-foy.jpg","Teknik föy"],["7-siparis.jpg","Sipariş sayfası"]];
 var OK='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 7.4 7.2 2.8M3.4 2.6h4v4"/></svg>';
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-/* seçim -> adres parametreleri (hepsi açık yazılır: paylaşılan adres varsayılan değişse de aynı tasarımı açar) */
-function par(s){var a=["tema="+s.tema];if(s.kapak)a.push("kapak="+s.kapak);if(s.renk)a.push("renk="+s.renk);return a.join("&")}
-function adres(s,hash){return"index.html?"+par(s)+(GM?"&gomulu=1":"")+(hash||"")}
-function liste(s){return"liste.html?"+par({tema:s.tema,renk:s.renk})+(GM?"&gomulu=1":"")}
-function olcekle(k){k.style.setProperty("--s",String(k.clientWidth/((+k.getAttribute("data-w")||210)*96/25.4)))}
-function hepsi(){[].forEach.call(d.querySelectorAll(".mp-k[data-w]"),olcekle)}
-var ro=window.ResizeObserver?new ResizeObserver(function(es){es.forEach(function(e){olcekle(e.target)})}):null;
-/* örnek sayfalar: seçim başına bir istek, bir ayrıştırma */
-var bellek={};
-function ornek(s){var k=par(s);if(!bellek[k])bellek[k]=fetch(API+"?p=ornek&"+k,{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(j){
-  var tpl=d.createElement("template");tpl.innerHTML=j.html||"";
-  var no={};(j.sayfalar||[]).forEach(function(o){no[o.ad]=o.no});
-  return{tpl:tpl,no:no,css:String(j.css||"").replace(/:root/g,":host").replace(/@page[^{]*\{[^}]*\}/g,""),sb:Array.isArray(j.sayfa_boyu)?j.sayfa_boyu:[210,297],sayi:j.sayfa_sayisi}});
-  bellek[k].catch(function(){delete bellek[k]});return bellek[k]}
-/* aynı anda en çok iki doldurma (telefonda ana iş parçacığı boğulmasın) */
-var kuyruk=[],calisan=0;
-function sirala(fn){kuyruk.push(fn);dene()}
-function dene(){while(calisan<2&&kuyruk.length){calisan++;kuyruk.shift()().then(bitti,bitti)}}
-function bitti(){calisan--;setTimeout(dene,0)}
-function fig(s,ad,ek){return'<figure class="mp" data-ad="'+ad+'"><a href="'+esc(adres(s))+'"><div class="mp-k"><div class="yuk">Sırada…</div></div><figcaption><span>'+esc(ek||AD[ad]||ad)+'</span><i></i></figcaption></a></figure>'}
 function resim(src,alt,yazi,not,href,cls){return'<figure class="mp'+(cls?" "+cls:"")+'"><a href="'+esc(href||src)+'"><div class="mp-k"><img src="'+esc(src)+'" alt="'+esc(alt)+'" loading="lazy" decoding="async"></div><figcaption><span>'+esc(yazi)+'</span><i>'+esc(not||"")+'</i></figcaption></a></figure>'}
-/* bir kartın .mp öğelerini o seçimin örnek sayfalarıyla doldurur */
-function doldur(kap,s,yaz){
-  [].forEach.call(kap.querySelectorAll(".mp .yuk"),function(y){y.textContent="Yükleniyor…"});
-  return ornek(s).then(function(o){
-    if(yaz)yaz(o);
-    [].forEach.call(kap.querySelectorAll(".mp[data-ad]"),function(f){
-      var n=o.no[f.getAttribute("data-ad")];var pg=n&&o.tpl.content.querySelector('section.sayfa[data-no="'+n+'"]');
-      var k=f.querySelector(".mp-k");
-      k.setAttribute("data-w",o.sb[0]);k.style.aspectRatio=o.sb[0]+"/"+o.sb[1];
-      if(!pg){k.innerHTML='<div class="yuk">Bu tasarımda bu sayfa yok</div>';return}
-      k.innerHTML="";var kok=d.createElement("div");kok.className="kok";kok.style.width=o.sb[0]+"mm";kok.style.height=o.sb[1]+"mm";k.appendChild(kok);
-      var sh=kok.attachShadow?kok.attachShadow({mode:"open"}):kok;
-      sh.innerHTML="<style>"+o.css+":host{display:block}.pg{margin:0;box-shadow:none}</style>";
-      var kopya=d.importNode(pg,true);kopya.removeAttribute("id");
-      [].forEach.call(kopya.querySelectorAll("img"),function(im){im.setAttribute("loading","lazy")});
-      [].forEach.call(kopya.querySelectorAll("a[href]"),function(a){a.removeAttribute("href")});
-      sh.appendChild(kopya);
-      /* eski temalarda (Seçki, Canlı, Klasik, Vitrin, Görsel) bazı içerik sayfaları bugün boş üretiliyor: boş görünmesin, söylensin */
-      var gv=kopya.classList.contains("pg--in")&&kopya.querySelector(".body");
-      if(gv&&!gv.children.length)k.insertAdjacentHTML("beforeend",'<div class="bos-not">Bu sayfa şu an boş üretiliyor (eski temalarda üretici hatası, bildirildi)</div>');
-      f.querySelector("a").href=adres(s,"#s"+n);
-      f.querySelector("figcaption i").textContent="sayfa "+n;
-      olcekle(k);if(ro)ro.observe(k);
-    });
-  }).catch(function(){[].forEach.call(kap.querySelectorAll(".mp .yuk"),function(y){y.textContent="Önizleme yüklenemedi"})});
-}
-/* tembel yükleme: kart görünüme yaklaşınca doldurulur */
-var io=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){
-  if(!e.isIntersecting)return;io.unobserve(e.target);var g=e.target.__dol;e.target.__dol=null;if(g)sirala(g)})},{rootMargin:"700px 0px"}):null;
-function tembel(el,fn){if(io){el.__dol=fn;io.observe(el)}else sirala(fn)}
 function durumlar(dz){return'<ul class="dr">'+dz.map(function(x){return'<li class="'+x[0]+'"><b>'+ETIKET[x[0]]+'</b>'+esc(x[1]||"")+'</li>'}).join("")+'</ul>'}
 function kart(o){
-  /* o: {id, baslik, alt, d, acik, par, ac, liste, izc, ic} */
+  /* o: {id, baslik, alt, d, acik, ac, izc, ic} */
   var a=d.createElement("article");a.className="kt";a.id=o.id;
   var f=[];o.d.forEach(function(x){if(f.indexOf(x[0])<0)f.push(x[0])});if(f.indexOf("yayin")>=0&&f.indexOf("begen")<0)f.push("begen");
   a.setAttribute("data-f",f.join(" "));
   a.innerHTML='<div class="kt-b"><h3>'+esc(o.baslik)+(o.alt?' <small>'+o.alt+'</small>':"")+'</h3>'+durumlar(o.d)+(o.acik?'<p>'+esc(o.acik)+'</p>':"")+
-    (o.par?'<code class="par">'+esc(o.par)+'</code>':"")+
-    ((o.ac||o.liste)?'<div class="kt-a">'+(o.ac?'<a class="btn btn--k" href="'+esc(o.ac)+'">Aç '+OK+'</a>':"")+(o.liste?'<a class="btn" href="'+esc(o.liste)+'">Liste</a>':"")+'</div>':"")+'</div>'+
+    (o.ac?'<div class="kt-a"><a class="btn btn--k" href="'+esc(o.ac)+'">Aç '+OK+'</a></div>':"")+'</div>'+
     (o.ic!=null?'<div class="iz '+(o.izc||"")+'">'+o.ic+'</div>':"");
   return a;
 }
@@ -263,69 +202,45 @@ function bolum(id,baslik,aciklama){
   b.innerHTML='<header><h2>'+baslik+'</h2><small class="sy"></small>'+(aciklama?'<p>'+aciklama+'</p>':"")+'</header>';
   return b;
 }
-function kur(j){
+(function(){
   var pano=d.getElementById("pano");pano.innerHTML="";
-  var T={},P={};(j.temalar||[]).forEach(function(t){T[t.ad]=t});(j.paletler||[]).forEach(function(t){P[t.ad]=t});
-  var v=j.varsayilan||{tema:"atmosfer",kapak:"sade",renk:"uclu"};
-  function sec(ad,k,r){var t=T[ad]||{};return{tema:ad,kapak:t.kapak||k,renk:t.renk||r}}
-  function vars(dz,ok){return ok?[["yayin",""]].concat(dz):dz}
   /* 1. Şu an yayında */
-  var b1=bolum("yayinda","Şu an yayında","Ziyaretçinin bugün gördüğü tasarım. Sayfaya tıklayınca katalog bu seçimle o sayfada açılır.");
-  var s0={tema:v.tema,kapak:v.kapak,renk:v.renk},t0=T[v.tema]||{};
-  var v3=v.tema==="atmosfer";
-  var k0=kart({id:"k-yayin",baslik:v3?"Atmosfer v3":(t0.baslik||v.tema),alt:'<span class="n"></span>',d:[["yayin",v3?"Sade (sarı, büyük A) kapak, üçlü renk":""]],
-    acik:v3?"Sarı zeminli, büyük eğik A'lı kapak; her satır kendi kare görseliyle başlar; tür renkli bir bantla açılır (ürün kareleri, türün QR'ı, büyük türlerde ortam fotoğrafı); az sütunlu aileler dar kolonda, sağda bir ürün künyesiyle öne çıkar. Tek çizgi türü; marka başlığı kenar çubuğu.":(t0.aciklama||""),
-    par:"?"+par(s0),ac:adres(s0),liste:liste(s0),izc:"iz--4",ic:(v3?["kapak","acilis","barsos","kadeh","poli","kahve","davinci","anka","matris","baharat","torba","siparis"]:["kapak","acilis","icerik","surup","siparis"]).map(function(a){return fig(s0,a)}).join("")});
-  var ls1=d.createElement("div");ls1.className="ls";ls1.appendChild(k0);b1.appendChild(ls1);pano.appendChild(b1);
-  tembel(k0,function(){return doldur(k0,s0,function(o){k0.querySelector(".n").textContent=o.sayi?"tema=atmosfer · "+o.sayi+" sayfa":""})});
-  /* 2. Temalar */
-  var b2=bolum("temalar","Temalar","Dokuz tema, her biri kendi kapağı ve rengiyle: kapak, bant açılışı, tür başlığı ve bir içerik sayfası. Atmosfer (v3) yukarıda, “Şu an yayında”.");
-  var ls2=d.createElement("div");ls2.className="ls";
-  TEMA.forEach(function(t){
-    var s=sec(t.ad,t.k,t.r),yat=t.ad==="yatay";
-    var k=kart({id:"k-tema-"+t.ad,baslik:t.baslik,alt:"tema="+t.ad,d:vars(t.d,v.tema===t.ad),acik:t.acik,par:"?"+par(s),ac:adres(s),liste:liste(s),
-      izc:yat?"iz--y":"iz--4",ic:["kapak","acilis","surup","icerik"].map(function(a){return fig(s,a)}).join("")});
-    ls2.appendChild(k);tembel(k,function(){return doldur(k,s)});
+  var b1=bolum("yayinda","Şu an yayında","Ziyaretçinin bugün gördüğü tasarım.");
+  var ls1=d.createElement("div");ls1.className="ls";
+  ls1.appendChild(kart({id:"k-yayin",baslik:"Atmosfer v3",d:[["yayin","Sade (sarı, büyük A) kapak, üçlü renk"]],
+    acik:"Sarı zeminli, büyük eğik A'lı kapak; her satır kendi kare görseliyle başlar; tür renkli bir bantla açılır (ürün kareleri, türün QR'ı, büyük türlerde ortam fotoğrafı); az sütunlu aileler dar kolonda, sağda bir ürün künyesiyle öne çıkar. Tek çizgi türü; marka başlığı kenar çubuğu.",
+    ac:"index.html"}));
+  b1.appendChild(ls1);pano.appendChild(b1);
+  /* 2–4. Kaldırılan temalar, kapaklar, paletler */
+  function liste(id,baslik,aciklama,sinif,dizi,yayinda,ek){
+    var b=bolum(id,baslik,aciklama),k=d.createElement("div");k.className=sinif;
+    dizi.forEach(function(x){
+      var dz=(x.ad===yayinda?[["yayin",""]]:[]).concat(x.d);
+      var a=kart({id:"k-"+id+"-"+x.ad,baslik:x.baslik,d:dz.length?dz:[["denendi",""]],acik:x.acik});
+      if(ek)ek(a,x);k.appendChild(a);
+    });
+    b.appendChild(k);pano.appendChild(b);
+  }
+  liste("temalar","Temalar","Kaldırılan sekiz tema. Atmosfer (v3) yukarıda, “Şu an yayında”.","pg",TEMA);
+  liste("kapaklar","Kapaklar","On kapak denendi; yayında yalnız Sade kaldı.","kg",KAPAK,"sade");
+  liste("renkler","Renk paletleri","Altı palet denendi; yayında yalnız Üçlü kaldı. Kutularda bant rengi, hex değeri ve beyaz yazıyla kontrastı.","pg",PALET,"uclu",function(a,p){
+    a.querySelector(".kt-b>p").insertAdjacentHTML("afterend",'<div class="sw">'+p.r.map(function(x,i){return'<span style="background:'+x[0]+'"><b>'+(i+1)+'</b>'+x[0]+'<br>'+String(x[1]).replace(".",",")+':1</span>'}).join("")+'</div>');
   });
-  b2.appendChild(ls2);pano.appendChild(b2);
-  /* 3. Kapaklar: hepsi yayındaki temanın üstünde, yan yana */
-  var ta=sec("atmosfer","sade","uclu");
-  var b3=bolum("kapaklar","Kapaklar",'<code>?kapak=</code> her temayla çalışır. On kapağın hepsi aynı temada (Atmosfer, '+esc(ta.renk)+' renk) yan yana; Canlı, Klasik, Vitrin ve Görsel kapakları kendi temalarıyla Temalar\'da da var.');
-  var kg=d.createElement("div");kg.className="kg";
-  KAPAK.forEach(function(c){
-    var s={tema:"atmosfer",kapak:c.ad,renk:ta.renk};
-    var k=kart({id:"k-kapak-"+c.ad,baslik:c.baslik,alt:"kapak="+c.ad,d:vars(c.d,v.tema==="atmosfer"&&v.kapak===c.ad),acik:c.acik,ac:adres(s),izc:"iz--1",ic:fig(s,"kapak")});
-    kg.appendChild(k);tembel(k,function(){return doldur(k,s)});
-  });
-  b3.appendChild(kg);pano.appendChild(b3);
-  /* 4. Renk paletleri: aynı tema, aynı kapak, aynı iki sayfa */
-  var b4=bolum("renkler","Renk paletleri",'<code>?renk=</code> her temayla çalışır. Altı palet aynı temada (Atmosfer) aynı iki sayfada: bant açılışı ve çok markalı bir içerik sayfası. Kutularda bant rengi, hex değeri ve beyaz yazıyla kontrastı.');
-  var pg=d.createElement("div");pg.className="pg";
-  PALET.forEach(function(p){
-    var s={tema:"atmosfer",kapak:ta.kapak,renk:p.ad},pp=P[p.ad]||{};
-    var sw=(pp.renkler||[]).map(function(x){return'<span style="background:'+esc(x.renk)+'"><b>'+x.bant+'</b>'+esc(x.renk)+'<br>'+String(x.beyaz).replace(".",",")+':1</span>'}).join("");
-    var dz=vars(p.d,v.tema==="atmosfer"&&v.renk===p.ad);if(!dz.length)dz=[["denendi",""]];
-    var k=kart({id:"k-renk-"+p.ad,baslik:p.baslik,alt:"renk="+p.ad,d:dz,acik:p.acik,ac:adres(s),liste:liste(s),izc:"",ic:fig(s,"acilis")+fig(s,"barsos")});
-    if(sw)k.querySelector(".kt-b>p").insertAdjacentHTML("afterend",'<div class="sw">'+sw+'</div>');
-    pg.appendChild(k);tembel(k,function(){return doldur(k,s)});
-  });
-  b4.appendChild(pg);pano.appendChild(b4);
   /* 5. Önceki denemeler: depodaki görüntüler ve notlar */
-  var b5=bolum("onceki","Önceki denemeler","Artık canlı üretilmeyen ya da yalnız görüntüsü kalan tasarımlar ve kararlar.");
+  var b5=bolum("onceki","Önceki denemeler","Görüntüsü saklanan tasarımlar ve kararlar.");
   var ls5=d.createElement("div");ls5.className="ls";
   ls5.appendChild(kart({id:"k-v2",baslik:"Atmosfer v2",alt:"görüntü",d:[["denendi","v3'ten hemen önceki yayın"]],
     acik:"Çerçeve kapak, gri bant açılışı, siyah aile çizgileri, birleşik görsel hücreleri, sola yaslı panel görselleri. Sayfa numaraları v2'nin numaraları.",
     ac:"v2-ornek/s1.jpg",izc:"iz--4",ic:V2_ORNEK.map(function(x){return resim("v2-ornek/"+x[0],"Atmosfer v2, "+x[1],x[1],"v2 · sayfa "+x[2])}).join("")}));
-  var sc={tema:"atmosfer",kapak:"cerceve",renk:ta.renk};
   ls5.appendChild(kart({id:"k-aday",baslik:"Çerçeve kapağın fotoğraf adayları",alt:"altı aday",d:[["red","“Üstte fotoğraf istemedim”"]],
-    acik:"Çerçeve kapağın 104 mm kare fotoğrafı için yerelde üretilmiş altı kapak. Aç, çerçeve kapağı bugünkü seçimiyle (1. aday) açar.",
-    ac:adres(sc),izc:"iz--6",ic:KAPAK_ADAY.map(function(x,i){return resim("kapak-adaylari/"+x[0],"Çerçeve kapak, aday "+(i+1)+": "+x[1],(i+1)+". "+x[1],"")}).join("")}));
+    acik:"Çerçeve kapağın 104 mm kare fotoğrafı için yerelde üretilmiş altı kapak.",
+    izc:"iz--6",ic:KAPAK_ADAY.map(function(x,i){return resim("kapak-adaylari/"+x[0],"Çerçeve kapak, aday "+(i+1)+": "+x[1],(i+1)+". "+x[1],"")}).join("")}));
   ls5.appendChild(kart({id:"k-ilk",baslik:"İlk öneriler (v4)",alt:"canlı katalogdan önce",d:[["denendi",""]],
     acik:"İlk tasarım önerisi: sarı kapak, logodaki eğik A, sitenin yedi ana grubu, aile başına tek başlık, kutusuz ve haplı etiketsiz sakin iç sayfalar. Aç, önerilerin tam sayfasını açar.",
     ac:"arsiv/ilk-oneriler.html",izc:"iz--7",ic:ILK.map(function(x){return resim("arsiv/ilk/"+x[0],"İlk öneriler, "+x[1],x[1],"")}).join("")}));
   ls5.appendChild(kart({id:"k-marka",baslik:"Marka başlığı seçenekleri",alt:"2+ markalı türlerde",d:[["begen","1. seçenek “kenar çubuğu” seçildi ve yayında"],["denendi","2. siyah etiket, 3. uzun çizgi"]],
-    acik:"Bir türde birden çok marka varken her markanın başlığı için üç seçenek. Aç, katalogda Bar Sos sayfasını (dört marka) açar.",
-    ac:adres(s0,"#s7"),izc:"iz--1",ic:resim("arsiv/marka-basligi.png","Marka başlığı için üç seçenek: kenar çubuğu, siyah etiket, uzun çizgi","Üç seçenek yan yana","",null,"mp--g")}));
+    acik:"Bir türde birden çok marka varken her markanın başlığı için üç seçenek.",
+    izc:"iz--1",ic:resim("arsiv/marka-basligi.png","Marka başlığı için üç seçenek: kenar çubuğu, siyah etiket, uzun çizgi","Üç seçenek yan yana","",null,"mp--g")}));
   b5.appendChild(ls5);
   var nt=d.createElement("div");nt.className="not";nt.style.marginTop="14px";
   nt.appendChild(kart({id:"k-monogram",baslik:"Monogramlı marka şeridi",alt:"v3'ün ilk hâli",d:[["red","Zeminli şerit, çizgi ve monogram istenmedi"]],acik:"Yerine kenar çubuğu geldi (yukarıda). Görüntüsü saklanmadı."}));
@@ -341,16 +256,11 @@ function kur(j){
       var n=0;[].forEach.call(bo.querySelectorAll(".kt"),function(k){var g=!f||(" "+k.getAttribute("data-f")+" ").indexOf(" "+f+" ")>=0;k.hidden=!g;if(g)n++});
       bo.hidden=!n;bo.querySelector(".sy").textContent=n+(n===1?" kart":" kart");
     });
-    hepsi();
   }
   [].forEach.call(dug,function(b){b.addEventListener("click",function(){suz(b.getAttribute("data-f"))})});
   suz("");
-  window.addEventListener("resize",hepsi);
   if(location.hash){var h=d.getElementById(location.hash.slice(1));if(h)h.scrollIntoView()}
-}
-fetch(API+"?p=temalar",{credentials:"same-origin"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(kur).catch(function(){
-  kur({temalar:[],paletler:[],varsayilan:{tema:"atmosfer",kapak:"sade",renk:"uclu"}});
-});
+})();
 })();
 </script>
 </body>

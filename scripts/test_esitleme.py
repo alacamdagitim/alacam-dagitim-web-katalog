@@ -136,6 +136,8 @@ class Magaza:
                 pid = g.rsplit("/", 1)[-1]
                 nodes.append(self._dugum(pid, d["v"]) if pid in self.urunler else None)
             return {"nodes": nodes}, 60 * len(d["ids"])
+        if ad == "KatalogAktifSayim":
+            return {"productsCount": {"count": sum(1 for u in self.urunler.values() if u["status"] == "ACTIVE"), "precision": "EXACT"}}, 2
         if ad == "KatalogVaryantlari":
             pid = d["id"].rsplit("/", 1)[-1]
             vs = self._dugum(pid, 10 ** 6)["variants"]["nodes"]
@@ -453,6 +455,83 @@ class Esitleme(unittest.TestCase):
             derle._veri_onbellek.update(veri=None, an=0.0)
 
 
+class EksikTarama(unittest.TestCase):
+    """canli/derle.eksik_tarama: Shopify taraması yarım gelirse katalog küçülmez; gerçek toplu kapatma hemen geçer."""
+
+    def setUp(self):
+        self.m, self.saat = Magaza(), Saat()
+        self._eski = (derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci, self.m.yanit)
+        self.gizle, self.sayim, self.sayimlar = set(), None, 0
+        asil = self.m.yanit
+
+        def yanit(ad, d):
+            if ad == "KatalogAktifSayim":
+                self.sayimlar += 1
+                if isinstance(self.sayim, Exception):
+                    raise self.sayim
+            r = asil(ad, d)
+            if ad == "KatalogTarama":
+                r[0]["products"]["nodes"] = [x for x in r[0]["products"]["nodes"] if x["id"].rsplit("/", 1)[1] not in self.gizle]
+            return r
+        self.m.yanit = yanit
+        derle.shopify.ayar_var = lambda env=None: True
+        derle.shopify.ayarlar = lambda env=None: {}
+        derle.shopify.Istemci = lambda cfg, son_tarih=None: SahteIstemci(self.m, self.saat)
+        derle._son_shopify.update(veri=None, an=0.0)
+        v = None
+        for _ in range(12):
+            v = self.al(taban_fn=lambda: {"urunler": [{"handle": "yok"}], "kaynak": "shopify"})
+            if not v["esitleme"]["bekleyen"]:
+                break
+        self.ilk = v
+        self.sayimlar = 0
+
+    def tearDown(self):
+        derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci, self.m.yanit = self._eski
+        for d in (derle._son_shopify, derle._veri_onbellek):
+            d.update(veri=None, an=0.0)
+
+    def al(self, **k):
+        derle._veri_onbellek.update(veri=None, an=0.0)
+        return derle.veri_al(**k)
+
+    def etkin(self):
+        return sorted(p for p, u in self.m.urunler.items() if u["status"] == "ACTIVE")
+
+    def test_yarim_tarama_katalogu_kucultmez(self):
+        n = len(self.ilk["urunler"])
+        self.gizle = set(self.etkin()[: n // 2])
+        for hata in (None, shopify.ShopifyHatasi("rate_limited")):      # sayım farklı / sayım okunamadı: ikisinde de korunur
+            self.sayim = hata
+            v = self.al()
+            self.assertEqual((len(v["urunler"]), v["hata_kodu"], v["kaynak"]), (n, "eksik_tarama", "shopify"))
+            self.assertTrue(derle.gecici_mi(v))                            # kısa önbellek
+            self.assertEqual(v["surum"], self.ilk["surum"])
+        self.assertIs(derle._son_shopify["veri"], self.ilk)               # yarım sonuç taban olmaz
+        self.gizle, self.sayim = set(), None                              # Shopify düzeldi: olağan akış
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v.get("hata_kodu"), derle.gecici_mi(v)), (n, None, False))
+
+    def test_gercek_toplu_kapatma_hemen_gecer(self):
+        n = len(self.ilk["urunler"])
+        for p in self.etkin()[:200]:
+            self.m.dokun(p, status="DRAFT")
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v.get("hata_kodu"), self.sayimlar), (n - 200, None, 1))
+
+    def test_az_degisiklik_sayim_istemez(self):
+        n = len(self.ilk["urunler"])
+        for p in self.etkin()[:4]:
+            self.m.dokun(p, status="DRAFT")
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v.get("hata_kodu"), self.sayimlar), (n - 4, None, 0))
+
+    def test_bos_tarama(self):
+        self.gizle = set(self.etkin())
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v["hata_kodu"]), (len(self.ilk["urunler"]), "bos_yanit"))
+
+
 class SahteZaman:
     """canli/yanit.py'nin saati: uyku ve istekler gerçek zaman harcamaz."""
     def __init__(self):
@@ -559,106 +638,6 @@ class SayfaVerisi(unittest.TestCase):
         self.assertTrue(gecici)
 
 
-class PdfTetik(unittest.TestCase):
-    """canli/pdf_tetik: katalog Shopify'da değişiklik görünce PDF iş akışını başlatır (ağ yok, sahte anahtar)."""
-
-    def setUp(self):
-        import os
-        from canli import pdf_tetik
-        self.pt, self.os = pdf_tetik, os
-        self._ortam = {k: os.environ.get(k) for k in (pdf_tetik.ENV, "VERCEL_ENV")}
-        os.environ[pdf_tetik.ENV] = "test-degeri"
-        os.environ["VERCEL_ENV"] = "production"
-        pdf_tetik._son.update(surum=None, an=None, kod=None)
-        pdf_tetik._yedek_surum.update(okundu=False, surum=None)
-        self.istekler, self.t = [], 1000.0
-        self._tetikle = pdf_tetik.tetikle
-
-        def sahte(surum, **kw):
-            return self._tetikle(surum, saat=lambda: self.t, ac=self.ac)
-        pdf_tetik.tetikle = sahte
-        self.yanit_kodu = 204
-
-    def tearDown(self):
-        self.pt.tetikle = self._tetikle
-        for k, v in self._ortam.items():
-            if v is None:
-                self.os.environ.pop(k, None)
-            else:
-                self.os.environ[k] = v
-
-    def ac(self, req, timeout=None):
-        self.istekler.append(req)
-        if self.yanit_kodu == "ag":
-            raise OSError("ağ yok")
-
-        class R:
-            status = self.yanit_kodu
-
-            def __enter__(s):
-                return s
-
-            def __exit__(s, *a):
-                return False
-        return R()
-
-    def veri(self, surum, **ek):
-        return dict({"kaynak": "shopify", "surum": surum, "urunler": [{"handle": "a"}]}, **ek)
-
-    def test_degisiklik_bir_kez_tetikler(self):
-        a, b = "a" * 16, "b" * 16
-        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), 204)
-        req = self.istekler[0]
-        self.assertTrue(req.full_url.endswith("/actions/workflows/katalog-pdf.yml/dispatches"))
-        self.assertEqual(json.loads(req.data.decode("utf-8")), {"ref": "main", "inputs": {"yokla": "true", "surum": b}})
-        self.t += 600
-        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), b, lambda: a))     # aynı sürüm yeniden tetiklenmez
-        self.assertEqual(len(self.istekler), 1)
-
-    def test_degisiklik_yoksa_tetik_yok(self):
-        a = "a" * 16
-        self.assertIsNone(self.pt.veri_goruldu(self.veri(a), a, lambda: a))
-        self.assertEqual(self.istekler, [])
-
-    def test_soguk_baslangic_gunluk_kopyayla_ayniysa_tetik_yok_farkliysa_var(self):
-        a, b = "a" * 16, "b" * 16
-        self.assertIsNone(self.pt.veri_goruldu(self.veri(a), None, lambda: a))
-        self.assertEqual(self.pt.veri_goruldu(self.veri(b), None, lambda: a), 204)
-
-    def test_anahtar_yoksa_ya_da_uretim_degilse_hicbir_sey_yapmaz(self):
-        a, b = "a" * 16, "b" * 16
-        self.os.environ.pop(self.pt.ENV)
-        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), a, lambda: a))
-        self.os.environ[self.pt.ENV] = "test-degeri"
-        self.os.environ["VERCEL_ENV"] = "preview"
-        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), a, lambda: a))
-        self.assertEqual(self.istekler, [])
-
-    def test_saglam_olmayan_veri_tetiklemez(self):
-        a, b = "a" * 16, "b" * 16
-        for v in (self.veri(b, kaynak="yedek"), self.veri(b, hata_kodu="ag"),
-                  self.veri(b, esitleme={"yenileme_suruyor": True}), self.veri(b, esitleme={"bekleyen": 3}),
-                  self.veri("'; rm -rf"), None):
-            self.assertIsNone(self.pt.veri_goruldu(v, a, lambda: a))
-        self.assertEqual(self.istekler, [])
-
-    def test_ag_hatasi_istisna_vermez_sonra_yeniden_denenir_yetki_hatasi_denenmez(self):
-        a, b = "a" * 16, "b" * 16
-        self.yanit_kodu = "ag"
-        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), "ag")
-        self.assertIsNone(self.pt.veri_goruldu(self.veri(b), a, lambda: a))      # ARALIK dolmadan yeniden denenmez
-        self.t += self.pt.ARALIK + 1
-        self.yanit_kodu = 204
-        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), 204)
-        self.assertEqual(len(self.istekler), 2)
-
-    def test_anahtar_yanita_ve_duruma_girmez(self):
-        a, b = "a" * 16, "b" * 16
-        self.assertEqual(self.pt.veri_goruldu(self.veri(b), a, lambda: a), 204)
-        self.assertEqual(self.istekler[0].get_header("Authorization"), "Bearer test-degeri")
-        self.assertNotIn("test-degeri", json.dumps(self.pt._son))
-
-
 class IlkParca(unittest.TestCase):
     """?p=kitap&on=N (canli/yanit._on_govdesi): hızlı açılışın ilk parçası. Kitabın bilgisi tam, HTML yalnız ilk N sayfa;
     sayfalar güvenle ayrılamıyorsa boş döner (görüntüleyici tam yanıtı bekler)."""
@@ -739,23 +718,13 @@ class QrMatris(unittest.TestCase):
                     k = r * n + c
                     self.assertEqual((b[k >> 3] >> (7 - (k & 7))) & 1, (rows[r] >> c) & 1, (u, r, c))
 
-    def test_kutu_kipleri(self):
+    def test_kutu(self):
         import katalog_uret as ku
-        u, eski = self.ADRESLER[1], ku.CUR["qr"]
-        try:
-            ku.CUR["qr"] = True
-            self.assertIn("<svg", ku.qr_kutu(u))
-            ku.CUR["qr"] = "matris"
-            k = ku.qr_kutu(u)
-            self.assertNotIn("<svg", k)
-            self.assertIn(' data-qrm="%s"' % ku.qr_bit(u), k)
-            self.assertIn(' data-qr="', k)
-            ku.CUR["qr"] = False
-            k = ku.qr_kutu(u)
-            self.assertNotIn("data-qrm", k)
-            self.assertIn(' data-qr="', k)
-        finally:
-            ku.CUR["qr"] = eski
+        u = self.ADRESLER[1]
+        k = ku.qr_kutu(u)
+        self.assertNotIn("<svg", k)
+        self.assertIn(' data-qrm="%s"' % ku.qr_bit(u), k)
+        self.assertIn(' data-qr="', k)
 
 
 class DuzCikti(unittest.TestCase):

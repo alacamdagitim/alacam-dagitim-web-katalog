@@ -6,37 +6,112 @@ kurulan yanıt, o da olmazsa en sade bir yanıt döner.
 """
 import calendar
 import gzip
+import hashlib
 import json
+import os
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
 import zlib
+from collections import OrderedDict
 
-from canli import derle, pdf_tetik, shopify
+from canli import derle, shopify
 
-ONBELLEK = "public, s-maxage=60, stale-while-revalidate=604800"
-KISA = "public, s-maxage=15"   # yedek / geçici veriyle kurulan yanıt: kısa sürede yenisiyle değişir
+# max-age=0: tarayıcı her seferinde ETag ile sorar (değişmediyse 304, gövde inmez); s-maxage ve SWR yalnız Vercel önbelleğinedir
+ONBELLEK = "public, max-age=0, s-maxage=60, stale-while-revalidate=604800"
+KISA = "public, max-age=0, s-maxage=15"   # yedek / geçici veriyle kurulan yanıt: kısa sürede yenisiyle değişir
 IC_BASLIK = "X-Katalog-Ic"     # ?p=veri'nin kendi önbelleğinden taban isterken gönderdiği başlık
 JSON_T = "application/json; charset=utf-8"
 HTML_T = "text/html; charset=utf-8"
 CSS_T = "text/css; charset=utf-8"
-SINIR = 4_000_000            # Vercel yanıt sınırı 4,5 MB; her yanıt 4 MB altında tutulur
+SINIR = 4_000_000            # Vercel yanıt sınırı 4,5 MB; her yanıt 4 MB altında tutulur. Sınır sıkıştırılmış gövdeye uygulanır
+                             # (23 Aralık 2026'da yayında ölçüldü: ?p=kitap&f=1 açık hali 6,0 MB, gzip'li 0,4 MB, yanıt 200)
 PARCA = 3_000_000            # sıkıştırma kabul etmeyen istemci için kitap HTML parçası
-TOPLAM = 55.0                # işlev süresi 60 sn
 SABIR = 9.0                  # sayfa isteği: eldeki veri eskiyse canlı veri en çok bu kadar beklenir (sn)
 ESKI_VERI = 600.0            # son eşitlemesi bundan eski veri "eski" sayılır (sn): uzun süre kimse girmemiş
 ON_SINIR = 12                # ?p=kitap&on=N: kitabın yalnız ilk N sayfası (hızlı açılış); N en çok bu kadar
 _SAYFA_BASI = re.compile(r'(?=<(?:section|div) class="(?:sayfa|pg)[ "])')
 
-_son_saglam = {}             # p -> (gövde, tür, kaynak)
+PARCA_SINIR = 20             # ?parca=N en çok bu kadar (6 MB'lık kitap 3 parçadır); başka her değer 1 sayılır
+
+
+class SonSaglam:
+    """Son sağlam yanıtlar (anahtar -> (gövde, tür, kaynak, başlıklar)); en eski kullanılan atılır. Adet ve toplam gövde boyu
+    sınırlıdır: süreç belleği dolmasın."""
+
+    def __init__(self, adet=60, boy=48_000_000):
+        self.adet, self.boy, self.toplam = adet, boy, 0
+        self._d, self._kilit = OrderedDict(), threading.Lock()
+
+    def __iter__(self):
+        with self._kilit:
+            return iter(list(self._d))
+
+    def __len__(self):
+        return len(self._d)
+
+    def koy(self, anahtar, yanit):
+        govde = yanit[0].encode("utf-8") if isinstance(yanit[0], str) else yanit[0]
+        with self._kilit:
+            self._at(anahtar)
+            self._d[anahtar] = (govde,) + tuple(yanit[1:])
+            self.toplam += len(govde)
+            while self._d and (len(self._d) > self.adet or self.toplam > self.boy):
+                self._at(next(iter(self._d)))
+
+    def _at(self, anahtar):
+        eski = self._d.pop(anahtar, None)
+        if eski is not None:
+            self.toplam -= len(eski[0])
+
+    def al(self, anahtar):
+        with self._kilit:
+            if anahtar in self._d:
+                self._d.move_to_end(anahtar)
+            return self._d.get(anahtar)
+
+    def clear(self):
+        with self._kilit:
+            self._d.clear()
+            self.toplam = 0
+
+
+_son_saglam = SonSaglam()
 
 
 def _json(o):
     return json.dumps(o, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def gonder(h, durum, govde, tur, kaynak=None, ek=None, onbellek=ONBELLEK):
+def etiket(govde, anahtar, zaman=None):
+    """Zayıf ETag: gövde (son eşitleme zamanı hariç) + yayındaki kod sürümü + tam yanıt anahtarı. Yalnız zaman değiştiyse etiket
+    aynı kalır: 304 yanıtı yeni zamanı X-Katalog-Zaman başlığında taşır."""
+    if isinstance(govde, str):
+        govde = govde.encode("utf-8")
+    if zaman:
+        govde = govde.replace(json.dumps(str(zaman)).encode("utf-8"), b'""')
+    o = hashlib.sha256()
+    for x in ((os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").encode(), anahtar.encode("utf-8"), govde):
+        o.update(x + b"\x00")
+    return 'W/"%s"' % o.hexdigest()[:32]
+
+
+def _ayni_etiket(h, e):
+    """If-None-Match bu etiketi taşıyor mu? (zayıf karşılaştırma; liste ve * olabilir)"""
+    gelen = (h.headers.get("If-None-Match") or "").strip()
+    return gelen == "*" or e[2:] in re.findall(r'"[^"]*"', gelen)
+
+
+def iletisiz(x):
+    """Tanıdaki Shopify hata metinleri ("ileti") herkese açık yanıta yazılmaz; hata kodu kalır, metin işlev günlüğündedir."""
+    if isinstance(x, dict):
+        return {k: iletisiz(v) for k, v in x.items() if k != "ileti"}
+    return [iletisiz(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
+def gonder(h, durum, govde, tur, kaynak=None, ek=None, onbellek=ONBELLEK, etag=None):
     if isinstance(govde, str):
         govde = govde.encode("utf-8")
     basliklar = {"Content-Type": tur, "Cache-Control": onbellek, "Vary": "Accept-Encoding",
@@ -44,15 +119,21 @@ def gonder(h, durum, govde, tur, kaynak=None, ek=None, onbellek=ONBELLEK):
     if kaynak:
         basliklar["X-Katalog-Kaynak"] = kaynak
     basliklar.update(ek or {})
-    if "gzip" in (h.headers.get("Accept-Encoding") or "").lower() and len(govde) > 1024:
+    if etag:
+        basliklar["ETag"] = etag
+        if durum == 200 and _ayni_etiket(h, etag):
+            durum, govde = 304, b""
+            basliklar.pop("Content-Type")
+    if _gzip_kabul(h) and len(govde) > 1024:
         govde = gzip.compress(govde, compresslevel=6)
         basliklar["Content-Encoding"] = "gzip"
-    basliklar["Content-Length"] = str(len(govde))
+    if durum != 304:
+        basliklar["Content-Length"] = str(len(govde))
     h.send_response(durum)
     for k, v in basliklar.items():
         h.send_header(k, v)
     h.end_headers()
-    if h.command != "HEAD":
+    if h.command != "HEAD" and durum != 304:
         h.wfile.write(govde)
 
 
@@ -68,22 +149,27 @@ def _sorgu(h):
 # ------------------------------------------------------------------------------------------------
 # ?p=veri
 # ------------------------------------------------------------------------------------------------
-def veri_govdesi(veri):
+def _sigar(b, gzipli):
+    """Yanıt Vercel sınırına sığıyor mu? gzip kabul eden istemcide sıkıştırılmış boy ölçülür (gönderilen odur)."""
+    return len(b) <= SINIR or (gzipli and len(gzip.compress(b, compresslevel=6)) <= SINIR)
+
+
+def veri_govdesi(veri, gzipli=False):
     urunler = veri["urunler"]
     d = {"kaynak": veri.get("kaynak"), "zaman": veri.get("zaman"), "surum": veri.get("surum")}
     if veri.get("hata_kodu"):
         d["hata_kodu"] = veri["hata_kodu"]
     if veri.get("tani"):
-        d["tani"] = veri["tani"]
+        d["tani"] = iletisiz(veri["tani"])
     if veri.get("esitleme"):
         d["esitleme"] = veri["esitleme"]
     if veri.get("yapi_ozeti"):
         d["yapi_ozeti"] = veri["yapi_ozeti"]
     d.update(urun=len(urunler), satir=sum(len(p.get("rows") or []) for p in urunler), urunler=urunler)
     b = _json(d)
-    # 4 MB sınırı: önce açıklamalar kısalır, sonra madde işaretleri azalır (ürün ve satır asla atılmaz)
+    # 4 MB sınırı (gzip'li istemcide sıkıştırılmış boy): önce açıklamalar kısalır, sonra madde işaretleri azalır (ürün ve satır asla atılmaz)
     for adim, (dl, bl) in enumerate(((600, 12), (300, 6), (120, 3), (0, 0)), 1):
-        if len(b) <= SINIR:
+        if _sigar(b, gzipli):
             break
         kis = []
         for p in urunler:
@@ -185,23 +271,6 @@ def hazir_veri(h, zaman_asimi=3.0, sabir=0.0):
     return derle.veri_al(yedek_zorla=True), True
 
 
-def _onceki_surum():
-    """Bu süreçte daha önce görülen Shopify verisinin sürümü (yoksa None)."""
-    try:
-        v, _ = derle.surec_verisi()
-        return v.get("surum") if v is not None and v.get("kaynak") == "shopify" else None
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _yedek_surumu():
-    try:
-        y = derle.yedek_oku()
-        return derle._surum(y["urunler"]) if y.get("urunler") else None
-    except Exception:  # noqa: BLE001
-        return None
-
-
 # ------------------------------------------------------------------------------------------------
 # /api/katalog
 # ------------------------------------------------------------------------------------------------
@@ -230,15 +299,23 @@ def _on_govdesi(k, on):
     return _json(dict(k, html="".join(bolumler[:on]), on=on, parca=1, parca_sayisi=1))
 
 
+def _parca_no(q):
+    try:
+        return max(1, min(PARCA_SINIR, int(q.get("parca") or 1)))
+    except (TypeError, ValueError):
+        return 1
+
+
 def _kitap_govdesi(k, h, parca, on=0):
     """Sıkıştırma kabul eden istemciye tek JSON; etmeyene ve gövde 4 MB'ı aşıyorsa HTML parçalara bölünür.
     on > 0: yalnız ilk sayfalar (bkz. _on_govdesi)."""
     if on:
         return _on_govdesi(k, on)
+    parca = parca or 1
     tam = dict(k, parca=1, parca_sayisi=1)
     b = _json(tam)
     if len(b) <= SINIR or _gzip_kabul(h):
-        return b if parca in (None, "1") else _json({"meta": k.get("meta"), "parca": 1, "parca_sayisi": 1, "html": ""})
+        return b if parca == 1 else _json({"meta": k.get("meta"), "parca": 1, "parca_sayisi": 1, "html": ""})
     parcalar, cur = [], []
     boy = 0
     for sec in re.split(r"(?<=</section>)", k.get("html") or ""):
@@ -248,10 +325,7 @@ def _kitap_govdesi(k, h, parca, on=0):
         cur.append(sec)
         boy += len(sec.encode("utf-8"))
     parcalar.append("".join(cur))
-    try:
-        i = max(1, min(len(parcalar), int(parca or 1)))
-    except ValueError:
-        i = 1
+    i = min(len(parcalar), parca)
     if i == 1:
         return _json(dict(k, html=parcalar[0], parca=1, parca_sayisi=len(parcalar)))
     return _json({"meta": k.get("meta"), "parca": i, "parca_sayisi": len(parcalar), "html": parcalar[i - 1]})
@@ -263,25 +337,19 @@ def fiyat_istendi(q):
 
 
 def _katalog_uret(h, p, q, veri):
-    """-> (durum, gövde, tür). ?tema=<ad>&kapak=<ad>&renk=<ad> kitap ve ornek için; tema ve renk ana, bant-N ve css için
-    (bilinmeyen ad: temanın varsayılanı). ?f=1 kitap, ornek, ana, bant-N ve css için fiyatlı düzen."""
-    c = derle.tasarim(q.get("tema"), q.get("kapak"), q.get("renk"))
-    tema, kapak, renk = c["tema"], c["kapak"] or None, c["renk"] or None
+    """-> (durum, gövde, tür). ?f=1: kitap, ana, bant-N ve css için fiyatlı düzen. Tanınmayan parametreler (eski tasarım
+    denemelerinin ?tema=, ?kapak=, ?renk= adresleri de) yok sayılır."""
     f = fiyat_istendi(q)
     if p == "kitap":
-        return 200, _kitap_govdesi(derle.kitap(veri, tema, kapak, renk, f), h, q.get("parca"), _on_sayisi(q)), JSON_T
-    if p == "ornek":
-        return 200, _json(derle.ornek(veri, tema, kapak, renk, f)), JSON_T
-    if p == "temalar":
-        return 200, _json(derle.secenekler()), JSON_T
+        return 200, _kitap_govdesi(derle.kitap(veri, f), h, _parca_no(q), _on_sayisi(q)), JSON_T
     if p == "ana":
-        return 200, derle.ana(veri, tema, renk, f), HTML_T
+        return 200, derle.ana(veri, f), HTML_T
     if p == "arama":
         return 200, derle.arama(veri), JSON_T
     if p == "suz":
         return 200, derle.suz(veri), JSON_T
     if p == "css":
-        return 200, derle.liste_css(veri, tema, renk, f), CSS_T
+        return 200, derle.liste_css(veri, f), CSS_T
     if p == "iletisim":
         return 200, derle.iletisim(veri), HTML_T
     # makinelerin okuyabildiği çıktılar (canli/duz.py): /urunler, /urunler.json, /robots.txt, /sitemap.xml, /llms.txt (vercel.json)
@@ -299,61 +367,58 @@ def _katalog_uret(h, p, q, veri):
         return 200, duz.llms(veri, taban), "text/plain; charset=utf-8"
     m = re.fullmatch(r"bant-(\d{1,2})", p)
     if m:
-        b = derle.bant(veri, m.group(1), tema, renk, f)
+        b = derle.bant(veri, m.group(1), f)
         if b is None:
             return 404, _json({"hata": "bant_yok", "p": p}), JSON_T
         return 200, b, HTML_T
-    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ornek", "temalar", "ana", "bant-N", "arama", "suz", "css",
-                                                               "iletisim", "duz", "besleme", "robots", "harita", "llms"]}), JSON_T
+    return 404, _json({"hata": "bilinmeyen_sayfa", "gecerli": ["veri", "kitap", "ana", "bant-N", "arama", "suz", "css", "iletisim",
+                                                               "duz", "besleme", "robots", "harita", "llms"]}), JSON_T
 
 
 def katalog_get(h):
     t0 = time.monotonic()
     q = _sorgu(h)
     p = (q.get("p") or "kitap").strip().lower()
-    # fiyatlı düzen (?f=1) ayrı anahtarla (derle.anahtar "|f" ekler); düzen fiyat içermediği için başlıklar aynıdır
-    anahtar = ((p if p != "kitap" else "kitap:%s:%d" % (q.get("parca") or "1", _on_sayisi(q))) + "|" +
-               derle.anahtar(q.get("tema"), q.get("kapak"), q.get("renk"), fiyat_istendi(q)))
+    # fiyatlı düzen (?f=1) ayrı anahtarla; düzen fiyat içermediği için başlıklar aynıdır
+    anahtar = (p if p != "kitap" else "kitap:%d:%d" % (_parca_no(q), _on_sayisi(q))) + "|" + derle.anahtar(fiyat_istendi(q))
     try:
         if p == "veri" and h.headers.get(IC_BASLIK):
             # başka bir ?p=veri isteğinin taban sorusu: asla Shopify okuma, önbelleğe alınmasın
             v, _ = derle.surec_verisi()
             if v is None or v.get("kaynak") != "shopify":
                 return gonder(h, 503, _json({"hata": "taban_yok"}), JSON_T, onbellek="no-store")
-            return gonder(h, 200, veri_govdesi(v), JSON_T, v.get("kaynak"), onbellek="no-store")
-        tetik = None
+            return gonder(h, 200, veri_govdesi(v, _gzip_kabul(h)), JSON_T, v.get("kaynak"), onbellek="no-store")
         if p == "veri":
-            onceki = _onceki_surum()
             veri = derle.veri_al(son_tarih=t0 + derle.SURE,
                                  taban_fn=lambda: kendi_verisi(h, min(3.0, max(0.0, 8 - (time.monotonic() - t0))), taban=True))
             gecici = derle.gecici_mi(veri)
             if not veri.get("yapi_ozeti") and time.monotonic() - t0 < 40:
                 veri["yapi_ozeti"] = derle.yapi_ozeti(veri)   # sürüm başına bir kez (yapı süreç içinde önbellekli)
-            durum, govde, tur = 200, veri_govdesi(veri), JSON_T
-            # Shopify'da bir şey değiştiyse hazır PDF'in yeniden üretimini başlat (anahtar yoksa hiçbir şey yapmaz)
-            tetik = pdf_tetik.veri_goruldu(veri, onceki, _yedek_surumu)
+            durum, govde, tur = 200, veri_govdesi(veri, _gzip_kabul(h)), JSON_T
         else:
             veri, gecici = hazir_veri(h, sabir=SABIR)
             durum, govde, tur = _katalog_uret(h, p, q, veri)
         ek = {"X-Katalog-Surum": str(veri.get("surum") or "")}
         if veri.get("zaman"):
             ek["X-Katalog-Zaman"] = str(veri["zaman"])[:32]
-        if tetik is not None:
-            ek["X-Katalog-Pdf-Tetik"] = str(tetik)[:16]
         if veri.get("hata_kodu"):
             ek["X-Katalog-Hata"] = str(veri["hata_kodu"])
         if durum == 200 and not gecici:
-            _son_saglam[anahtar] = (govde, tur, veri.get("kaynak"), ek)
-        return gonder(h, durum, govde, tur, veri.get("kaynak"), ek, onbellek=KISA if gecici else ONBELLEK)
+            _son_saglam.koy(anahtar, (govde, tur, veri.get("kaynak"), ek))
+        # ?p=veri etiketsizdir: gövdesindeki zaman ve eşitleme durumu sürüm değişmeden de değişir, okuyanlar onlara bakar
+        e = (etiket(govde, "%s|%s|%s" % (veri.get("surum"), anahtar, "gzip" if _gzip_kabul(h) else "duz"),
+                    veri.get("zaman") if p == "kitap" else None) if durum == 200 and p != "veri" else None)
+        return gonder(h, durum, govde, tur, veri.get("kaynak"), ek, onbellek=KISA if gecici else ONBELLEK, etag=e)
     except Exception:  # noqa: BLE001 — katalog sayfası 500 dönmez
         pass
-    if anahtar in _son_saglam:
-        govde, tur, kaynak, ek = _son_saglam[anahtar]
+    son = _son_saglam.al(anahtar)
+    if son:
+        govde, tur, kaynak, ek = son
         return gonder(h, 200, govde, tur, kaynak, dict(ek, **{"X-Katalog-Durum": "son-saglam"}))
     try:
         veri = derle.veri_al(yedek_zorla=True)
         if p == "veri":
-            durum, govde, tur = 200, veri_govdesi(veri), JSON_T
+            durum, govde, tur = 200, veri_govdesi(veri, _gzip_kabul(h)), JSON_T
         else:
             durum, govde, tur = _katalog_uret(h, p, q, veri)
         return gonder(h, durum, govde, tur, "yedek", {"X-Katalog-Durum": "yedek-derleme"}, onbellek=KISA)
@@ -362,9 +427,9 @@ def katalog_get(h):
     sade = {"hata": "gecici", "kaynak": "yedek"} if p in ("veri", "kitap", "arama") else None
     if sade is not None:
         return gonder(h, 200, _json(dict(sade, urunler=[]) if p == "veri" else sade), JSON_T, "yedek",
-                      onbellek="public, s-maxage=10")
+                      onbellek="public, max-age=0, s-maxage=10")
     return gonder(h, 200, "<p>Katalog birkaç saniye içinde yüklenecek.</p>", HTML_T, "yedek",
-                  onbellek="public, s-maxage=10")
+                  onbellek="public, max-age=0, s-maxage=10")
 
 
 # ------------------------------------------------------------------------------------------------
@@ -390,48 +455,55 @@ def _arka(fn, sure):
     return True, kutu.get("s")
 
 
-def durum_get(h):
-    """Her zaman ~3 sn içinde döner: Shopify okuması BEKLENMEZ; veri kendi ?p=veri önbelleğinden ya da yedekten."""
-    t0 = time.monotonic()
-    d = {"zaman": derle.simdi_iso()}
-    sh = {"ayar_var": shopify.ayar_var(), "erisilebilir": False, "hata_kodu": None, "yetkiler": None}
-    # Yalnızca değişken ADLARI ve var/yok bilgisi; değerler hiçbir zaman yazılmaz.
+DURUM_ONBELLEK = "public, max-age=0, s-maxage=15"   # Vercel önbelleği yayına özeldir: yeni yayın kendi surum_kaydi'nı hemen bildirir
+TOPTAN_YETKILERI = frozenset(("read_customers", "write_customers", "read_companies", "write_companies", "write_draft_orders"))
+_durum_kilidi = threading.Lock()
+_durum_sh = {"an": None, "omur": 0.0, "sonuc": None, "is": None}      # /api/durum'un Shopify bölümü (süreç içi)
+
+
+def _durum_shopify_oku():
+    """Shopify'a iki kısa sorgu (yetkiler, etkin ürün sayımı) -> {"yetki"?, "aktif"?, "kod"?, "aktif_hata"?}. Hata fırlatmaz."""
+    k = {}
     try:
-        import os as _os
-        sh["degiskenler"] = {k: ("var" if (_os.environ.get(k) or "").strip() else "yok") for k in shopify.ENV}
-        sh["benzer_adlar"] = sorted(k for k in _os.environ
-                                    if "SHOPIFY" in k.upper() and k not in shopify.ENV)[:10]
-        d["ortam"] = {"vercel_env": _os.environ.get("VERCEL_ENV"),
-                      "surum_kaydi": (_os.environ.get("VERCEL_GIT_COMMIT_SHA") or "")[:7] or None,
-                      "yayin_kimligi": (_os.environ.get("VERCEL_DEPLOYMENT_ID") or "")[-8:] or None}
-        d["pdf_tetik"] = {"ayar_var": pdf_tetik.ayar_var(), "degisken": pdf_tetik.ENV}   # yalnız var / yok; değer yazılmaz
-    except Exception:  # noqa: BLE001
-        pass
-
-    def yetki_oku():
         ist = shopify.Istemci(shopify.ayarlar(), son_tarih=time.monotonic() + 2.4)
-        sonuc = shopify.yetkiler(ist)
+        k["yetki"] = shopify.yetkiler(ist)
         try:
-            yetki_kutu["aktif"] = shopify.aktif_sayisi(ist)
+            k["aktif"] = shopify.aktif_sayisi(ist)
         except shopify.ShopifyHatasi as e:
-            yetki_kutu["aktif_hata"] = shopify.deneme_kaydi("productsCount", e)
-        return sonuc
-    import threading
-    yetki_kutu = {}
+            k["aktif_hata"] = shopify.deneme_kaydi("productsCount", e)
+    except shopify.ShopifyHatasi as e:
+        k["kod"] = e.kod
+    except Exception:  # noqa: BLE001
+        k["kod"] = "beklenmeyen_hata"
+    return k
 
-    def yetki_calis():
-        try:
-            yetki_kutu["s"] = yetki_oku()
-        except shopify.ShopifyHatasi as e:
-            yetki_kutu["kod"] = e.kod
-        except Exception:  # noqa: BLE001
-            yetki_kutu["kod"] = "beklenmeyen_hata"
-    yt = None
-    if sh["ayar_var"]:
-        yt = threading.Thread(target=yetki_calis, daemon=True)
-        yt.start()
-    else:
-        sh["hata_kodu"] = "configuration_missing"
+
+def _durum_shopify():
+    """-> (hazır sonuç | None, süren okuma | None). Sağlam sonuç 60 sn, hatalı ya da katalogla tutmayan sayım 10 sn saklanır
+    (scripts/pdf_uret.mjs sayılar eşitlenene dek 20 sn arayla sorar); aynı anda tek okuma yapılır."""
+    with _durum_kilidi:
+        if _durum_sh["an"] is not None and time.monotonic() - _durum_sh["an"] < _durum_sh["omur"]:
+            return _durum_sh["sonuc"], None
+        if _durum_sh["is"] is None or not _durum_sh["is"].is_alive():
+            def calis():
+                k = _durum_shopify_oku()
+                with _durum_kilidi:
+                    _durum_sh.update(sonuc=k, an=time.monotonic(), omur=60.0 if "aktif" in k else 10.0)
+            _durum_sh["is"] = threading.Thread(target=calis, daemon=True)
+            _durum_sh["is"].start()
+        return None, _durum_sh["is"]
+
+
+def durum_get(h):
+    """Her zaman ~3 sn içinde döner: Shopify okuması BEKLENMEZ; veri kendi ?p=veri önbelleğinden ya da yedekten. Herkese açıktır:
+    yetki listesi, ortam değişkeni adları ve Shopify hata metinleri yazılmaz."""
+    t0 = time.monotonic()
+    d = {"zaman": derle.simdi_iso(),
+         "ortam": {"vercel_env": os.environ.get("VERCEL_ENV"),
+                   "surum_kaydi": (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "")[:7] or None,
+                   "yayin_kimligi": (os.environ.get("VERCEL_DEPLOYMENT_ID") or "")[-8:] or None}}
+    sh = {"ayar_var": shopify.ayar_var(), "erisilebilir": False, "hata_kodu": None, "toptan_yetkileri_tam": None}
+    k, yt = _durum_shopify() if sh["ayar_var"] else ({"kod": "configuration_missing"}, None)
     try:
         veri, gecici = hazir_veri(h, 2.0)
         d.update(kaynak=veri.get("kaynak"), veri_yolu="yedek" if gecici and veri.get("kaynak") != "shopify" else "hazir",
@@ -444,46 +516,47 @@ def durum_get(h):
             d["_yapi_ozeti"] = derle.yapi_ozeti(veri)
             ym = y.get("meta", {})
             d["sayilar"].update(tur=ym.get("tur"), bolum=ym.get("bolum"), marka=ym.get("marka"), bant=ym.get("bant"),
-                                aile=ym.get("aile"), sayfa_tahmini=ym.get("sayfa_tahmini"))
+                                aile=ym.get("aile"))
             d.update(kontrol=ym.get("kontrol"), uyari_sayisi=len(ym.get("uyarilar") or []),
                      uyarilar=(ym.get("uyarilar") or [])[:20])
         else:
             d["yapi"] = "hesaplaniyor"
-        k = derle._onbellek.get(("kitap", veri.get("surum")))
-        if k:
-            d["sayilar"]["kitap_sayfa"] = k.get("sayfa_sayisi")
-        # S2: varsayılan tasarımın kitabı süreç önbelleğindeyse yedek çizim sayısı (üretmez; yoksa alan yok)
+        # kitap süreç önbelleğindeyse yedek çizim sayısı (üretmez; yoksa alan yok)
         kv = derle.kitap_onbellekte(veri)
         if kv:
-            d["sayilar"].setdefault("kitap_sayfa", kv.get("sayfa_sayisi"))
+            d["sayilar"]["kitap_sayfa"] = kv.get("sayfa_sayisi")
             d["uretim"] = {"yedek_cizim": derle._yedek_toplam(kv, kv.get("_uyari"))}
     except Exception:  # noqa: BLE001
         d["veri_hatasi"] = True
     if yt is not None:
         yt.join(max(0.0, 2.8 - (time.monotonic() - t0)))
-        if "s" in yetki_kutu:
-            ad, scopes = yetki_kutu["s"]
-            sh.update(erisilebilir=True, magaza=ad, yetkiler=scopes,
-                      eksik_yetki=[s for s in ("read_products", "read_publications") if s not in scopes
-                                   and s.replace("read_", "write_") not in scopes])
-        else:
-            sh["hata_kodu"] = yetki_kutu.get("kod") or "yanit_gecikti"
+        with _durum_kilidi:
+            k = {"kod": "yanit_gecikti"} if yt.is_alive() else _durum_sh["sonuc"]
+    k = k or {"kod": "beklenmeyen_hata"}
+    if "yetki" in k:
+        ad, scopes = k["yetki"]
+        sh.update(erisilebilir=True, magaza=ad, toptan_yetkileri_tam=TOPTAN_YETKILERI <= set(scopes))
+    else:
+        sh["hata_kodu"] = k.get("kod")
     # Ürün kümesi kanıtı: Shopify'daki ACTIVE ürün sayısı = katalogdaki ürün = yapıya yerleşen ürün
     try:
-        aktif = yetki_kutu.get("aktif") or (None, None)
+        aktif = k.get("aktif") or (None, None)
         yo = d.pop("_yapi_ozeti", None) or {}
         us = {"shopify_aktif": aktif[0], "shopify_sayim_kesinligi": aktif[1],
               "tarama_aktif": (d.get("shopify_okumasi") or {}).get("dahil_urun"),
               "katalog_urun": (d.get("sayilar") or {}).get("urun"), "yapi_urun": yo.get("urun_yerlesen"),
               "yapi_satir_tamam": yo.get("tamam")}
-        if yetki_kutu.get("aktif_hata"):
-            us["shopify_sayim_hatasi"] = yetki_kutu["aktif_hata"]
+        if k.get("aktif_hata"):
+            us["shopify_sayim_hatasi"] = k["aktif_hata"]
         sayilar = [us["shopify_aktif"], us["katalog_urun"], us["yapi_urun"]]
         us["esit"] = None if None in sayilar else len(set(sayilar)) == 1
         d["urun_sayilari"] = us
+        if None not in sayilar[:2] and sayilar[0] != sayilar[1]:      # sayım eskimiş olabilir: çabuk yeniden sorulsun
+            with _durum_kilidi:
+                _durum_sh["omur"] = min(_durum_sh["omur"], 10.0)
     except Exception:  # noqa: BLE001
         pass
     sh.update({k: v for k, v in derle.son_durum().items() if k not in sh or sh[k] is None})
     d["shopify"] = sh
     d["sure_sn"] = round(time.monotonic() - t0, 2)
-    return gonder(h, 200, _json(d), JSON_T, d.get("kaynak"), onbellek="no-store")
+    return gonder(h, 200, _json(iletisiz(d)), JSON_T, d.get("kaynak"), onbellek=DURUM_ONBELLEK)

@@ -13,10 +13,10 @@ web_onizleme/
 *.pdf
 veri/kaynak/products.json
 veri/kaynak/snapshot.json
-veri/katalog_yapi.json
 veri/yedek/*.tmp
 scripts/test_*.py
 test/
 tests/
 CANLI-MIMARI.md
+KARARLAR.md
 README.md

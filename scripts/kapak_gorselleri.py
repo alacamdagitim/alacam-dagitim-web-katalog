@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Kapak görselleri listesi (çevrimdışı; GitHub'da günde bir kendiliğinden, bkz. .github/workflows/gorsel-olcum.yml): beyaz
+"""Temiz kesik ürün görselleri listesi (çevrimdışı; GitHub'da günde bir kendiliğinden, bkz. .github/workflows/gorsel-olcum.yml): beyaz
 zeminde temiz kesik ürün fotoğrafları.
 
 Canlı üretici ağ kullanmaz; hangi ürün fotoğrafının "beyaz zeminde kesik" olduğunu bilemez. Bu betik bunu önceden ölçer:
-  1. Aday ürünler: her harf bandının en büyük ailelerinden (açılış ve kapakta görünecek olanlar, bantlar arasında sırayla),
+  1. Aday ürünler: her harf bandının en büyük ailelerinden (büyük görsel yerlerinde görünecek olanlar, bantlar arasında sırayla),
      sonra kalan bütün aileler; varsayılan bütün ürünler (--adet ile sınırlanabilir).
   2. Her adayın ilk görseli cdn.shopify.com'dan küçük boyutta (160 px, JPG) indirilir; macOS `sips` ile BMP'ye çevrilir,
      BMP standart kütüphaneyle okunur (saydam alan beyaz sayılır).
   3. Puan: kenar halkasındaki (dış %6) piksellerin ne kadarının beyaz (her kanal >= 247) olduğu, kenar parlaklığının
      tekdüzeliği (standart sapma) ve ürünün kareyi ne kadar doldurduğu (çok küçük ya da kenardan kenara fotoğraf elenir).
   4. Eşiği geçenlerin hepsi "temiz" listesine, en iyi 40'ı `veri/kaynak/kapak_gorselleri.json` > "kapak" listesine yazılır (ürün handle'ı, tür,
-     ölçülen görselin CDN adresi, puan). Eşiği geçemeyen adaylar "elenen" listesindedir: açılış ve fotoğraf dolgusu bu
+     ölçülen görselin CDN adresi, puan). Eşiği geçemeyen adaylar "elenen" listesindedir: büyük görsel yerleri bu
      görselleri sona bırakır (doku / ortam fotoğrafı, renkli zemin).
 
 Üretici yalnız listedeki görsel ürünün bugünkü görseliyle aynıysa kullanır (görsel Shopify'da değişirse liste o ürün için
-kendiliğinden geçersizleşir); liste boşsa "serit" kapağı "sade"ye düşer.
+kendiliğinden geçersizleşir).
 
     python3 -I scripts/kapak_gorselleri.py [--adet 200] [--en-iyi 40]      yedek veriden, hepsini yeniden ölçer
     python3 scripts/kapak_gorselleri.py --canli --artimli                  yayındaki ürün listesinden, yalnız yeni görseller
@@ -27,7 +27,6 @@ Görsel çözme: macOS'ta `sips`, yoksa Pillow (GitHub'daki Linux). Başka bağ�
 yazılır ve silinir. Ürün eklenmez, çıkarılmaz, değiştirilmez: bu dosya yalnız hangi fotoğrafın büyük gösterileceğini sıralar.
 """
 import json
-import os
 import shutil
 import struct
 import subprocess
@@ -62,7 +61,7 @@ def adaylar(urunler, adet):
     asil = ku.elenen_gorseller
     ku.elenen_gorseller = lambda: frozenset()     # aday sırası önceki ölçümden bağımsız olsun
     try:
-        with ku.tema_baglami(None):
+        with ku.uretim_baglami():
             secs = ku.temiz_yapi(yapi)["bolumler"]
             bantlar = ku.bant_gruplari(secs)
             per = [ku.opener_pics(ku.bant_aileleri(bs), 60) for _n, bs in bantlar]
@@ -228,6 +227,56 @@ def indir_olc(u, tmp, ad, olc_fn, ua):
     return olc_fn(*piksel_oku(src, bmp))
 
 
+def baslik_olcusu(b):
+    """Görsel dosyasının ilk baytlarından (gen, yük): JPEG, PNG, WebP, GIF. Bulunamazsa None (dosyanın tamamı gerekmez)."""
+    if b[:8] == b"\x89PNG\r\n\x1a\n" and len(b) >= 24:
+        return struct.unpack(">II", b[16:24])
+    if b[:6] in (b"GIF87a", b"GIF89a") and len(b) >= 10:
+        return struct.unpack("<HH", b[6:10])
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP" and len(b) >= 30:
+        if b[12:16] == b"VP8X":
+            return 1 + int.from_bytes(b[24:27], "little"), 1 + int.from_bytes(b[27:30], "little")
+        if b[12:16] == b"VP8 ":
+            g, y = struct.unpack("<HH", b[26:30])
+            return g & 0x3FFF, y & 0x3FFF
+        if b[12:16] == b"VP8L":
+            n = int.from_bytes(b[21:25], "little")
+            return (n & 0x3FFF) + 1, ((n >> 14) & 0x3FFF) + 1
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 <= len(b):
+            if b[i] != 0xFF:
+                i += 1
+                continue
+            t = b[i + 1]
+            if t == 0xFF or t == 0x01 or 0xD0 <= t <= 0xD8:
+                i += 1 if t == 0xFF else 2
+                continue
+            if 0xC0 <= t <= 0xCF and t not in (0xC4, 0xC8, 0xCC):
+                y, g = struct.unpack(">HH", b[i + 5:i + 9])
+                return g, y
+            i += 2 + struct.unpack(">H", b[i + 2:i + 4])[0]
+    return None
+
+
+def asil_genislik(u, ua):
+    """Görselin CDN'deki asıl genişliği (px): boyut parametresiz adresin yalnız başı okunur (cdn.shopify.com); hata fırlatabilir."""
+    url = ku.cdn_base(u)
+    if not url.startswith("https://cdn.shopify.com/"):
+        raise ValueError("CDN dışı adres")
+    b = b""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": ua}), timeout=30) as r:
+        while len(b) < 2_000_000:
+            p = r.read(65536)
+            b += p
+            o = baslik_olcusu(b)
+            if o or not p:
+                break
+    if not o or not o[0]:
+        raise ValueError("ölçü okunamadı")
+    return int(o[0])
+
+
 def isle(arg):
     i, (hd, tur, u), tmp = arg
     try:
@@ -281,14 +330,13 @@ def cikti(sonuc, en_iyi, aday, t0):
     elenen = [m for m in sonuc if not m["gecti"]]
     return {
         "_aciklama": ("Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni "
-                      "görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler "
-                      "farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf "
-                      "dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır."),
+                      "görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': en yüksek puanlılar, 'temiz': hepsi. 'elenen': ölçülen ama "
+                      "dokulu / renkli zeminli bulunan görseller; büyük görsel yerleri bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır."),
         "olcum": {"zaman": time.strftime("%Y-%m-%dT%H:%M:%S"), "aday": aday, "gecen": len(gecen), "elenen": len(elenen),
                   "esik": {"beyaz_kanal": BEYAZ, "kenar_halkasi": HALKA, "kenar_beyaz_min": ESIK_KENAR, "kenar_sapma_max": ESIK_SAPMA,
                            "doluluk": [DOLU_MIN, DOLU_MAX]}, "sure_sn": round(time.time() - t0, 1)},
         "kapak": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar", "sapma", "dolu") if k in m} for m in gecen[:en_iyi]],
-        # eşiği geçen bütün görseller (kesik ürün şeritleri, kenar kümeleri bunlardan seçer)
+        # eşiği geçen bütün görseller (büyük görsel yerleri puana göre bunlardan seçer)
         "temiz": [{k: m[k] for k in ("handle", "gorsel", "puan")} for m in gecen],
         "elenen": [{k: m.get(k) for k in ("handle", "gorsel", "neden")} for m in elenen],
     }

@@ -1,14 +1,8 @@
 {
-  "_aciklama": "Kataloğun varsayılan tasarımı (adres çubuğunda ?tema= verilmezse) ve temaların kapak / renk seçimi (adreste ?kapak= / ?renk= verilmezse). Temalar: atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel. Kapaklar: cerceve, raf, atmosfer, sade, serit, kartlar (ve temaların kendi kapakları: canli, klasik, vitrin, gorsel). Renkler: uclu, marka, sakin, gecis, canli (ve klasik). 'atmosfer' içinde: sipariş sayfasının ve (kapak=cerceve / atmosfer seçilirse) kapağın ortam fotoğrafı (ürün handle'ı), kapakta kullanılmayacak fotoğraflar (kapak_haric) ve atmosfer olarak kullanılmayacak ürünler. Karşılaştırma: /tasarimlar.html. 'katalog_yili': kapakta ve başlıklarda yazan yıl (silinirse İstanbul saatiyle Ekim–Aralık'ta gelecek yıl, diğer aylarda bu yıl).",
-  "varsayilan": "atmosfer",
+  "_aciklama": "Katalogun elle verilen tasarım ayarları. 'katalog_yili': kapakta ve başlıklarda yazan yıl (silinirse İstanbul saatiyle Ekim–Aralık'ta gelecek yıl, diğer aylarda bu yıl). 'atmosfer' > 'siparis_gorseli': \"Nasıl sipariş verilir\" sayfasının fotoğrafı (ürün handle'ı); 'haric': ortam fotoğrafı olarak kullanılmayacak ürünler.",
   "katalog_yili": "2027",
   "atmosfer": {
-    "kapak": "sade",
-    "renk": "uclu",
-    "kapak_gorseli": "3-bolmeli-karton-bardaklik-ve-2-li-tek-yuvali-karistirici-ve-seker-endustriyel-mutfak-kahve-aksesuar-duzenleyici-siyah-cok-bolmeli-kafeofis-kahve-standi",
-    "kapak_haric": ["rubikap-festival-bira-polikarbonat-bardagi"],
     "siparis_gorseli": "rubikap-exclusive-prisma-kokteyl-polikarbonat-bardagi",
     "haric": ["nice-match-artizan-bitki-cayi-cesitleri"]
-  },
-  "secki": {"kapak": "sade", "renk": "sakin"}
+  }
 }

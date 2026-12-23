@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alaçam Dağıtım · Ürün Kataloğu 2027 · Liste</title>
 <meta name="description" content="Alaçam Dağıtım toptan horeca ürün kataloğu, liste görünümü: Shopify ürün türlerine ve markalarına göre A–Z.">
+<link rel="canonical" href="https://alacam-dagitim-web-katalog.vercel.app/liste.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:site_name" content="Alaçam Dağıtım">
+<meta property="og:title" content="Alaçam Dağıtım · Ürün Kataloğu 2027">
+<meta property="og:description" content="Toptan horeca ürün kataloğu, liste görünümü: ürünleri türüne ve markasına göre bulun, sipariş listenizi hazırlayın.">
+<meta property="og:url" content="https://alacam-dagitim-web-katalog.vercel.app/liste.html">
+<meta property="og:image" content="https://alacam-dagitim-web-katalog.vercel.app/paylasim.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Alaçam Dağıtım Ürün Kataloğu 2027">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Alaçam Dağıtım · Ürün Kataloğu 2027">
+<meta name="twitter:description" content="Toptan horeca ürün kataloğu, liste görünümü.">
+<meta name="twitter:image" content="https://alacam-dagitim-web-katalog.vercel.app/paylasim.jpg">
 <meta name="theme-color" content="#111111">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -31,6 +46,7 @@ try{if(localStorage.getItem("alacam-toptan-hazir")==="1")c.add("t-yer")}catch(e)
 var m=/^#toptan=(toptan|bekliyor|tanimsiz|hata)$/.exec(location.hash);if(!m)return;W.__toptanDonus=m[1];var h="";
 try{h=sessionStorage.getItem("alacam-toptan-don")||"";sessionStorage.removeItem("alacam-toptan-don")}catch(e){}
 if(!/^#[\w\/.%-]*$/.test(h))h="";try{history.replaceState(null,"",location.pathname+q+h)}catch(e){}})()</script>
+<script src="ortak.js" defer></script>
 <script src="galeri.js" defer></script>
 <script src="zemin.js" defer></script>
 <script src="arama-ek.js" defer></script>
@@ -46,7 +62,7 @@ if(!/^#[\w\/.%-]*$/.test(h))h="";try{history.replaceState(null,"",location.pathn
     <div class="hd-s">
       <div class="sr" role="search">
         <label class="vh" for="q">Katalogda ara</label>
-        <input id="q" class="sr-i" type="search" placeholder="Ürün, marka ya da stok kodu ara" autocomplete="off" spellcheck="false" enterkeyhint="search"
+        <input id="q" class="sr-i" type="search" placeholder="Ürün ya da kod ara" autocomplete="off" spellcheck="false" enterkeyhint="search"
           role="combobox" aria-expanded="false" aria-controls="sr-p" aria-autocomplete="list">
         <div id="sr-p" class="sr-p" role="listbox" aria-label="Arama sonuçları" hidden></div>
       </div>
@@ -66,6 +82,9 @@ if(!/^#[\w\/.%-]*$/.test(h))h="";try{history.replaceState(null,"",location.pathn
 <div><dt>Çalışma saatleri</dt><dd>Pazartesi–Cuma 08:00–18:00<br>Cumartesi–Pazar 08:00–13:00</dd></div>
 <div><dt>Instagram</dt><dd><a href="https://instagram.com/alacamdagitim" target="_blank" rel="noopener">@alacamdagitim</a></dd></div>
 </dl></div><p class="ft-k">Ürün Kataloğu 2027 · Fiyat ve stok mağazada güncellenir.</p></div></footer>
-<a class="pb" id="l-pb" href="/katalog.pdf" download="alacam-dagitim-katalog.pdf"><span>Kataloğu PDF olarak indir</span><b aria-hidden="true"><svg class="ik ik--i" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v7M3 5.5l3 3 3-3M2 10.5h8"/></svg></b></a>
+<div class="l-alt" id="l-alt">
+  <button type="button" class="l-alt-sepet" id="l-alt-sepet"><span>Sipariş listesi</span></button>
+  <a class="l-alt-pdf" id="l-pb" href="/katalog.pdf" download="alacam-dagitim-katalog.pdf">PDF indir</a>
+</div>
 </body>
 </html>

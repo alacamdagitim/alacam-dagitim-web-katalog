@@ -8,6 +8,8 @@
    Yayımlamayı reddeder (çıkış kodu ≠ 0):
      · /api/durum > urun_sayilari.esit true ve kaynak "shopify" değilse (yeni yayından sonra 8 dk'ya dek yeniden sorar),
      · görüntüleyicinin kitabı Shopify dışı (yedek) veriden kurulmuşsa,
+     · basılan kitabın kendi veri sürümü (?p=kitap > meta.surum) /api/durum'un bildirdiğiyle aynı değilse: CDN'deki eski kopya ya da
+       basım sırasında gelen yeni sürüm; sayfa SURUM_DENEME kez yeniden yüklenir. Rapordaki veri sürümü basılan kitabınkidir,
      · hazır işareti süresinde gelmezse (yüklenmeyen görsel, bitmeyen zemin kararı, boş QR),
      · PDF'in sayfa sayısı görüntüleyicinin bildirdiğinden (AlacamKitap.durum().N ve sayfa öğeleri) farklıysa,
      · sayfada JS hatası olduysa (Runtime.exceptionThrown ya da window.__hatalar),
@@ -30,6 +32,8 @@ const ADRES = arg("adres", process.env.KATALOG_ADRES || "https://alacam-dagitim-
 const CIKTI = arg("cikti", "cikti/katalog-ham.pdf");
 const SURE = +arg("sure", "600") * 1000;          // hazır işareti için en uzun bekleme
 const DURUM_SURE = +arg("durum-sure", "480") * 1000;   // /api/durum eşit olana dek en uzun bekleme
+const SURUM_DENEME = Math.max(1, +arg("surum-deneme", "4"));                 // basılan sürüm yayındakinden farklıysa yükleme sayısı
+const SURUM_ARA = +arg("surum-ara", "30") * 1000;                             // iki yükleme arası
 const BASKI = ADRES + "/index.html?yazdir=1&otomatik=0";
 const PYTHON = arg("python", process.env.PYTHON || "python3");   // PyMuPDF'li Python (gezinme)
 const GEZINME_PY = join(dirname(fileURLToPath(import.meta.url)), "pdf_gezinme.py");
@@ -171,15 +175,19 @@ async function main() {
   /* 1. Shopify ile katalog eşit mi. Yeni yayından hemen sonra işlev soğuk başlar ve bir süre yedek veriyle yanıt verir
         (kaynak "yedek", esit null); her /api/durum isteği eşitlemeyi ilerletir, DURUM_SURE boyunca 20 sn arayla yeniden sorulur. */
   let durum, us = {};
-  const durumSon = Date.now() + DURUM_SURE;
-  while (true) {
-    durum = await jsonAl(ADRES + "/api/durum").catch((e) => dur("/api/durum okunamadı: " + e.message));
-    us = durum.urun_sayilari || {};
-    log("durum: shopify_aktif", us.shopify_aktif, "katalog_urun", us.katalog_urun, "esit", us.esit, "sürüm", durum.surum, "kaynak", durum.kaynak);
-    if (us.esit === true && durum.kaynak === "shopify") break;
-    if (Date.now() > durumSon) dur("/api/durum esit: true / kaynak: shopify değil (" + JSON.stringify(us) + ", kaynak " + durum.kaynak + ")");
-    await bekle(20000);
-  }
+  const esitBekle = async () => {
+    const durumSon = Date.now() + DURUM_SURE;
+    while (true) {
+      durum = await jsonAl(ADRES + "/api/durum").catch((e) => dur("/api/durum okunamadı: " + e.message));
+      us = durum.urun_sayilari || {};
+      log("durum: shopify_aktif", us.shopify_aktif, "katalog_urun", us.katalog_urun, "esit", us.esit, "sürüm", durum.surum, "kaynak", durum.kaynak);
+      if (us.esit === true && durum.kaynak === "shopify") return;
+      if (Date.now() > durumSon) dur("/api/durum esit: true / kaynak: shopify değil (" + JSON.stringify(us) + ", kaynak " + durum.kaynak + ")");
+      await bekle(20000);
+    }
+  };
+  const kodSurumu = (x) => (x.ortam || {}).surum_kaydi || "";
+  await esitBekle();
 
   /* 2. Chrome ve sayfa */
   const wsUrl = await chromeAc();
@@ -205,34 +213,48 @@ async function main() {
   await S("Runtime.enable"); await S("Page.enable"); await S("Network.enable");
   await S("Network.setCacheDisabled", { cacheDisabled: false });
   await S("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1800, deviceScaleFactor: 1, mobile: false });
-  await S("Page.navigate", { url: BASKI });
 
-  /* 3. hazır işaretini ve bütün işlerin bitmesini bekle */
-  let d = null, sonYazi = "";
-  const son = Date.now() + SURE;
-  while (true) {
-    await bekle(1500);
-    try { d = (await S("Runtime.evaluate", { expression: DURUM, returnByValue: true })).result.value; } catch (e) { d = null; }
-    if (d) {
-      const y = `hazır=${d.hazir || "-"} sayfa=${d.bolum} görsel=${d.gorsel} yüklenmeyen=${d.yuklenmeyen} zemin bekleyen=${d.zmBekleyen}/${d.zm} qr boş=${d.qrBos}/${d.qr} yazı tipi=${d.yaziTipi}`;
-      if (y !== sonYazi) { log(y); sonYazi = y; }
-      if (d.hata) dur("görüntüleyici hata gösterdi (katalog yüklenemedi)");
-      if (d.hazir === "1" && d.bolum > 0 && d.yuklenmeyen === 0 && d.zmBekleyen === 0 && d.qrBos === 0 && d.yaziTipi === "loaded") break;
+  /* 3. sayfayı aç; hazır işaretini ve bütün işlerin bitmesini bekle. Sonunda basılacak kitabın sürümü yayındakiyle karşılaştırılır */
+  let d = null, gez = null;
+  for (let deneme = 1; ; deneme++) {
+    const basKod = kodSurumu(durum);
+    jsHatalari.length = konsolHatalari.length = agHatalari.length = 0;
+    await S("Page.navigate", { url: "about:blank" });
+    await S("Page.navigate", { url: BASKI });
+    let sonYazi = "";
+    const son = Date.now() + SURE;
+    while (true) {
+      await bekle(1500);
+      try { d = (await S("Runtime.evaluate", { expression: DURUM, returnByValue: true })).result.value; } catch (e) { d = null; }
+      if (d) {
+        const y = `hazır=${d.hazir || "-"} sayfa=${d.bolum} görsel=${d.gorsel} yüklenmeyen=${d.yuklenmeyen} zemin bekleyen=${d.zmBekleyen}/${d.zm} qr boş=${d.qrBos}/${d.qr} yazı tipi=${d.yaziTipi}`;
+        if (y !== sonYazi) { log(y); sonYazi = y; }
+        if (d.hata) dur("görüntüleyici hata gösterdi (katalog yüklenemedi)");
+        if (d.hazir === "1" && d.bolum > 0 && d.yuklenmeyen === 0 && d.zmBekleyen === 0 && d.qrBos === 0 && d.yaziTipi === "loaded") break;
+      }
+      if (Date.now() > son) dur("hazır işareti " + SURE / 1000 + " sn içinde gelmedi: " + sonYazi, 5);
     }
-    if (Date.now() > son) dur("hazır işareti " + SURE / 1000 + " sn içinde gelmedi: " + sonYazi, 5);
-  }
-  /* iki çizim karesi ve kısa bir soluk: zemin kararlarının stilleri otursun */
-  await S("Runtime.evaluate", { expression: "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,800))))", awaitPromise: true });
-  d = (await S("Runtime.evaluate", { expression: DURUM, returnByValue: true })).result.value;
+    /* iki çizim karesi ve kısa bir soluk: zemin kararlarının stilleri otursun */
+    await S("Runtime.evaluate", { expression: "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,800))))", awaitPromise: true });
+    d = (await S("Runtime.evaluate", { expression: DURUM, returnByValue: true })).result.value;
 
-  /* 4. sayfa sayısı ve hatalar (yazdırmadan önce) */
-  const hatalar = [...new Set([...jsHatalari, ...(d.hatalar || [])])];
-  if (hatalar.length) dur("sayfada JS hatası: " + hatalar.slice(0, 5).join(" | "), 6);
-  if (!(d.N > 0) || d.N !== d.bolum) dur("görüntüleyicinin sayfa sayısı (" + d.N + ") ile sayfa öğeleri (" + d.bolum + ") farklı", 7);
-  if (d.kaynak && d.kaynak !== "shopify") dur("görüntüleyicinin kitabı " + d.kaynak + " verisinden kurulmuş (Shopify değil)", 8);
-  if (d.bozukSayi) log("UYARI: yüklenemeyen görsel", d.bozukSayi, d.bozuk.slice(0, 5).join(" "));
-  const gez = (await S("Runtime.evaluate", { expression: GEZINME, returnByValue: true })).result.value;
-  if (!gez || !(gez.bantlar || []).length) dur("görüntüleyici kitabın dizinini vermedi (AlacamKitap.gezinme)", 10);
+    /* 4. sayfa sayısı ve hatalar (yazdırmadan önce) */
+    const hatalar = [...new Set([...jsHatalari, ...(d.hatalar || [])])];
+    if (hatalar.length) dur("sayfada JS hatası: " + hatalar.slice(0, 5).join(" | "), 6);
+    if (!(d.N > 0) || d.N !== d.bolum) dur("görüntüleyicinin sayfa sayısı (" + d.N + ") ile sayfa öğeleri (" + d.bolum + ") farklı", 7);
+    if (d.kaynak && d.kaynak !== "shopify") dur("görüntüleyicinin kitabı " + d.kaynak + " verisinden kurulmuş (Shopify değil)", 8);
+    if (d.bozukSayi) log("UYARI: yüklenemeyen görsel", d.bozukSayi, d.bozuk.slice(0, 5).join(" "));
+    gez = (await S("Runtime.evaluate", { expression: GEZINME, returnByValue: true })).result.value;
+    if (!gez || !(gez.bantlar || []).length) dur("görüntüleyici kitabın dizinini vermedi (AlacamKitap.gezinme)", 10);
+    const kitapSurum = (gez.meta || {}).surum || "";
+    await esitBekle();
+    if (kitapSurum && kitapSurum === durum.surum && basKod === kodSurumu(durum)) break;
+    const fark = "basılacak kitap veri " + (kitapSurum || "?") + " / kod " + (basKod || "?") + ", yayın veri " + durum.surum + " / kod " + (kodSurumu(durum) || "?");
+    if (deneme >= SURUM_DENEME) dur("kitabın sürümü yayındakinden farklı (" + fark + ")", 13);
+    log("sürüm farklı, yeniden yüklenecek:", fark);
+    await S("Network.setCacheDisabled", { cacheDisabled: true });   // tarayıcı önbelleğindeki eski kitap yeniden kullanılmasın
+    await bekle(SURUM_ARA);
+  }
   /* S2: üretici bir parçayı çizemeyip sessizce yedeğe döndüyse (?p=kitap > meta.yedek_cizim; alan yoksa 0) yayımlama */
   const yedekCizim = +((gez.meta || {}).yedek_cizim || 0) || 0;
   if (yedekCizim > 0) dur("kitapta " + yedekCizim + " yedek çizim var (?p=kitap > meta.yedek_cizim): bir blok, sayfa ya da aile çizilemedi; /api/durum > uretim", 12);
@@ -255,6 +277,8 @@ async function main() {
   const pdf = Buffer.concat(parca);
   const ps = pdfSayfaSayisi(pdf);
   log("PDF:", (pdf.length / 1048576).toFixed(1), "MB, sayfa", ps.kok, "(sayfa nesnesi", ps.tek + ")");
+  const sonSurum = (await S("Runtime.evaluate", { expression: "(window.AlacamKitap.gezinme().meta||{}).surum||''", returnByValue: true })).result.value;
+  if (sonSurum !== gez.meta.surum) dur("yazdırırken kitap yenilendi (" + gez.meta.surum + " -> " + sonSurum + ")", 13);
   if (jsHatalari.length) dur("yazdırırken JS hatası: " + jsHatalari.slice(0, 5).join(" | "), 6);
   if (ps.kok !== d.N || ps.tek !== d.N) dur("PDF sayfa sayısı (" + ps.kok + "/" + ps.tek + ") görüntüleyicininkinden (" + d.N + ") farklı: bir sayfa A4'e sığmamış olabilir", 7);
 
@@ -274,7 +298,8 @@ async function main() {
   log("gezinme:", JSON.stringify(gezinme));
   const boyut = readFileSync(CIKTI).length;
   const rapor = {
-    adres: BASKI, zaman: new Date().toISOString(), sure_sn: +((Date.now() - t0) / 1000).toFixed(1), surum: durum.surum, kaynak: durum.kaynak,
+    adres: BASKI, zaman: new Date().toISOString(), sure_sn: +((Date.now() - t0) / 1000).toFixed(1), surum: gez.meta.surum, kod: kodSurumu(durum),
+    kaynak: durum.kaynak,
     urun_sayilari: us, sayfa: d.N, boyut, gorsel: d.gorsel, bozuk_gorsel: d.bozukSayi, zemin: d.zmSayac, qr: d.qr,
     konsol_hatasi: konsolHatalari.length, ag_hatasi: agHatalari.length, yedek_cizim: yedekCizim, gezinme,
   };

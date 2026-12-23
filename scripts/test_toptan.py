@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -27,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from canli.shopify import ShopifyHatasi  # noqa: E402
-from canli.toptan import basvuru, deneme, kimlik, koruma, magaza, ortak, oturum, siparis  # noqa: E402
+from canli.toptan import basvuru, deneme, kimlik, koruma, magaza, misafir, ortak, oturum, siparis  # noqa: E402
 from canli.toptan import http as T  # noqa: E402
 
 SITE = "https://katalog.ornek.test"
@@ -167,6 +168,8 @@ class SahteMagaza:
         self.adres_reddi = self.varyant_reddi = self.telefon_reddi = False   # draftOrderCreate userErrors (girişsiz talep)
         self.musteri_kayitlari = []     # customerCreate girdileri
         self.musteri_telefon_reddi = self.musteri_adres_reddi = self.musteri_belirsiz = self.arama_bos = False
+        self.hatalar = {}               # işlem adı -> ShopifyHatasi (o sorgu hep bu hatayı verir)
+        self.taslak_gizli = False       # taslak araması yeni taslağı henüz göstermiyor
         self.cagrilar = []
         self.yazma_belirsiz = None      # None | "olustu" | "olusmadi"
         self.kodlar = {}                # Customer Account yetki kodu -> (müşteri, meydan okuma)
@@ -239,6 +242,8 @@ class SahteMagaza:
     def sorgu(self, belge, deg, tahmini=None, yazma=False):
         op = re.search(r"(?:query|mutation)\s+(\w+)", belge).group(1)
         self.cagrilar.append((op, deg))
+        if op in self.hatalar:
+            raise self.hatalar[op]
         if op.startswith("Toptan") and belge.lstrip().startswith("mutation") and not yazma:
             raise AssertionError("değiştirme yazma=True olmadan")
         if op == "ToptanYetki":
@@ -326,7 +331,13 @@ class SahteMagaza:
             return {"companyContact": self._kisi_dugumu(k) if k in self.kisiler else None}
         if op == "ToptanTaslakBul":
             etiket = deg["q"][4:]
-            return {"draftOrders": {"nodes": [t for t in self.taslaklar if etiket in t["tags"]][:2]}}
+            return {"draftOrders": {"nodes": [] if self.taslak_gizli else [t for t in self.taslaklar if etiket in t["tags"]][:2]}}
+        if op == "ToptanSonTaslaklar":
+            m_ = re.fullmatch(r"""tag:"([^"]+)" created_at:>='(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)'""", deg["q"])
+            assert m_, deg["q"]
+            return {"draftOrders": {"nodes": [{"id": t["id"], "createdAt": t["createdAt"], "tags": t["tags"]}
+                                              for t in reversed(self.taslaklar)
+                                              if m_.group(1) in t["tags"] and t["createdAt"] >= m_.group(2)][:deg["n"]]}}
         if op in ("ToptanTaslak", "ToptanHesapla"):
             girdi = deg["input"]
             for li in girdi.get("lineItems", []):
@@ -356,7 +367,7 @@ class SahteMagaza:
             if self.yazma_belirsiz != "olusmadi":
                 self.taslaklar.append({"id": gid("DraftOrder", len(self.taslaklar) + 1), "name": ad,
                                        "tags": girdi.get("tags", []), "customAttributes": girdi.get("customAttributes", []),
-                                       "girdi": girdi})
+                                       "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "girdi": girdi})
             if self.yazma_belirsiz:
                 raise ShopifyHatasi("shopify_unavailable", "Shopify verisi okunamadı.")
             return {"draftOrderCreate": {"draftOrder": {"id": gid("DraftOrder", 1), "name": ad}, "userErrors": []}}
@@ -509,6 +520,23 @@ class Oturum(Taban):
 
 
 class Giris(Taban):
+    def test_yonlendirme_basligi_ascii(self):
+        h = SahteIstek("GET", "/", {}, b"")
+        T._yonlendir(h, "/ş?a=%C4%B1&b=ö#toptan=hata")
+        self.assertEqual((h.durum, h.baslik("Location")), (302, "/%C5%9F?a=%C4%B1&b=%C3%B6#toptan=hata"))
+
+    def test_gunlukte_kisisel_bilgi_yok(self):
+        yaz, sys.stderr = sys.stderr, io.StringIO()
+        try:
+            T._gunluk("talep_x", ["Email can.yeni@ornek.test is taken", "Phone +90 (532) 111-22-33 invalid; 1234567890", "kod 422"])
+            cikti = sys.stderr.getvalue()
+        finally:
+            sys.stderr = yaz
+        for gizli in ("can.yeni", "ornek.test", "532", "111", "1234567890"):
+            self.assertNotIn(gizli, cikti)
+        self.assertIn("kod 422", cikti)
+        self.assertIn("is taken", cikti)
+
     def test_don_dogrulama(self):
         for kotu in ("//evil.example", "/\\evil.example", "https://evil.example/", "javascript:alert(1)", " /x",
                      "", None, "/a//b", "evil.example", "/\t/evil", "/" + "a" * 600, "\\\\evil"):
@@ -788,6 +816,59 @@ class Siparis(Taban):
         self.assertEqual((h.durum, h.json()["durum"]), (200, "olustu"))
         self.assertEqual(self.m.sayi("ToptanTaslak"), 2)
 
+    def test_yineleme_denetimi_okunamazsa_gonderilmez(self):
+        """Etiket araması hata verirse "taslak yok" sayılmaz: 503, hiçbir şey gönderilmez; düzelince aynı kodla bulunur."""
+        t, _ = self.giris("101")
+        kalem = [{"v": "1001", "adet": 1, "k": 12550}]
+        self.assertEqual(self.gonder(t, kalem).durum, 201)
+        siparis._kayitlar.clear()                                                   # yanıt yolda kayboldu, başka örnek
+        self.m.hatalar["ToptanTaslakBul"] = ShopifyHatasi("rate_limited")
+        h = self.gonder(t, kalem)
+        self.assertEqual((h.durum, h.json()["kod"], h.json()["bekle"], h.baslik("Retry-After")), (503, "shopify_yok", 10, "10"))
+        self.assertEqual((len(self.m.taslaklar), siparis._kayitlar), (1, {}))
+        self.m.hatalar.clear()
+        h = self.gonder(t, kalem)
+        self.assertEqual((h.durum, h.json()["ad"], len(self.m.taslaklar)), (200, "#D1001", 1))
+
+    def test_yarida_kesilen_istek_belirsiz_sayilir(self):
+        t, _ = self.giris("101")
+        kim = self.gonder(t, [{"v": "1001", "adet": 1, "k": 12550}]) and siparis._kayitlar[UUID]["musteri"]
+        siparis._kayitlar[uuid(3)] = {"durum": "suruyor", "musteri": kim, "zaman": time.time() - 5}
+        self.assertEqual(self.gonder(t, [{"v": "1001", "adet": 1, "k": 12550}], talep=uuid(3)).durum, 429)
+        siparis._kayitlar[uuid(3)]["zaman"] -= siparis.SURUYOR_OMRU
+        h = self.gonder(t, [{"v": "1001", "adet": 1, "k": 12550}], talep=uuid(3))    # firma girişli: yalnız sorulur
+        self.assertEqual((h.durum, h.json()["kod"], len(self.m.taslaklar)), (409, "sonuc_belirsiz", 1))
+
+    def test_sure_azaldiysa_yazma_baslamaz(self):
+        t, _ = self.giris("101")
+        asil, sure = magaza.kalan, [magaza.YAZMA_PAYI - 1]
+        magaza.kalan = lambda: sure[0]
+        try:
+            h = self.gonder(t, [{"v": "1001", "adet": 1, "k": 12550}])
+            self.assertEqual((h.durum, self.m.sayi("ToptanTaslak")), (503, 0))        # kesin hata: hiçbir şey gönderilmedi
+            sure[0] = magaza.YAZMA_PAYI + 1
+            self.assertEqual(self.gonder(t, [{"v": "1001", "adet": 1, "k": 12550}]).durum, 201)
+        finally:
+            magaza.kalan = asil
+
+    def test_istek_suresi_ortaktir(self):
+        """Bir istekte kurulan bütün Shopify istemcileri aynı son tarihi alır; istek bitince süre sıfırlanır."""
+        asil, an = magaza._saat, [1000.0]
+        magaza._saat = lambda: an[0]
+        try:
+            magaza.istek_basladi()
+            ilk = magaza.son_tarih()
+            an[0] += 10
+            self.assertEqual((magaza.son_tarih(), magaza.kalan()), (ilk, magaza.SURE - 10))
+            with magaza.pay_birak(10):
+                self.assertEqual(magaza.kalan(), magaza.SURE - 20)
+            self.assertEqual(magaza.kalan(), magaza.SURE - 10)
+            magaza.istek_bitti()
+            self.assertEqual(magaza.kalan(), magaza.SURE)
+        finally:
+            magaza._saat = asil
+            magaza.istek_bitti()
+
     def test_belirsiz_siniflama(self):
         self.assertTrue(magaza.belirsiz_mi(ShopifyHatasi("shopify_unavailable")))
         self.assertTrue(magaza.belirsiz_mi(ShopifyHatasi("query_failed", "", "HTTP 200")))
@@ -880,6 +961,33 @@ class Basvuru(Taban):
         self.assertEqual(t.post("basvuru", self.IYI).json(), {"durum": "alindi"})
         self.assertEqual(self.m.sayi("ToptanTaslak") + self.m.sayi("ToptanSirket"), 0)
         self.assertEqual(Tarayici().post("basvuru", self.IYI).durum, 401)
+
+    def test_silinen_basvuru_yeniden_kaydedilir(self):
+        t, _ = self.giris("103")
+        self.assertEqual(t.post("basvuru", self.IYI).durum, 201)
+        del self.m.taslaklar[:]                                                     # sahip taslağı sildi
+        asil, an = basvuru._simdi, [basvuru._simdi()]
+        basvuru._simdi = lambda: an[0]
+        try:
+            eski = Tarayici()
+            for sn, n in ((1, 0), (basvuru.ALINDI_OMRU + 1, 1)):                     # hemen: çift tıklama; sonra: yeni kayıt
+                an[0] += sn
+                eski, _ = self.giris("103") if n else (t, None)
+                self.assertEqual(eski.post("basvuru", dict(self.IYI, talep=uuid(20 + n))).json(), {"durum": "alindi"})
+                self.assertEqual(len(self.m.taslaklar), n)
+        finally:
+            basvuru._simdi = asil
+
+    def test_eski_oturum_yeniden_denetlenir(self):
+        """Oturum açıldıktan sonra sahip şirketi kurmuşsa başvuru ikinci bir kayıt açmaz."""
+        t, _ = self.giris("103")
+        self.m.kisiler["203"] = {"musteri": "103", "sirket": "302", "konumlar": ["402"]}
+        self.m.musteriler["103"]["kisiler"] = ["203"]
+        v = oturum.coz(t.cerez[oturum.OTURUM], "oturum")
+        v["s"] -= T.BASVURU_DENETIM + 1
+        t.cerez[oturum.OTURUM] = oturum.imzala(v, "oturum")
+        self.assertEqual(t.post("basvuru", self.IYI).json(), {"durum": "alindi"})
+        self.assertEqual(self.m.sayi("ToptanTaslak") + self.m.sayi("ToptanSirket"), 0)
 
     def test_belirsiz(self):
         t, _ = self.giris("103")
@@ -1326,6 +1434,94 @@ class Misafir(Taban):
         self.assertEqual((h.durum, h.json()["ad"]), (200, "#D1001"))
         self.assertEqual(len(self.m.taslaklar), 1)
 
+    def test_belirsiz_yazma_bir_kez_yinelenir(self):
+        asil, an = siparis._simdi, [1000.0]
+        siparis._simdi = lambda: an[0]
+        try:
+            t = Tarayici()
+            self.m.yazma_belirsiz = "olusmadi"
+            h = t.post("talep", self.IYI)
+            self.assertEqual((h.durum, h.json()["kod"], h.json()["talep"], h.json()["bekle"]), (409, "sonuc_belirsiz", UUID, 75))
+            self.assertIn(UUID, h.json()["ileti"])
+            self.m.yazma_belirsiz = None
+            an[0] += 30                                                             # erken: yalnız sorulur
+            h = t.post("talep", self.IYI)
+            self.assertEqual((h.durum, h.json()["bekle"], self.m.sayi("ToptanTaslak")), (409, 45, 1))
+            an[0] += 50
+            self.m.hatalar["ToptanTaslakBul"] = ShopifyHatasi("rate_limited")      # arama okunamadı: "yok" sayılmaz
+            h = t.post("talep", self.IYI)
+            self.assertEqual((h.durum, h.json()["bekle"], self.m.sayi("ToptanTaslak")), (409, 10, 1))
+            self.m.hatalar.clear()
+            h = t.post("talep", self.IYI)
+            self.assertEqual((h.durum, h.json()["ad"]), (201, "#D1001"))
+            self.assertEqual(t.post("talep", self.IYI).json()["ad"], "#D1001")
+            self.assertEqual((len(self.m.taslaklar), self.m.sayi("ToptanTaslak")), (1, 2))
+        finally:
+            siparis._simdi = asil
+
+    def test_ikinci_yazma_da_belirsizse_durur(self):
+        asil, an = siparis._simdi, [1000.0]
+        siparis._simdi = lambda: an[0]
+        try:
+            t = Tarayici()
+            self.m.yazma_belirsiz = "olusmadi"
+            t.post("talep", self.IYI)
+            an[0] += 80
+            self.m.yazma_belirsiz, self.m.varyant_reddi = None, True               # kesin ret ikinci hakkı harcamaz
+            self.assertEqual(t.post("talep", self.IYI).durum, 422)
+            self.m.yazma_belirsiz, self.m.varyant_reddi = "olusmadi", False
+            h = t.post("talep", self.IYI)
+            self.assertEqual((h.durum, h.json()["kod"], "bekle" in h.json()), (409, "sonuc_belirsiz", False))
+            self.assertIn(UUID, h.json()["ileti"])
+            n = self.m.sayi("ToptanTaslak")
+            self.m.yazma_belirsiz = None
+            an[0] += 5000
+            koruma.sinir = koruma.Sinirlayici()
+            self.assertEqual(t.post("talep", self.IYI).durum, 409)                 # artık yalnız sorulur
+            self.assertEqual((self.m.sayi("ToptanTaslak"), len(self.m.taslaklar)), (n, 0))
+        finally:
+            siparis._simdi = asil
+
+    def test_yineleme_denetimi_okunamazsa_gonderilmez(self):
+        self._yetkili()
+        self.m.hatalar["ToptanTaslakBul"] = ShopifyHatasi("shopify_unavailable")
+        h = Tarayici().post("talep", self.IYI)
+        self.assertEqual((h.durum, h.json()["kod"], h.json()["bekle"]), (503, "shopify_yok", 10))
+        self.assertEqual((self.m.taslaklar, self.m.musteri_kayitlari, siparis._kayitlar), ([], [], {}))
+
+    def test_fren(self):
+        """Son bir saatte çok girişsiz talep: yeni müşteri açılmaz, sipariş yine düşer; kayıtlı müşteri yine bağlanır."""
+        self._yetkili()
+        etiket = {"id": "x", "name": "#E", "tags": [misafir.ETIKET], "customAttributes": [], "girdi": {}}
+        eski, yeni = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - s)) for s in (7200, 60))
+        self.m.taslaklar = [dict(etiket, createdAt=eski)] * 50 + [dict(etiket, createdAt=yeni)] * (misafir.FREN_SAYISI - 1)
+        self.assertEqual(Tarayici().post("talep", self.IYI).durum, 201)             # eşiğin altında: müşteri açılır
+        self.assertEqual(len(self.m.musteri_kayitlari), 1)
+        h = Tarayici().post("talep", dict(self.IYI, talep=UUID[:-1] + "1", eposta="iki@yenikafe.example"))
+        self.assertEqual((h.durum, sorted(h.json())), (201, ["ad", "durum", "talep"]))
+        g = self.m.taslaklar[-1]["girdi"]
+        self.assertEqual(len(self.m.musteri_kayitlari), 1)
+        for alan in ("email", "phone", "shippingAddress", "billingAddress", "purchasingEntity"):
+            self.assertNotIn(alan, g)                                                # Shopify e-postadan kendisi müşteri açmasın
+        for parca in ("AÇILMADI", "iki@yenikafe.example", "+905321112233", "Moda Cd. 1", "Firma: Yeni Kafe", "1234567890"):
+            self.assertIn(parca, g["note"], parca)
+        self.assertEqual(Tarayici().post("talep", dict(self.IYI, talep=UUID[:-1] + "2", eposta="toptan@ornek.test")).durum, 201)
+        self.assertEqual(self.m.taslaklar[-1]["girdi"]["purchasingEntity"], {"customerId": gid("Customer", 101)})
+        self.m.hatalar["ToptanSonTaslaklar"] = ShopifyHatasi("query_failed")         # sayılamadı: olağan akış
+        self.assertEqual(Tarayici().post("talep", dict(self.IYI, talep=UUID[:-1] + "3", eposta="uc@yenikafe.example")).durum, 201)
+        self.assertEqual(len(self.m.musteri_kayitlari), 2)
+
+    def test_sure_azaldiysa_musteri_adimi_atlanir(self):
+        self._yetkili()
+        asil = magaza.kalan
+        magaza.kalan = lambda: 12.0 - getattr(magaza._istek, "pay", 0.0)
+        try:
+            h = Tarayici().post("talep", self.IYI)
+        finally:
+            magaza.kalan = asil
+        self.assertEqual((h.durum, self.m.musteri_kayitlari, self.m.sayi("ToptanTaslak")), (201, [], 1))
+        self.assertIn("Yetkili: Can Yeni", self.m.taslaklar[0]["girdi"]["note"])
+
     def test_sinir(self):
         t = Tarayici()
         for i in range(5):
@@ -1369,6 +1565,38 @@ class EpostaGiris(Taban):
     def gir(self, eposta, t=None):
         t = t or Tarayici()
         return t, t.post("eposta", {"eposta": eposta})
+
+    def test_shopify_uclari_kapali(self):
+        for yol in ("/api/toptan?i=giris&don=/", "/api/toptan?i=donus", "/toptan/donus?code=k&state=s"):
+            h = Tarayici().get(yol)
+            self.assertEqual((h.durum, h.json()["kod"], h.baslik("Location")), (404, "bilinmeyen", None), yol)
+
+    def test_yetki_okunamazsa_son_saglam_okuma(self):
+        asil, an = self.arka.simdi, [5000.0]
+        self.arka.simdi = lambda: an[0]
+        try:
+            hazir = lambda: Tarayici().get("/api/toptan?i=ben").json()["hazir"]
+            self.assertTrue(hazir())
+            self.m.hatalar["ToptanYetki"] = ShopifyHatasi("rate_limited")
+            an[0] += magaza.YETKI_OMRU + 1
+            self.assertTrue(hazir())                                                # tek hata girişi kapatmaz
+            n = self.m.sayi("ToptanYetki")
+            an[0] += magaza.YETKI_HATA_OMRU - 1
+            self.assertTrue(hazir())
+            self.assertEqual(self.m.sayi("ToptanYetki"), n)
+            an[0] += 2                                                              # 60 sn sonra yeniden sorulur
+            self.assertTrue(hazir())
+            self.assertEqual(self.m.sayi("ToptanYetki"), n + 1)
+            an[0] += magaza.YETKI_SON_IYI_OMRU
+            self.assertFalse(hazir())                                               # 1 saatten eski bilgiye güvenilmez
+            self.m.hatalar.clear()
+            an[0] += magaza.YETKI_HATA_OMRU + 1
+            self.assertTrue(hazir())
+            self.m.yetkiler.discard("read_customers")                               # başarılı okumada eksilen yetki hemen geçer
+            an[0] += magaza.YETKI_OMRU + 1
+            self.assertFalse(hazir())
+        finally:
+            self.arka.simdi = asil
 
     def test_kip_ve_hazir(self):
         t = Tarayici()
