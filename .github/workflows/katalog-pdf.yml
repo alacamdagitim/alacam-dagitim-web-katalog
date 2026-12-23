@@ -9,8 +9,8 @@ on:
     # başlatır. GitHub zamanlayıcısı bu depoda güvenilmez (tık atlar); gelen tık yayındaki sürümü PDF'inkiyle karşılaştırır,
     # aynıysa ~40 sn'de biter.
     - cron: "37 * * * *"
-  # elle: her zaman üretir. Katalog işlevi (canli/pdf_tetik.py) Shopify'da değişiklik görünce yokla=true ve yeni veri
-  # sürümüyle çağırır: iş önce karşılaştırır, PDF zaten o sürümdeyse üretmez.
+  # elle: her zaman üretir. Nöbet (nobet.yml) yokla=true ve yayındaki veri sürümüyle çağırır: iş önce karşılaştırır, PDF zaten o
+  # sürümdeyse üretmez.
   workflow_dispatch:
     inputs:
       yokla:
@@ -18,7 +18,7 @@ on:
         required: false
         default: "false"
       surum:
-        description: "beklenen veri sürümü (katalog işlevi gönderir)"
+        description: "beklenen veri sürümü (nöbet gönderir)"
         required: false
         default: ""
   # main'e push: önce "test" iş akışı çalışır; PDF yalnız o commit'in testleri geçerse üretilir
