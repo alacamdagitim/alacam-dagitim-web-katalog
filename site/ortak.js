@@ -1,7 +1,7 @@
 /* Alaçam Dağıtım · iki görünümün ortak yardımcıları (kitap.js, liste.js, sepet.js, toptan.js, galeri.js, arama-ek.js kullanır).
    Sayfada bütün öteki betiklerden ÖNCE yüklenir. Kendi başına hiçbir şey çizmez; katalog verisine dokunmaz.
    API (window.AlacamOrtak):
-     adres     : qs · gomulu · tpar() · tq() · sorgu(ek) · pdfBagla(a) · coz(metin): bozuk % koduna dayanıklı decodeURIComponent
+     adres     : qs · gomulu · tq() · sorgu(ek) · pdfBagla(a) · coz(metin): bozuk % koduna dayanıklı decodeURIComponent
      metin     : esc(s) · katla(s): Türkçe sade yazım (uzunluğu korur)
      öğe       : el(etiket, sınıf, html) · duyur(metin) · odakla(öğe) · odaklanir(kap) · sekme(olay, kap): Tab kap içinde döner
      kaydırma  : kaydir(öğe, yumuşak) · gorunur(kap, öğe)
@@ -13,21 +13,16 @@
 var W=window,d=document,de=d.documentElement,qs=new URLSearchParams(location.search);
 var GM=qs.get("gomulu")==="1",YAZDIR=qs.get("yazdir")==="1";
 
-/* ---------- adres ve tasarım parametreleri ----------
-   tasarım (?tema=…&kapak=…&renk=…) sunucuya iletilir; verilmezse sunucunun varsayılanı (veri/kaynak/tasarim.json) */
-function tp(k){return(qs.get(k)||"").toLowerCase().replace(/[^a-z]/g,"").slice(0,20)}
-var TASARIM=["tema","kapak","renk"].map(function(k){return[k,tp(k)]}).filter(function(x){return x[1]}).map(function(x){return x.join("=")});
-function tpar(){return TASARIM.slice()}
-/* katalog isteklerinin ek parametreleri: tasarım, bayi girişliyse fiyat sütunlu düzen (f=1; karar sayfa başındaki betikte ve toptan.js'te, baskıda hiç) */
-function tq(){var a=tpar();if(W.__fiyatli&&!YAZDIR)a.push("f=1");return a.length?"&"+a.join("&"):""}
-function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");a=a.concat(tpar());if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
+/* ---------- adres ---------- */
+/* katalog isteklerinin ek parametresi: bayi girişliyse fiyat sütunlu düzen (f=1; karar sayfa başındaki betikte ve toptan.js'te, baskıda hiç) */
+function tq(){return W.__fiyatli&&!YAZDIR?"&f=1":""}
+function sorgu(ek){var a=[];if(GM)a.push("gomulu=1");if(ek)a.push(ek);return a.length?"?"+a.join("&"):""}
 function coz(s){try{return decodeURIComponent(s)}catch(e){return String(s)}}
-/* PDF düğmesi. Varsayılan tasarım: doğrudan hazır dosya (/katalog.pdf; GitHub Actions veri ya da kod değişince üretir, vercel.json yönlendirir);
-   gömülü kipte yeni sekmede (iframe indirmeyi engellemesin). ?tema= / ?kapak= / ?renk= verilmişse o tasarımın baskı sayfası. */
+/* PDF düğmesi: doğrudan hazır dosya (/katalog.pdf; GitHub Actions veri ya da kod değişince üretir, vercel.json yönlendirir);
+   gömülü kipte yeni sekmede (iframe indirmeyi engellemesin). */
 var PDF_DOSYA="/katalog.pdf",PDF_AD="alacam-dagitim-katalog.pdf";
 function pdfBagla(a){
   if(!a)return;
-  if(TASARIM.length){a.setAttribute("href","index.html?yazdir=1&"+TASARIM.join("&"));a.removeAttribute("download");a.target="_blank";a.rel="noopener";return}
   a.setAttribute("href",PDF_DOSYA);a.setAttribute("download",PDF_AD);
   if(GM){a.target="_blank";a.rel="noopener"}else{a.removeAttribute("target");a.removeAttribute("rel")}
 }
@@ -160,7 +155,7 @@ function deneme(gorunum,ic){
   s.onload=function(){W.AlacamDeneme[gorunum](ic)};d.head.appendChild(s);
 }
 
-W.AlacamOrtak={qs:qs,gomulu:GM,yazdir:YAZDIR,tp:tp,tpar:tpar,tq:tq,sorgu:sorgu,coz:coz,pdfBagla:pdfBagla,
+W.AlacamOrtak={qs:qs,gomulu:GM,yazdir:YAZDIR,tq:tq,sorgu:sorgu,coz:coz,pdfBagla:pdfBagla,
   esc:esc,katla:katla,el:el,duyur:duyur,odakla:odakla,odaklanir:odaklanir,sekme:sekme,kaydir:kaydir,gorunur:gorunur,
   katman:katman,yeniKayit:yeniKayit,basliklar:basliklar,surumSor:surumSor,eskiMi:eskiMi,deneme:deneme};
 })();

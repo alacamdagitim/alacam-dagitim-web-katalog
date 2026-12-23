@@ -573,11 +573,10 @@ function suzCiz(){
         if(!kalan)return;
         var bas=ts.querySelector(".tu"),t=bas&&tur[SUZ.kisa.t[bas.id.replace(/^t-/,"")]];
         if(bas&&t){
-          var s1=bas.querySelector(".tu-s"),s2=bas.querySelector(".tu-m"),ft=bas.querySelector(".tu-f");
+          var s1=bas.querySelector(".tu-s"),s2=bas.querySelector(".tu-m");
           var ms=Object.keys(t.m).map(Number).sort(function(a,c){return a-c}).map(function(mi){return SUZ.m[mi][1]});
           if(s1)s1.textContent=sayi(Object.keys(t.u).length)+" ürün · "+sayi(t.k)+" kalem";
           if(s2)s2.textContent=(ms.length===1?"Marka: ":"")+ms.join(" · ");
-          if(ft){ft.remove();bas.classList.remove("tu--f")}   // tür görsel şeridi süzülmemiş türün ürünlerini gösterir
         }
         g.appendChild(ts);
       });
@@ -594,10 +593,10 @@ function suzCiz(){
   });
 }
 /* bir ailede eşleşmeyen satırları çıkarır (aile içindeki ürünlerin etiketi farklı olabilir). Satır öğeleri: tablo satırı, işaret
-   tablosu hücresi, iki sütunlu liste ve vitrin öğesi. Boş kalan tablo ya da liste, başlığıyla birlikte gizlenir. */
+   tablosu hücresi, sade listenin öğesi. Boş kalan tablo ya da liste, başlığıyla birlikte gizlenir. */
 function onBaslikGizle(el){
   var o=el.previousElementSibling;
-  while(o&&o.matches("p.l2h, h4.tt, h4.sgh")){o.classList.add("fl-yok");if(o.matches("h4.sgh"))break;o=o.previousElementSibling}
+  while(o&&o.matches("h4.tt")){o.classList.add("fl-yok");o=o.previousElementSibling}
 }
 function suzBuda(fm,birim){
   var us=fm.querySelectorAll("[data-u]"),eksik=false,i;
@@ -639,7 +638,7 @@ function suzBuda(fm,birim){
     });
     if(!t.querySelector("tbody tr:not(.sg):not(.fl-yok)")){var tw=t.closest(".tw")||t;tw.classList.add("fl-yok");onBaslikGizle(tw)}
   });
-  [].forEach.call(fm.querySelectorAll("ul.l2, ul.vg"),function(ul){
+  [].forEach.call(fm.querySelectorAll("ul.l2"),function(ul){
     var n=0,zebra=!!ul.querySelector("li.z");
     [].forEach.call(ul.children,function(li){
       var u=li.getAttribute("data-u");
@@ -662,8 +661,8 @@ function galeriBilgisi(img){
     var u=x.currentSrc||x.src;if(!u)return;var c=cekirdek(u);if(gor[c])return;gor[c]=1;gorsel.push(u);
   });
   var c0=cekirdek(img.currentSrc||img.src),bas=0;gorsel.forEach(function(u,k){if(cekirdek(u)===c0)bas=k});
-  var satir=img.closest("tr, .vc, li, .sx");
-  var ad=satir&&satir.querySelector("th.nm a, .vn, h3");
+  var satir=img.closest("tr, li, .sx");
+  var ad=satir&&satir.querySelector("th.nm a, h3");
   var h3=fm.querySelector("h3");
   var baslik=(ad?ad.textContent.trim():"")||(h3?h3.textContent.trim():"");
   if(ad&&h3&&ad!==h3&&ad.textContent.trim()!==h3.textContent.trim())baslik=h3.textContent.trim()+" · "+ad.textContent.trim();

@@ -19,7 +19,7 @@ function kitap(ic){
       if(f)W.AlacamGaleri.ac(W.AlacamGaleri.ogeden(f));
     }
     else if(t==="onizleme"){
-      var g=null;gorunenler().some(function(n){var k=S.tutucu[n];g=k&&k.querySelector(".vc .foto[data-galeri], .foto[data-galeri]");return!!g});
+      var g=null;gorunenler().some(function(n){var k=S.tutucu[n];g=k&&k.querySelector(".foto[data-galeri]");return!!g});
       if(g){var r=g.getBoundingClientRect();onizlemeGizle();g.dispatchEvent(new MouseEvent("mouseover",{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}))}
     }
     else if(t==="yakin")zoomAyarla(2);

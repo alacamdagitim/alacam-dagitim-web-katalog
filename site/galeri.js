@@ -169,7 +169,7 @@ function ogeden(el){
   var bas=0;
   if(src){var c=cekirdek(src);g.forEach(function(u,k){if(cekirdek(u)===c)bas=k})}
   var baslik=f.getAttribute("data-baslik");
-  if(!baslik){var b=yakin(f,".vn, h3, th.nm a, .fh h3");baslik=b?b.textContent.trim():""}
+  if(!baslik){var b=yakin(f,"h3, th.nm a, .fh h3");baslik=b?b.textContent.trim():""}
   var url=f.getAttribute("data-url");
   if(!url){var a=f.closest('a[href*="/products/"]')||yakin(f,'a[href*="/products/"]');url=a?a.href:""}
   return{gorseller:g,baslik:baslik,url:url,baslangic:bas};
