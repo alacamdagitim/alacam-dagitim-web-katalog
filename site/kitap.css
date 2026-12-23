@@ -288,8 +288,13 @@ html.gm .k-ana{background:#f6f6f3}
 @media (pointer:coarse) and (max-width:640px){
   .k-no input{width:3.3em}
 }
-@media (max-width:339px){
-  .k-btn{min-width:38px;padding:0 5px}   /* en dar telefon (320 px): üst çubuk taşmasın */
+/* dar telefon: üst çubuk (yedi düğme ve sayfa numarası) taşmasın */
+@media (max-width:374px){
+  .k-btn{min-width:38px;padding:0 5px}
+}
+@media (max-width:349px){
+  .k-btn{min-width:36px;padding:0 4px}
+  .k-no>span{display:none}
 }
 
 /* ---------- baskı kipi (?yazdir=1) ---------- */
