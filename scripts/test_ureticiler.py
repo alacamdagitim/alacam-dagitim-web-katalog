@@ -1030,7 +1030,7 @@ def pdf_dugmesi_testi(out, tarayici=False):
         tmp = Path(tempfile.mkdtemp(prefix="katalog-pdf-dugme-"))
         try:
             shutil.copy(ROOT / "canli" / "sablon_kitap.html", tmp / "index.html")
-            for f in ("liste.html", "kitap.js", "arama-ek.js", "sepet.js", "tara.js", "telefon.js", "liste.js", "galeri.js", "zemin.js"):
+            for f in ("liste.html", "ortak.js", "kitap.js", "arama-ek.js", "sepet.js", "tara.js", "telefon.js", "liste.js", "galeri.js", "zemin.js"):
                 shutil.copy(ROOT / "site" / f, tmp / f)
             # (sayfa, sorgu, düğmeler, beklenen href parçası, yeni sekme, download)
             vakalar = [("index.html", "?test=iskelet", ("k-pdf",), "/katalog.pdf", False, True),
@@ -1419,6 +1419,7 @@ def fiyat_duzeni_testi(out):
     t0 = time.time()
     hatalar = []
     kimlikler = {str(r.get("id")) for p in URUNLER for r in (p.get("rows") or []) if isinstance(r, dict)}
+    satir_v = {str(r.get("id")): r for p in URUNLER for r in (p.get("rows") or []) if isinstance(r, dict)}
     sayi = {}
     for tema in (None, "klasik"):
         ad = tema or "varsayılan"
@@ -1450,6 +1451,17 @@ def fiyat_duzeni_testi(out):
             eksik += len(re.findall(r'<td class="mc"><a', h))
             eksik += len(re.findall(r'<(?:div class="blk fam fam--s|article class="fm fm--s")(?:(?!data-v=)[^>])*>', h))
             gorulen = set(re.findall(r' data-v="([0-9]+)"', h))
+            # data-pk / data-kl: satırın kendi paket ve koli içi (1 ve boş yazılmaz; adet dışındaki birimle birlikte)
+            yanlis = []
+            for et in re.findall(r'<(?:tr|td class="mc"|div class="blk fam fam--s|article class="fm fm--s")[^>]*data-v="[^>]*>', h):
+                oz = dict(re.findall(r' data-(v|pk|kl)="([^"]*)"', et))
+                r_ = satir_v.get(oz["v"]) or {}
+                pk, kl, bi = r_.get("packSize") or 0, r_.get("caseSize") or 0, r_.get("caseUnit")
+                if (oz.get("pk"), oz.get("kl")) != (str(pk) if pk > 1 else None,
+                                                    (str(kl) + (" " + bi if bi and bi != "adet" else "")) if kl > 1 else None):
+                    yanlis.append(oz)
+            if yanlis:
+                hatalar.append("%s · %s: paket / koli özniteliği yanlış %d: %s" % (ad, gorunum, len(yanlis), yanlis[0]))
             if eksik:
                 hatalar.append("%s · %s: data-v taşımayan sipariş öğesi %d" % (ad, gorunum, eksik))
             if tema is None and gorulen != kimlikler:

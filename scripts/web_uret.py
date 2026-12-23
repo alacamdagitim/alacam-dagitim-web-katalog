@@ -255,7 +255,7 @@ def table_html(fam, seg, stack, primary):
         zi += 1
         if zebra and zi % 2 == 0:
             cls.append("z")
-        body.append('<tr' + ku.dv(vk) + du(fam, r) + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
+        body.append('<tr' + ku.dv(vk, r) + du(fam, r) + (' class="' + " ".join(cls) + '"' if cls else "") + '>' + tds + '</tr>')
     tcls = "lt" + (" lt--s" if stack else "") + (" lt--p" if has_img else "") + (" lt--r" if seg.extra.get("satir") else "")
     return ('<div class="tw"><table class="' + tcls + '"><thead><tr>' + th + '</tr></thead><tbody>' + "".join(body) +
             '</tbody></table></div>')
@@ -311,7 +311,7 @@ def matrix_html(fam, seg):
             else:
                 count_row(r)
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
-                tds += ('<td class="mc"' + ku.dv(fam.ctx.varyant(r)) + du(fam, r) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
+                tds += ('<td class="mc"' + ku.dv(fam.ctx.varyant(r), r) + du(fam, r) + '><a class="r" href="' + e(web_link(fam.href(r))) + '"' + NEW + ' aria-label="' +
                         e(v + ", " + " ".join(k) + (" · " + r["sku"] if r.get("sku") else "")) + '">' + inner + '</a></td>')
         body.append(('<tr class="z">' if ku.bayrak("v3") and len(body) % 2 == 1 else '<tr>') + tds + '</tr>')
     return ('<div class="tw"><table class="lt mx' + (" mx--p" if photos else "") + '">' + thead + '<tbody>' + "".join(body) +
@@ -344,7 +344,7 @@ def single_html(fam):
     vk = fam.ctx.varyant(r)
     # fiyatlı düzen: ad satırında fiyat yeri ve sepet düğmesi
     fy = ('<span class="fy"' + ku.dv(vk) + '></span>' + ku.sepet_dugmesi(vk)) if ku.fiyatli() else ""
-    return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"' + ku.dv(vk) + du(fam, r) + '><div class="sx">' +
+    return ('<article class="fm fm--s" id="' + e(fam.f["id"]) + '" data-aile="' + e(fam.aile_id) + '"' + ku.dv(vk, r) + du(fam, r) + '><div class="sx">' +
             img(fam.single_img, CELL_W, 64, "vi", handle=r.get("handle")) +
             '<div class="sxt"><div class="fh"><h3><a class="r" href="' + href + '"' + NEW + '>' + e(fam.title) + ' <i>' + OK + '</i></a></h3>' +
             ('<span class="br">' + e(fam.brand) + '</span>' if fam.brand else "") + fy + '</div>' +
@@ -1048,12 +1048,13 @@ button.sr-m:hover,button.sr-m:focus-visible{background:var(--z)}
 .mx thead tr+tr th{border-bottom:1.5px solid var(--cizgi,var(--bolum))}
 .mx thead tr:first-child th.mt{border-bottom:1px solid var(--m)}
 .mx .mc{text-align:center;min-width:76px}
+.lt.mx thead th.mc,.lt.mx thead th.mt{text-transform:none}   /* seçenek adı mağazadaki yazımıyla ("Single Wall") */
 .mx td,.mx tbody th{padding-top:4px;padding-bottom:4px}
 .mx td.mc a{display:inline-block;padding:4px 6px;text-decoration:none;font-weight:600}
 .mx td.mc a:hover{background:var(--y)}
 .sq{display:inline-block;width:9px;height:9px;background:var(--imle,var(--bolum));vertical-align:middle}
 /* iki sütunlu liste */
-.l2h{margin-top:6px;padding:8px 0 5px;font:600 11px var(--fb);letter-spacing:.06em;text-transform:uppercase;color:var(--s);border-bottom:1.5px solid var(--cizgi,var(--bolum))}
+.l2h{margin-top:6px;padding:8px 0 5px;font:600 11px var(--fb);letter-spacing:.06em;color:var(--s);border-bottom:1.5px solid var(--cizgi,var(--bolum))}
 .l2{display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px;font-size:14px;font-stretch:87%}
 .l2 li{border-bottom:1px solid var(--l)}
 .l2 a{display:flex;align-items:center;gap:10px;padding:7px 0;text-decoration:none;min-height:34px}

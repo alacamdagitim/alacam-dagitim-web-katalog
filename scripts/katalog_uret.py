@@ -760,9 +760,19 @@ def fiyat_ekle(cols):
     return list(cols) + [fiyat_sutunu(n)]
 
 
-def dv(kimlik):
-    """data-v özniteliği (varyant kimliği yoksa boş)."""
-    return ' data-v="' + kimlik + '"' if kimlik else ""
+def dv(kimlik, r=None):
+    """data-v özniteliği (varyant kimliği yoksa boş). r verilirse (sipariş verilebilen öğe: satır, matris hücresi, tek ürün) satırın
+    kendi verisinden data-pk (paket içi) ve data-kl (koli içi; birimi adet değilse birimiyle: "12 birim") de yazılır. Boş ya da 1
+    olan değer yazılmaz; site/sepet.js sipariş kartında ve listesinde önce bunları okur."""
+    oz = ' data-v="' + kimlik + '"' if kimlik else ""
+    if r is None:
+        return oz
+    pk, kl, birim = fmt_num(r.get("packSize")), fmt_num(r.get("caseSize")), r.get("caseUnit")
+    if pk not in ("", "0", "1"):
+        oz += ' data-pk="' + e(pk) + '"'
+    if kl not in ("", "0", "1"):
+        oz += ' data-kl="' + e(kl + (" " + str(birim) if birim and birim != "adet" else "")) + '"'
+    return oz
 
 
 # ---- Veriye göre kademe (sahip, 6 Aralık 2026: "2 tane veriye sahipse yarı olabilir, daha fazlaysa tam genişlik; orta
@@ -4167,7 +4177,7 @@ def table_html(fam, seg, units, R):
         if u.get("sar"):
             rc = (rc + " r2").strip()     # T3: etiket iki satıra sarar
         st = (' style="height:' + fmt_mm(u["h"]) + '"') if u.get("sar") and u["h"] > u.get("h_ilk", u["h"]) + 0.01 else ""
-        body.append('<tr' + dv(vk) + (' class="' + rc + '"' if rc else "") + st + '>' + tds + '</tr>')
+        body.append('<tr' + dv(vk, r) + (' class="' + rc + '"' if rc else "") + st + '>' + tds + '</tr>')
     return ('<table class="lt"><colgroup>' + colgroup(cols, photo.col_w if has_img else 0) + '</colgroup>' + thead(cols, has_img) +
             '<tbody>' + "".join(body) + '</tbody></table>')
 
@@ -4240,7 +4250,7 @@ def matrix_html(fam, seg, units, R):
                 tds += '<td class="mc"></td>'
             else:
                 inner = e(r["sku"]) if r.get("sku") else '<i class="sq"></i>'
-                tds += '<td class="mc"' + dv(fam.ctx.varyant(r)) + '><a href="' + e(fam.href(r)) + '">' + inner + '</a></td>'
+                tds += '<td class="mc"' + dv(fam.ctx.varyant(r), r) + '><a href="' + e(fam.href(r)) + '">' + inner + '</a></td>'
         rc = ("r8" if u["h"] > ROW_H + 0.01 else "") + (" z" if bayrak("v3") and len(body) % 2 == 1 else "")
         body.append('<tr' + (' class="' + rc.strip() + '"' if rc.strip() else "") + '>' + tds + '</tr>')
     return '<table class="lt lt--mx"><colgroup>' + cg + '</colgroup>' + th + '<tbody>' + "".join(body) + '</tbody></table>'
@@ -4326,19 +4336,19 @@ def single_block(b, R):
                      '<div class="sxt"><div class="sxa"><a class="sxn" href="' + e(href) + '">' + e(fam.title) + '</a><a class="ar" href="' +
                      e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a>' + fy + '</div>' +
                      (props_line(fam.single_bits) if fam.single_bits else "") + '</div></div>')
-            return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk))
+            return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk, r))
         inner = ('<div class="sx sx--t' + (" vr" if vr else "") + '">' +
                  R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(SXI, SXI), handle=r.get("handle")) +
                  '<div class="sxt"><div class="sxa"><a class="sxn" href="' + e(href) + '">' + e(fam.title) + '</a><a class="ar" href="' +
                  e(href) + '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a>' + marka + fy + '</div>' +
                  (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' +
                  qr(fam.qr, fam.qr_label, "qr--c") + '</div>')
-        return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk))
+        return blk("fam fam--s fam--t", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk, r))
     inner = ('<div class="sx">' + R.img.tag(fam.single_img, ROW_IMG_W, "sxi", mm=(13, 13), handle=r.get("handle")) +
              '<div class="sxt"><div class="fh"><h3><a href="' + e(href) + '">' + e(fam.title) + '</a> <a class="ar" href="' + e(href) +
              '" aria-label="' + e(fam.qr_label) + '">' + OK_SVG + '</a></h3><span class="br">' + e(fam.brand) + '</span>' + fy + '</div>' +
              (props_line(fam.single_bits) if fam.single_bits else "") + '</div>' + qr(fam.qr, fam.qr_label, "qr--c") + '</div>')
-    return blk("fam fam--s", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk))
+    return blk("fam fam--s", b["gap"], b["h"], inner, ' id="' + fam.anchor + '"' + aile_attr(fam) + dv(vk, r))
 
 
 def hero_block(b, R):
@@ -4443,7 +4453,7 @@ def fallback_block(b):
             ctx = getattr(fam, "ctx", None)
             vks = [ctx.varyant(r) if ctx is not None else None for r in rows]
             inner = '<table class="lt"><tbody>' + "".join(
-                '<tr' + dv(vk) + '><td class="sk c1">' + e(r.get("sku") or DASH) + '</td><td class="nm"><a href="' + e(with_utm(r.get("url") or SITE, "pdf")) +
+                '<tr' + dv(vk, r) + '><td class="sk c1">' + e(r.get("sku") or DASH) + '</td><td class="nm"><a href="' + e(with_utm(r.get("url") or SITE, "pdf")) +
                 '">' + e(label_of(r) or DASH) + '</a></td>' + ('<td class="fy"' + dv(vk) + '></td>' if fiyatli() else "") + sepet_hucresi(vk) + '</tr>'
                 for r, vk in zip(rows, vks)) + '</tbody></table>'
             cls = "tb"
@@ -4969,7 +4979,7 @@ def how_serit(ex, R):
             t = re.sub(r'(<th class="nm[^"]*">)', r'\1<b class="mk">2</b> ', t, count=1)
             t = re.sub(r'(<th class="(?:n|tx)">)', r'\1<b class="mk">3</b> ', t, count=1)
             tbl = tbl.replace(th.group(0), t)
-        tbl = re.sub(r'(<tr(?: data-v="[0-9]+")? class="[^"]*\bvr\b[^"]*"><td class="[^"]*\bim\b[^"]*">)', r'\1<b class="mk mk--vr">4</b>', tbl, count=1)
+        tbl = re.sub(r'(<tr(?: data-(?:v|pk|kl)="[^"]*")* class="[^"]*\bvr\b[^"]*"><td class="[^"]*\bim\b[^"]*">)', r'\1<b class="mk mk--vr">4</b>', tbl, count=1)
         fam_ad = '<p class="hs-f">' + e(fam.title) + '</p>'
     lg = "".join('<li><b class="mk">' + a + '</b><div><strong>' + e(b_) + '</strong> ' +
                  e(c) + '</div></li>' for a, b_, c in HOW_S_LEGEND)
@@ -5030,7 +5040,7 @@ def how_to_read(ctx, R, fams):
         if fiyatli():
             cells.append('<td class="fy"' + dv(vk) + '></td>')
         cells.append('<td class="go"><a href="' + e(href) + '" aria-label="Mağazada gör">' + OK_SVG + '</a></td>' + sepet_hucresi(vk))
-        trs += ('<tr' + dv(vk) + ' class="z">' if bayrak("v3") and "<tr" in trs else '<tr' + dv(vk) + '>') + "".join(cells) + '</tr>'
+        trs += ('<tr' + dv(vk, r) + ' class="z">' if bayrak("v3") and "<tr" in trs else '<tr' + dv(vk, r) + '>') + "".join(cells) + '</tr>'
     tbl = '<table class="lt lt--ex"><colgroup>' + cg + '</colgroup><thead><tr>' + "".join(hdr) + '</tr></thead><tbody>' + trs + '</tbody></table>'
     img = ex.head_imgs[0] if ex.head_imgs else (ex.f.get("gorsel"))
     head = ('<div class="fx fx--img"><div class="fh"><h3>' + e(ex.title) + '</h3><span class="br">' + e(ex.brand) + '</span></div>'
@@ -5593,6 +5603,7 @@ def css():
 .lt--mx .th2a th,.lt--mx .th2b th{height:@TH2_HALF@}
 .lt--mx .th2a th.mt{text-align:center;color:#111;border-bottom:.2mm solid #c9c9c4;padding-bottom:.5mm}
 .lt--mx th.mc,.lt--mx td.mc{text-align:center}
+.lt--mx th.mc,.lt--mx th.mt{text-transform:none}   /* seçenek adı mağazadaki yazımıyla ("Single Wall") */
 .lt--mx td.nm{font-weight:600}
 .lt--mx td.mc a{display:block;font-weight:500}
 .lt--mx .sq{display:inline-block;width:1.8mm;height:1.8mm;background:var(--imle,var(--bolum));vertical-align:middle}
