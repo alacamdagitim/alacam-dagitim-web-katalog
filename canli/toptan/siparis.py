@@ -15,8 +15,10 @@ from canli.toptan.koruma import Hata
 from canli.toptan.magaza import gid
 from canli.toptan.ortak import Belirsiz
 
-_kayitlar = {}            # talep -> {durum: suruyor|olustu|belirsiz, musteri, ad, zaman}
+_kayitlar = {}            # talep -> {durum: suruyor|olustu|belirsiz, musteri, ad, zaman[, ikinci]}
 _kilit = threading.Lock()
+_simdi = time.time
+SURUYOR_OMRU = 60         # sn (işlev 30 sn): bundan eski "suruyor" yarıda kesilmiş istektir, sonucu belirsiz sayılır
 BELIRSIZ_ILETI = ("Siparişin Shopify'a ulaşıp ulaşmadığı doğrulanamadı. Yeniden göndermeyin; birkaç dakika sonra "
                   "aynı talep koduyla durumunu sorun ya da talep kodunu bize iletin.")
 
@@ -83,18 +85,37 @@ def _kaydet(talep, **alan):
             for t in [t for t, r in _kayitlar.items() if r["durum"] != "suruyor"][:2500]:
                 del _kayitlar[t]
         r = _kayitlar.setdefault(talep, {})
-        r.update(alan, zaman=time.time())
+        r.update(alan, zaman=_simdi())
 
 
-def _yokla(arka, talep, musteri):
-    """Shopify'da bu talep kodlu taslak var mı? -> ad | None. Başka müşterinin koduysa 400."""
+def _oku(talep):
+    """Süreç içi kaydın kopyası ({}: yok)."""
+    with _kilit:
+        r = dict(_kayitlar.get(talep) or {})
+    if r.get("durum") == "suruyor" and _simdi() - r["zaman"] > SURUYOR_OMRU:
+        r["durum"] = "belirsiz"
+    return r
+
+
+def _sor(arka, talep, musteri):
+    """Shopify'da bu talep kodlu taslak var mı? -> (okunabildi mi, ad | None). Başka müşterinin koduysa 400."""
     try:
         t = arka.taslak_bul("talep-%s" % talep, talep, musteri)
     except ShopifyHatasi:
-        return None
+        return False, None
     if t and not t.get("sahip"):
         raise Hata(400, "gecersiz", "Bu talep kodu kullanılmış. Sayfayı yenileyip yeniden deneyin.")
-    return t["ad"] if t else None
+    return True, t["ad"] if t else None
+
+
+def _once_sor(arka, talep, musteri):
+    """Oluşturmadan önceki yineleme denetimi -> ad | None (yok). Okunamazsa HİÇBİR ŞEY gönderilmez (503): taslak başka bir
+    örnekte oluşmuş olabilir, "yok" sayılamaz."""
+    okundu, ad = _sor(arka, talep, musteri)
+    if not okundu:
+        raise Hata(503, "shopify_yok", "Shopify'a şu anda ulaşılamıyor; siparişiniz gönderilmedi. Biraz sonra yeniden deneyin.",
+                   bekle=10)
+    return ad
 
 
 def _denetim(kalemler, ham):
@@ -120,8 +141,7 @@ def siparis(arka, ot, konum, govde, sinir=lambda: None):
         raise Hata(400, "gecersiz", "Not en çok 500 karakter olabilir.") from None
     sinir()
     musteri = str(ot["c"])
-    with _kilit:
-        r = dict(_kayitlar.get(talep) or {})
+    r = _oku(talep)
     if r:
         if r.get("musteri") != musteri:
             raise Hata(400, "gecersiz", "Bu talep kodu kullanılmış. Sayfayı yenileyip yeniden deneyin.")
@@ -129,12 +149,12 @@ def siparis(arka, ot, konum, govde, sinir=lambda: None):
             return _olustu(talep, r["ad"])
         if r["durum"] == "suruyor":
             raise Hata(429, "suruyor", "Sipariş gönderiliyor, lütfen bekleyin.", bekle=3)
-        ad = _yokla(arka, talep, musteri)                   # belirsiz: yalnız sorulur, asla yeniden oluşturulmaz
+        ad = _sor(arka, talep, musteri)[1]                  # belirsiz: yalnız sorulur, asla yeniden oluşturulmaz
         if ad:
             _kaydet(talep, durum="olustu", musteri=musteri, ad=ad)
             return _olustu(talep, ad)
         return 409, {"kod": "sonuc_belirsiz", "ileti": BELIRSIZ_ILETI, "talep": talep}
-    ad = _yokla(arka, talep, musteri)                       # başka bir örnekte oluşturulmuş olabilir
+    ad = _once_sor(arka, talep, musteri)                    # başka bir örnekte oluşturulmuş olabilir
     if ad:
         _kaydet(talep, durum="olustu", musteri=musteri, ad=ad)
         return _olustu(talep, ad)
@@ -152,7 +172,7 @@ def siparis(arka, ot, konum, govde, sinir=lambda: None):
     with _kilit:
         if talep in _kayitlar:                              # aynı anda iki istek: ikincisi beklesin
             raise Hata(429, "suruyor", "Sipariş gönderiliyor, lütfen bekleyin.", bekle=3)
-        _kayitlar[talep] = {"durum": "suruyor", "musteri": musteri, "zaman": time.time()}
+        _kayitlar[talep] = {"durum": "suruyor", "musteri": musteri, "zaman": _simdi()}
     try:
         t = arka.taslak_olustur(girdi(ot, kalemler, talep, not_))
     except Belirsiz:
