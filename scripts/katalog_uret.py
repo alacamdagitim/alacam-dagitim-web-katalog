@@ -5768,7 +5768,7 @@ def css():
 .or-m h3{font-weight:600;font-size:3mm}
 .or-m ul{list-style:none;margin:2mm 0 0;padding:0;columns:5;column-gap:4mm;font-size:2.3mm;line-height:1.6;color:#111}
 .or-m li{break-inside:avoid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.or-band{position:absolute;left:0;right:0;bottom:0;height:100mm;background:var(--yellow);clip-path:polygon(0 50%, 100% 0, 100% 100%, 0 100%);overflow:hidden}
+.or-band{position:absolute;left:0;right:0;bottom:0;height:95mm;background:var(--yellow);clip-path:polygon(0 50%, 100% 0, 100% 100%, 0 100%);overflow:hidden}
 .lg--back{position:absolute;left:16mm;bottom:30mm;height:13.5mm;width:60mm}
 .or-band p{position:absolute;left:16mm;bottom:19mm;margin:0;font-family:var(--fh);font-weight:600;font-size:4.6mm;letter-spacing:-.01em}
 .or-band .or-sm{position:absolute;left:16mm;bottom:12mm;font-size:2.3mm}
