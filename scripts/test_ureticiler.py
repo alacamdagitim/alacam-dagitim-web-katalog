@@ -9,14 +9,14 @@ verisinden kurulan yapılarla (yeni / kaybolan tür, 150 tür, 400 satırlı tü
 yapılarla çağrılır. Beklenen: hiçbir durumda istisna yok, sayfa sayısı geçerli (kapak + içindekiler + her harf bandı için
 açılış + marka dizini + sipariş sayfası en az), her A4 sayfa sözleşmedeki kabı taşır, içindekiler bütün türleri ve marka
 dizini bütün tür × marka çiftlerini sayfa numarasıyla verir, hiçbir satır kaybolmaz, dosya yazılmaz.
-Dokuz tasarım teması (atmosfer, secki, satir, urunkarti, yatay, canli, klasik, vitrin, gorsel) gerçek ve değiştirilmiş veriyle, Seçki ayrıca her kapak (sade, serit,
-kartlar) × her palet (sakin, gecis, marka, canli) ile aynı kontrollerden geçer. Ayrıca: üretilen
+Kullanılan tasarım (atmosfer) bütün vakalarla, fiyatlı düzeni (?f=1) TEMA_VAKALARI ile sınanır; yalnız ?tema= ile açılan
+eski temalar gerçek veriyle birer kez aynı kontrollerden geçer, Seçki'nin kapak × palet bileşimleri ayrıca üretilir. Ayrıca: üretilen
 HTML/CSS/JS ile site/ altındaki statik dosyalarda ok karakteri (U+2190–U+21FF, U+2B00–U+2BFF; telefonlarda emoji olur) yoktur,
 kalabalık aileler (SATIR_ESIK ve üstü) satır olarak çizilir, iletişim bilgileri kapakta, her içerik sayfasının altında, bant
-açılışlarında ve sipariş sayfasındadır. Atmosfer v2: kart yok, dar kolon kuralı (her dar aile 110 mm'ye kesilmeden sığar, blokları dar
-çizilir, şartnamedeki örnekler), vurgu paneli yerleşimi (dar bölgenin içinde, bölgede en çok iki panel), her ürün bir kez öne çıkar
-(kapak ve kenar görseli hariç), aynı veriyle iki üretim bayt bayt aynı.
-    python3 -I scripts/test_ureticiler.py --tarayici    her tema × (gerçek, değiştirilmiş veri) headless Chrome'da: 0 taşma
+açılışlarında ve sipariş sayfasındadır. Atmosfer: kart yok, veriye göre üç kademe
+(iki sütunlu akış, görsel + tablo, tam genişlik), bant sonları dengeli, aynı veriyle iki üretim bayt bayt aynı.
+    python3 -I scripts/test_ureticiler.py --tarayici    ayrıca headless Chrome'da: 0 taşma, 0 kesik yazı (atmosfer ve
+                                                        fiyatlı düzeni üç veriyle, eski temalar gerçek veriyle)
 Python 3.9, yalnızca standart kütüphane.
 """
 import html as html_mod
@@ -278,8 +278,8 @@ def satir_sayisi(y):
 
 
 def tasarim_parca(tema):
-    """'secki|serit|gecis' -> ('secki', 'serit', 'gecis'); düz tema adı -> (ad, None, None)."""
-    p = (tema or "").split("|") if tema else []
+    """'secki|serit|gecis' -> ('secki', 'serit', 'gecis'); düz tema adı -> (ad, None, None). Sondaki '+fiyat' (fiyatlı düzen) atılır."""
+    p = (tema or "").replace("+fiyat", "").split("|") if tema else []
     p += [None] * (3 - len(p))
     return p[0] or None, p[1] or None, p[2] or None
 
@@ -287,7 +287,7 @@ def tasarim_parca(tema):
 def kontrol_kitap(ad, y, urunler, out, tema=None):
     t0 = time.time()
     tm, kp, rn = tasarim_parca(tema)
-    r = ku.kitap_uret(y, urunler, gorsel="cdn", tema=tm, kapak=kp, renk=rn)
+    r = ku.kitap_uret(y, urunler, gorsel="cdn", tema=tm, kapak=kp, renk=rn, fiyat=(tema or "").endswith("+fiyat"))
     if tema:
         ad = ad + " [" + tema + "]"
     dt = time.time() - t0
@@ -355,7 +355,7 @@ def kontrol_kitap(ad, y, urunler, out, tema=None):
         hatalar.append("cdn kipinde CDN dışı görsel adresi")
     if "alacamdagitim.com/cdn" in r["html"]:
         hatalar.append("mağaza alan adından görsel")
-    placed = yerlesen_satir(y, urunler)
+    placed = yerlesen_satir(y, urunler, tema)
     if placed != n_rows:
         hatalar.append("yerleşen satır %d != %d" % (placed, n_rows))
     yedek = r["html"].count(" yedek\"")
@@ -364,16 +364,17 @@ def kontrol_kitap(ad, y, urunler, out, tema=None):
     out.append((ad, "kitap", n, round(dt, 2), "%d/%d" % (placed, n_rows) + (" y%d" % yedek if yedek else ""), hatalar))
 
 
-def yerlesen_satir(y, urunler):
-    """Sayfalara yerleşen benzersiz satır sayısı (tablo, iki sütun, matris, vitrin, tek satır)."""
+def yerlesen_satir(y, urunler, tema=None):
+    """Tasarımın kendi ölçüleriyle sayfalara yerleşen benzersiz satır sayısı (tablo, iki sütun, matris, vitrin, tek satır)."""
     ctx = ku.Ctx(ku.temiz_yapi(y), ku.temiz_urunler(urunler))
-    try:
-        pages, _si, _st, _f = ku.paginate(ctx)
-    except Exception:
-        pages, _si, _st, _f = ku.paginate(ctx, plain=True)
+    with ku.tema_baglami(*tasarim_parca(tema), fiyat=(tema or "").endswith("+fiyat")):
+        try:
+            pages, _si, _st, _f = ku.paginate(ctx)
+        except Exception:
+            pages, _si, _st, _f = ku.paginate(ctx, plain=True)
     seen = set()
     for p in pages:
-        for b in p.get("blocks", []):
+        for b in ku.acik_bloklar(p.get("blocks")):
             fam = b.get("fam")
             if b["type"] == "head" and fam.layout == "single":
                 seen.add(id(fam.rows[0]))
@@ -394,7 +395,7 @@ def yerlesen_satir(y, urunler):
 def kontrol_site(ad, y, urunler, out, tema=None):
     t0 = time.time()
     tm, _kp, rn = tasarim_parca(tema)
-    r = wu.site_uret(y, urunler, tema=tm, renk=rn)
+    r = wu.site_uret(y, urunler, tema=tm, renk=rn, fiyat=(tema or "").endswith("+fiyat"))
     if tema:
         ad = ad + " [" + tema + "]"
     dt = time.time() - t0
@@ -464,7 +465,7 @@ def suzgec_hatalari(r, t):
     return h
 
 
-# her tema bu vakalarla da sınanır (varsayılan tema bütün vakalarla)
+# fiyatlı düzen bu vakalarla da sınanır (herkese açık düzen bütün vakalarla)
 TEMA_VAKALARI = ("gerçek yapı", "yeni tür", "150 tür", "400 satırlı tür", "400 satırlı aile", "None alanlar", "çok uzun metin",
                  "yanlış türler", "türü/markası boş ürün")
 OK_RE = re.compile("[\u2190-\u21ff\u2b00-\u2bff]")
@@ -614,8 +615,7 @@ def ek_kontroller(out):
     out.append(("oklar · satırlar · iletişim · kapak · renk", "ek", len(ku.TEMA_SIRASI), round(time.time() - t0, 2), "-", hatalar))
 
 
-# Atmosfer v2 (oneriler/atmosfer-v2-sartname.md): dar kolon kuralı, her ürün bir kez öne çıkar, belirlenimlilik; v3 (atmosfer-v3-sartname.md):
-# vurgu paneli kademeleri (45 / 70 / 104 / 180), sayfada en çok iki panel, her satırda kare görsel, rowspan yok, marka etiketi yok, QR eşiği,
+# Atmosfer (oneriler/atmosfer-v2-sartname.md, atmosfer-v3-sartname.md): belirlenimlilik, veriye göre kademe, her satırda kare görsel, rowspan yok, marka etiketi yok, QR eşiği,
 # tür başlığı biçimleri (F / B / C), sarı kapak, üçlü palet, sayfa tavanı
 # Veriye göre kademe (sahip, 6 Aralık 2026): (aile adı başı, beklenen kademe, düzen). Kademeyi kural seçer (tablonun istediği genişlik);
 # bu örnekler kuralın bilinen sonuçlarıdır, veri değişip aile kaybolursa atlanır.
@@ -631,7 +631,7 @@ def atmosfer_v2_kontrolleri(out):
     t0 = time.time()
     r1 = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer")
     r2 = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer")
-    if r1["html"] != r2["html"] or r1.get("vurgu") != r2.get("vurgu"):
+    if r1["html"] != r2["html"]:
         hatalar.append("belirlenimlilik: aynı veriyle iki üretim farklı")
     h = r1["html"]
     if (r1.get("kapak"), r1.get("renk")) != ("sade", "uclu"):
@@ -639,10 +639,10 @@ def atmosfer_v2_kontrolleri(out):
     if r1["sayfa_sayisi"] > V3_SAYFA_TAVANI:
         hatalar.append("sayfa %d > %d" % (r1["sayfa_sayisi"], V3_SAYFA_TAVANI))
     # 1. kart yok; aile başında görsel yok; tek ürün satırı 14 mm; v3: rowspan, marka etiketi, kenar görseli yok
-    for k in ("vc--k", 'class="vg"', "fims", "tub--k", "rowspan", 'class="br"', "kk1", "vp-m", "vp-e"):
+    for k in ("vc--k", 'class="vg"', "fims", "tub--k", "rowspan", 'class="br"'):
         if k in h:
             hatalar.append("atmosfer HTML'inde olmamalı: " + k)
-    for m in re.finditer(r'<div class="blk (?:dar )?fam fam--s fam--t"[^>]*data-h="([\d.]+)"', h):
+    for m in re.finditer(r'<div class="blk fam fam--s fam--t"[^>]*data-h="([\d.]+)"', h):
         if abs(float(m.group(1)) - 14.0) > 0.01:
             hatalar.append("tek ürün satırı %s mm" % m.group(1))
             break
@@ -653,11 +653,11 @@ def atmosfer_v2_kontrolleri(out):
     if "pg--cover-s" not in kap or "cvs-a" not in kap or kap.count("<li ") != len(r1.get("bantlar") or []) or "<img class=\"ph" in kap:
         hatalar.append("kapak: sarı A kapağı değil")
     # sahip (4 Aralık): ürün görselleri zemin örneklemesi için CORS'lu ve işaretli; zebra sınıfı
-    for m in re.finditer(r'<img class="ph foto (timg|tb3-ki|vpi|sxi|tfi|ogi)"([^>]*)>', h):
+    for m in re.finditer(r'<img class="ph foto (timg|tb3-ki|sxi|tfi|ogi)"([^>]*)>', h):
         if 'crossorigin="anonymous" data-zm=""' not in m.group(2):
             hatalar.append("zemin işareti yok: " + m.group(1))
             break
-    if 'data-zm' in re.sub(r'<img class="ph foto (?:timg|tb3-ki|vpi|sxi|tfi|ogi)"[^>]*>', "", h):
+    if 'data-zm' in re.sub(r'<img class="ph foto (?:timg|tb3-ki|sxi|tfi|ogi)"[^>]*>', "", h):
         hatalar.append("data-zm ürün görseli dışında")
     if ' z"' not in h and 'class="z"' not in h:
         hatalar.append("zebra satırı yok")
@@ -669,10 +669,8 @@ def atmosfer_v2_kontrolleri(out):
     # çizgiler (sahip, 4 Aralık: v2'nin yatay çizgileri ölçülü): aile adının üstünde 0,25 mm çizgi (2,75 mm ara), üst şeritte 0,2 mm kıl
     # (4 mm boşluk), devam başlığından sonra 0,2 mm kıl; ölçüler tema tablosunda. Her aile başı (tam, küçük, tek ürün, föy) çizgiyle
     # başlar; devam başında ve alt grupta çizgi yok; başka temada yok
-    # veriye göre kademe (sahip, 6 Aralık): dar kolon ve sağ panel yok; az verili aileler iki sütunlu akışta, orta verili ailede solda
+    # veriye göre kademe (sahip, 6 Aralık): az verili aileler iki sütunlu akışta, orta verili ailede solda
     # büyük görsel + tablo. Künyesiz ürün görseli yok (sahip, 5 Aralık: "boşlukta süzülüyor"): her büyük görselin altında ad yazar
-    if 'class="blk dar ' in h or '<div class="vz dek"' in h:
-        hatalar.append("kademede dar blok ya da sağ panel olmamalı")
     n_og, n_ogad = h.count('<figure class="og">'), h.count('class="og-ad"')
     if not n_og or n_og != n_ogad:
         hatalar.append("orta kademe görseli: %d görsel, %d künye" % (n_og, n_ogad))
@@ -682,7 +680,7 @@ def atmosfer_v2_kontrolleri(out):
     for k, v in (("FAM_KURAL", 0.25), ("FAM_KURAL_ARA", 2.75), ("RH_KIL", 0.2), ("RH_KIL_ARA", 4.0), ("DEVAM_KIL", 0.2)):
         if olc.get(k) != v:
             hatalar.append("çizgi ölçüsü %s %r (beklenen %r)" % (k, olc.get(k), v))
-    bas = re.findall(r'<div class="blk (?:dar )?(fam(?: fam--[a-z]+)*|tf)"[^>]*>(<i class="fk"|<div class="fh"><h3 class="fh-d">.*?</div>)?', h)
+    bas = re.findall(r'<div class="blk (fam(?: fam--[a-z]+)*|tf)"[^>]*>(<i class="fk"|<div class="fh"><h3 class="fh-d">.*?</div>)?', h)
     if not bas:
         hatalar.append("aile başı bulunamadı")
     for cls, ic in bas:
@@ -693,7 +691,7 @@ def atmosfer_v2_kontrolleri(out):
         if devam and ('class="dk"' not in ic or 'class="fk"' in ic):
             hatalar.append("devam başlığı kılı yok ya da aile çizgisi var")
             break
-    if h.count('class="fk"') != sum(1 for c, _i in bas if "fam--d" not in c) + h.count('class="how-l fam"'):
+    if h.count('class="fk"') != sum(1 for c, _i in bas if "fam--d" not in c):
         hatalar.append("aile çizgisi sayısı başlarla eşit değil (%d)" % h.count('class="fk"'))
     if re.search(r'<tr class="sg[^"]*">(?:(?!</tr>).)*class="fk"', h):
         hatalar.append("alt grup satırında aile çizgisi")
@@ -715,8 +713,6 @@ def atmosfer_v2_kontrolleri(out):
         say_k = {"yarim": 0, "orta": 0, "tam": 0}
         for f in fams:
             say_k[f.kademe] = say_k.get(f.kademe, 0) + 1
-            if f.dar:
-                hatalar.append("kademede dar aile: " + f.title)
             olcu = f.kademe_need
             if f.kademe == "yarim" and not (olcu is not None and olcu <= ku.YARIM_W + 1e-6 and f.layout in ("liste", "satir", "single")):
                 hatalar.append("yarım kademe ölçüsü: %s (%s mm)" % (f.title, olcu))
@@ -787,22 +783,11 @@ def atmosfer_v2_kontrolleri(out):
                     bicim[b["fam"].sec["no"]] = (ku.TUR_H if b["h"] >= ku.TUR_H - 0.01 else ku.TUR_H_B if b["h"] >= ku.TUR_H_B - 0.01 else ku.TUR_H_C)
         if any(v not in (ku.TUR_H, ku.TUR_H_B, ku.TUR_H_C) for v in bicim.values()):
             hatalar.append("tür başlığı biçimi dışı yükseklik")
-    v = r1.get("vurgu") or []
-    pan = [x for x in v if x["tur"] in ("urun", "foto")]
-    if pan:
-        hatalar.append("kademede sağ panel kaydı olmamalı: %d" % len(pan))
     n_tur_qr = h.count('class="tb3-qr"')
     if n_tur_qr != sum(1 for x in bicim.values() if x >= ku.TUR_H_B - 0.01) or h.count('<a class="qr qr--k"') != n_qr:
         hatalar.append("QR sayısı: tür %d, aile %d" % (n_tur_qr, h.count('<a class="qr qr--k"')))
-    # 4. her ürün katalogda bir kez öne çıkar; kapakta kullanılan ürün öne çıkmaz
-    hd = [x["handle"] for x in pan if x["tur"] == "urun"]
-    if len(hd) != len(set(hd)):
-        hatalar.append("aynı ürün iki kez öne çıktı")
+    # 4. önceki kapaklar
     rr = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer", kapak="raf")
-    with ku.tema_baglami("atmosfer", "raf"):
-        raf = {x[1] for x in ku.raf_gorselleri(ctx, [])}
-    if raf & {x["handle"] for x in rr.get("vurgu") or [] if x["tur"] == "urun"}:
-        hatalar.append("raf kapağındaki ürün öne çıktı")
     rc = ku.kitap_uret(YAPI, URUNLER, gorsel="cdn", tema="atmosfer", kapak="cerceve")
     if 'class="cvr-k"' not in rr["html"] or 'class="cvc-f' not in rc["html"]:
         hatalar.append("önceki kapaklar: çerçeve fotoğrafı ya da raf kutuları yok")
@@ -814,16 +799,14 @@ def atmosfer_v2_kontrolleri(out):
                 r1["sayfa_sayisi"], round(time.time() - t0, 2), "%d görsel" % n_og, hatalar))
 
 
-# tarayıcıda: her tema (kendi seçimiyle) üç veriyle; Seçki × kapak × palet gerçek veriyle
-TARAYICI_TASARIMLARI = (list(ku.TEMA_SIRASI) + ["secki|%s|%s" % (k, r) for k in ku.KAPAK_SECENEK for r in ku.PALET_SECENEK] +
-                        ["%s|sade|sakin" % t for t in ku.RUBIKAP_TEMALARI] + ["atmosfer|atmosfer|sakin", "atmosfer|raf|marka", "atmosfer|cerceve|sakin", "secki|atmosfer|sakin", "yatay|serit|marka", "yatay|kartlar|marka",
-                                                                             "urunkarti|serit|marka", "satir|kartlar|sakin"] +
-                        # fiyatlı düzen (?f=1): fiyat sütunu ve fiyat yeri ile de taşma yok
-                        ["atmosfer+fiyat", "klasik+fiyat"])
+# tarayıcıda: kullanılan tasarım, fiyatlı düzeni (?f=1: fiyat ve sepet sütunları) üç veriyle; eski temalar ve önceki kapaklar gerçek veriyle
+TAM_TASARIM = (ku.varsayilan_tema(), ku.varsayilan_tema() + "+fiyat")
+TARAYICI_TASARIMLARI = (list(TAM_TASARIM) + [t for t in ku.TEMA_SIRASI if t not in TAM_TASARIM] +
+                        ["secki|%s|marka" % k for k in ku.KAPAK_SECENEK] + ["atmosfer|atmosfer|sakin", "atmosfer|raf|marka", "atmosfer|cerceve|sakin"])
 
 
 def tarayici_denetimi(out):
-    """Her tema × (gerçek veri, değiştirilmiş veri) headless Chrome'da çizilir; sayfa denetimi (katalog_uret.JS) 0 taşma vermeli."""
+    """TARAYICI_TASARIMLARI headless Chrome'da çizilir (TAM_TASARIM değiştirilmiş verilerle de); sayfa denetimi (katalog_uret.JS) 0 taşma vermeli."""
     import functools
     import html as H
     import shutil
@@ -852,9 +835,9 @@ def tarayici_denetimi(out):
         veriler.append((ad, y, ur))
     try:
         for tema in TARAYICI_TASARIMLARI:
-            for vad, y, ur in (veriler if "|" not in tema else veriler[:1]):
+            for vad, y, ur in (veriler if tema in TAM_TASARIM else veriler[:1]):
                 t0 = time.time()
-                tm, kp, rn = tasarim_parca(tema.replace("+fiyat", ""))
+                tm, kp, rn = tasarim_parca(tema)
                 r = ku.kitap_uret(y, ur, gorsel="cdn", tema=tm, kapak=kp, renk=rn, fiyat=tema.endswith("+fiyat"))
                 doc = ('<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>' + r["css"] + ku.CSS_BELGE + '</style></head><body>' +
                        r["html"] + '<script src="/qrcode.min.js"></script><script src="/zemin.js"></script><script>' + ku.JS + '</script></body></html>')
@@ -873,7 +856,7 @@ def tarayici_denetimi(out):
                     if d["pages"] != r["sayfa_sayisi"]:
                         hatalar.append("sayfa %d != %d" % (d["pages"], r["sayfa_sayisi"]))
                     # footerOverlap (T6): içindekiler / nasıl okunur / marka dizini sayfasında alt bilgiyle kesişen öğe
-                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "darEllipsis", "footerOverlap", "birlesikKesik"):
+                    for k in ("overflow", "blockOverflow", "wideTables", "heightMismatch", "openerOverlap", "footerOverlap", "birlesikKesik"):
                         if d.get(k):
                             hatalar.append("%s %d: %s" % (k, len(d[k]), json.dumps(d[k][0], ensure_ascii=False)[:160]))
                     if tm == "atmosfer":
@@ -881,7 +864,7 @@ def tarayici_denetimi(out):
                         if not v3:
                             hatalar.append("v3 denetimi yok")
                         else:
-                            for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "merkez", "zemin", "isaret", "zebra", "cizgi"):
+                            for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "zemin", "isaret", "zebra", "cizgi"):
                                 if v3[k]:
                                     hatalar.append("v3 %s %d: %s" % (k, len(v3[k]), json.dumps(v3[k][0], ensure_ascii=False)[:160]))
                             # harf altı / üstü kesilen yazı (dikeyKesik): yazı tipinin gerçek mürekkebi kesen kutunun içinde
@@ -1465,7 +1448,7 @@ def fiyat_duzeni_testi(out):
             for _cls, _son, satirlar in _lt_tablolari(h):
                 eksik += sum(1 for a, _b in satirlar if "data-v=" not in a and 'class="mc"' not in _b)
             eksik += len(re.findall(r'<td class="mc"><a', h))
-            eksik += len(re.findall(r'<(?:div class="blk (?:dar )?fam fam--s|article class="fm fm--s")(?:(?!data-v=)[^>])*>', h))
+            eksik += len(re.findall(r'<(?:div class="blk fam fam--s|article class="fm fm--s")(?:(?!data-v=)[^>])*>', h))
             gorulen = set(re.findall(r' data-v="([0-9]+)"', h))
             if eksik:
                 hatalar.append("%s · %s: data-v taşımayan sipariş öğesi %d" % (ad, gorunum, eksik))
@@ -1503,7 +1486,7 @@ def fiyat_duzeni_testi(out):
                     elif (se.group(1).count("<button") != (1 if v else 0) or (v and not se.group(1).startswith(beklenen))
                           or "se-b" in se.group(1) and not v):
                         hatalar.append("%s · %s: td.se içeriği satırın kimliğine uymuyor (data-v %s): %s" % (ad, yer, bool(v), se.group(1)[:80]))
-            tek = len(re.findall(r'<(?:div class="blk (?:dar )?fam fam--s|article class="fm fm--s")', h))
+            tek = len(re.findall(r'<(?:div class="blk fam fam--s|article class="fm fm--s")', h))
             tek_fy = len(re.findall(r'<span class="fy"(?: data-v="[0-9]+")?></span>', h))
             if tek != tek_fy:
                 hatalar.append("%s · %s: tek ürün satırı %d, fiyat yeri %d" % (ad, yer, tek, tek_fy))
@@ -1585,9 +1568,9 @@ def main():
         y = yf()
         if ur is None and isinstance(y, tuple):
             y, ur = y
-        temalar = [None] + ([t for t in ku.TEMA_SIRASI if t != ku.varsayilan_tema()] if ad in TEMA_VAKALARI else [])
-        if ad in ("gerçek yapı", "150 tür", "türü/markası boş ürün"):
-            temalar += ["secki|serit|gecis", "secki|kartlar|marka", "canli|sade|sakin", "klasik|serit|canli"]
+        temalar = [None] + ([ku.varsayilan_tema() + "+fiyat"] if ad in TEMA_VAKALARI else [])
+        if ad == "gerçek yapı":         # eski temalar: yalnız ?tema= ile açılır, gerçek veriyle birer kez
+            temalar += [t for t in ku.TEMA_SIRASI if t != ku.varsayilan_tema()] + ["secki|serit|gecis", "secki|kartlar|marka"]
         for tema in temalar:
             for fn in (kontrol_kitap, kontrol_site):
                 try:
