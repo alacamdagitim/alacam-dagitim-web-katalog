@@ -239,7 +239,7 @@ def clip(s, n):
 
 
 # ==========================================================================
-# Bölüm renkleri (CANLI-MIMARI.md tablosu) ve kontrast
+# Bölüm renkleri ve kontrast
 # ==========================================================================
 INK, WHITE, YELLOW = "#111111", "#FFFFFF", "#FEC61F"
 

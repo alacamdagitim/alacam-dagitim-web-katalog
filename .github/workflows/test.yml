@@ -1,6 +1,6 @@
 # Dört test takımı: main'e her push'ta ve her çekme isteğinde.
 # katalog-pdf iş akışı push'tan sonra bu işin sonucunu bekler (workflow_run): testler geçmezse yeni PDF yayımlanmaz.
-# Vercel ise her push'u testlerden bağımsız yayına alır (README > "Testler (CI)").
+# Vercel ise her push'u testlerden bağımsız yayına alır (README > "Testler").
 name: test
 
 on:

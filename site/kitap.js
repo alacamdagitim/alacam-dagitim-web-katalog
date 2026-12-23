@@ -1,6 +1,6 @@
 /* Alaçam Dağıtım · katalog görüntüleyici (kitap görünümü)
    Sunucudan hazır A4 sayfaları alır (/api/katalog?p=kitap), sayfa çevirmeli kitap olarak gösterir.
-   Bağımlılık: ortak.js (adres parametreleri, Türkçe katlama, geçmiş katmanları, tazelik). Ayrıntı: GOMME.md ve CANLI-MIMARI.md (iş C). */
+   Bağımlılık: ortak.js (adres parametreleri, Türkçe katlama, geçmiş katmanları, tazelik). Ayrıntı: GOMME.md ve CANLI-MIMARI.md. */
 (function(){
 "use strict";
 var d=document,de=d.documentElement,W=window,O=W.AlacamOrtak;
