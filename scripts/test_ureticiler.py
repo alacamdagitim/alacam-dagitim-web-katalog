@@ -1263,14 +1263,30 @@ def gorsel_olcum_testi(out):
     if len(c_g["temiz"]) < 0.8 * len(dosya.get("temiz") or []) or not c_g["temiz"]:
         hatalar.append("depodaki listeyle birleştirme temiz görselleri düşürdü: %d -> %d" % (len(dosya.get("temiz") or []), len(c_g["temiz"])))
     # atmosfer: seçim puan sırasıyla, türden en çok 3, üründen 1; bellekte olmayan aday seçilmez
-    olc = {C + "p%d.jpg" % i: {"gecti": True, "puan": 100.0 - i} for i in range(6)}
-    olc[C + "kalmadi.jpg"] = {"gecti": True, "puan": 500.0}
+    olc = {C + "p%d.jpg" % i: {"gecti": True, "puan": 100.0 - i, "gen": 1500} for i in range(6)}
+    olc[C + "kalmadi.jpg"] = {"gecti": True, "puan": 500.0, "gen": 1500}
     olc[C + "gecmedi.jpg"] = {"gecti": False, "puan": 400.0}
     ad_a = [("u%d" % i, "T", C + "p%d.jpg?width=160" % i) for i in range(5)] + [("u0", "T", C + "p5.jpg"), ("v", "S", C + "gecmedi.jpg"),
                                                                        ("w", "S", C + "olculmedi.jpg")]
     secim, gecen = ag.sec(ad_a, olc, 60, 3)
     if [m["handle"] for m in secim] != ["u0", "u1", "u2"] or gecen != 6:
         hatalar.append("atmosfer seçimi %s (geçen %d)" % ([m["handle"] for m in secim], gecen))
+    # asıl genişlik: tür başlığına küçük kalan fotoğraf atlanır, sıradaki geçer; 90–120 dpi arası yalnız boş kalan yere, en sona
+    olc[C + "p0.jpg"]["gen"], olc[C + "p1.jpg"]["gen"], olc[C + "p2.jpg"]["gen"] = 500, 800, None
+    secim = ag.sec(ad_a, olc, 60, 3)[0]
+    if [m["handle"] for m in secim] != ["u3", "u4", "u0"]:                       # u0: ikinci görseli (p5) yeterli
+        hatalar.append("genişlik sınırı: %s" % [m["handle"] for m in secim])
+    if [m["handle"] for m in ag.sec(ad_a, olc, 60, 5)[0]] != ["u3", "u4", "u0", "u1"]:
+        hatalar.append("genişlik sınırı, son çare sırası")
+    if ku.foto_min_px(183, 44) != 865 or ku.foto_min_px(210, 150, 1.9) != ku.foto_min_px(285, 1) or not ku.foto_yeter({}, (183, 44)):
+        hatalar.append("foto_min_px / foto_yeter")
+    basliklar = {(640, 480): (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x02\x80\x00\x00\x01\xe0",
+                              b"\xff\xd8\xff\xe0\x00\x04AB\xff\xc2\x00\x11\x08\x01\xe0\x02\x80\x03",
+                              b"RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00\x7f\x02\x00\xdf\x01\x00",
+                              b"GIF89a\x80\x02\xe0\x01"), None: (b"", b"\xff\xd8\xff\xe0\x40\x00", b"<svg>")}
+    for bek, l in basliklar.items():
+        if any(kg.baslik_olcusu(b) != bek for b in l):
+            hatalar.append("görsel başlığı ölçüsü %s: %s" % (bek, [kg.baslik_olcusu(b) for b in l]))
     bellek = json.loads(ag.OLCUM.read_text(encoding="utf-8")).get("olcum") if ag.OLCUM.exists() else None
     if not isinstance(bellek, dict) or not bellek:
         hatalar.append("atmosfer ölçüm belleği yok (veri/kaynak/atmosfer_olcum.json)")

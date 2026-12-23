@@ -228,6 +228,56 @@ def indir_olc(u, tmp, ad, olc_fn, ua):
     return olc_fn(*piksel_oku(src, bmp))
 
 
+def baslik_olcusu(b):
+    """Görsel dosyasının ilk baytlarından (gen, yük): JPEG, PNG, WebP, GIF. Bulunamazsa None (dosyanın tamamı gerekmez)."""
+    if b[:8] == b"\x89PNG\r\n\x1a\n" and len(b) >= 24:
+        return struct.unpack(">II", b[16:24])
+    if b[:6] in (b"GIF87a", b"GIF89a") and len(b) >= 10:
+        return struct.unpack("<HH", b[6:10])
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP" and len(b) >= 30:
+        if b[12:16] == b"VP8X":
+            return 1 + int.from_bytes(b[24:27], "little"), 1 + int.from_bytes(b[27:30], "little")
+        if b[12:16] == b"VP8 ":
+            g, y = struct.unpack("<HH", b[26:30])
+            return g & 0x3FFF, y & 0x3FFF
+        if b[12:16] == b"VP8L":
+            n = int.from_bytes(b[21:25], "little")
+            return (n & 0x3FFF) + 1, ((n >> 14) & 0x3FFF) + 1
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 <= len(b):
+            if b[i] != 0xFF:
+                i += 1
+                continue
+            t = b[i + 1]
+            if t == 0xFF or t == 0x01 or 0xD0 <= t <= 0xD8:
+                i += 1 if t == 0xFF else 2
+                continue
+            if 0xC0 <= t <= 0xCF and t not in (0xC4, 0xC8, 0xCC):
+                y, g = struct.unpack(">HH", b[i + 5:i + 9])
+                return g, y
+            i += 2 + struct.unpack(">H", b[i + 2:i + 4])[0]
+    return None
+
+
+def asil_genislik(u, ua):
+    """Görselin CDN'deki asıl genişliği (px): boyut parametresiz adresin yalnız başı okunur (cdn.shopify.com); hata fırlatabilir."""
+    url = ku.cdn_base(u)
+    if not url.startswith("https://cdn.shopify.com/"):
+        raise ValueError("CDN dışı adres")
+    b = b""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": ua}), timeout=30) as r:
+        while len(b) < 2_000_000:
+            p = r.read(65536)
+            b += p
+            o = baslik_olcusu(b)
+            if o or not p:
+                break
+    if not o or not o[0]:
+        raise ValueError("ölçü okunamadı")
+    return int(o[0])
+
+
 def isle(arg):
     i, (hd, tur, u), tmp = arg
     try:

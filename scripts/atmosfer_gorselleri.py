@@ -2,13 +2,15 @@
 """Atmosfer görselleri listesi (çevrimdışı; GitHub'da günde bir kendiliğinden, bkz. .github/workflows/gorsel-olcum.yml): ürünün
 kullanımda göründüğü ortam fotoğrafları.
 
-Yatay temanın dış üçte birindeki atmosfer paneli için. Kapak görsellerinin (scripts/kapak_gorselleri.py) tersi:
+Tür başlığı, bant açılışı ve sipariş sayfasının fotoğrafları için. Kapak görsellerinin (scripts/kapak_gorselleri.py) tersi:
   1. Adaylar: her ürünün ikinci ve sonraki görselleri (images[1..]); ilk görsel çoğunlukla beyaz zeminde kesik ürün.
   2. Her aday 160 px JPG olarak cdn.shopify.com'dan indirilir, `sips` ile BMP'ye çevrilir, standart kütüphaneyle okunur.
   3. Puan: kenar halkasında beyaz OLMAYAN piksel oranı, kenarın dokusu (parlaklık sapması), renklilik (ortalama doygunluk)
      ve görselin kenardan kenara dolu olması. Beyaz zeminli, düz renk zeminli ya da çok küçük görseller elenir; yatay ya da
-     kareye yakın olanlar önce (panel dikey kırpılır, çok yatay görsel kırpılınca anlamını yitirir).
-  4. En iyi ~60 görsel (bir türden en çok 3) `veri/kaynak/atmosfer_gorselleri.json` > "gorseller" listesine yazılır:
+     kareye yakın olanlar önce (çok yatay görsel kırpılınca anlamını yitirir).
+  4. Asıl genişlik: görsel dosyasının yalnız başı okunur (gen, px). Geniş yerde FOTO_MIN_DPI'nin (katalog_uret) altında kalan,
+     yani bulanık basılacak görsel seçilmez; yerine türün sıradaki görseli geçer, yoksa tür fotoğrafsız başlıkla açılır.
+  5. En iyi ~60 görsel (bir türden en çok 3) `veri/kaynak/atmosfer_gorselleri.json` > "gorseller" listesine yazılır:
      ürün handle'ı, tür, görsel adresi, puan.
 Üretici yalnız bu dosyayı okur; listedeki görsel ürünün görselleri arasında artık yoksa kaydı yok sayar.
 
@@ -24,6 +26,7 @@ import colorsys
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +43,7 @@ HALKA = 0.08
 ESIK_KENAR_BEYAZ = 0.35     # kenar halkasının en çok bu kadarı beyaz olabilir
 ESIK_DOLU = 0.80            # görselin en az bu kadarı beyaz olmayan piksel
 ESIK_DOKU = 10.0            # kenar parlaklığı sapması en az (düz renk zemin değil)
+FOTO_YERI = (ku.BODY_W, 44.0)   # en dar geniş yer: tür başlığının fotoğrafı (mm); daha büyük yerleri üretici kendisi eler
 
 
 def olc(w, h, px):
@@ -88,18 +92,46 @@ def isle(arg):
     return m
 
 
-ALANLAR = ("puan", "gecti", "kenar_beyaz", "dolu", "doku", "renk", "oran")
+ALANLAR = ("puan", "gecti", "kenar_beyaz", "dolu", "doku", "renk", "oran", "gen")
+
+
+def genislik_isle(b):
+    """-> (görsel, asıl genişlik px ya da None)"""
+    try:
+        return b, kg.asil_genislik(b, UA)
+    except Exception:  # noqa: BLE001
+        return b, None
+
+
+def genislikleri_tamamla(olcum, adaylar_):
+    """Asıl genişliği (gen) bilinmeyen kayıtlar için görsel dosyasının başı okunur; okunamayan sonraki çalışmaya kalır.
+    -> okunan sayısı"""
+    eksik = sorted({ku.cdn_base(a[2]) for a in adaylar_ if not isinstance((olcum.get(ku.cdn_base(a[2])) or {"gen": 0}).get("gen"), int)})
+    n = 0
+    with ThreadPoolExecutor(10) as ex:
+        for b, g in ex.map(genislik_isle, eksik):
+            if g:
+                olcum[b]["gen"] = g
+                n += 1
+    return n
 
 
 def sec(ad, olcum, adet, tur_basina):
     """Bugünkü adaylar + ölçümler -> (seçilen kayıtlar, geçen sayısı). Puan sırasıyla (kararlı: eşit puanda aday sırası), bir türden
-    en çok tur_basina, bir üründen bir görsel. Ağ yok."""
+    en çok tur_basina, bir üründen bir görsel. Asıl dosyası tür başlığı fotoğrafının yerine küçük kalan (baskıda bulanık) ya da
+    genişliği bilinmeyen görsel seçilmez, sıradaki alınır. Türün boş kalan yerine, en sona, yalnız bant açılışında son çare olabilecek
+    (ACILIS_ALT_DPI) görseller girer. Ağ yok."""
+    def yeter(m):
+        return (m.get("gen") or 0) >= ku.foto_min_px(*FOTO_YERI, m.get("oran"))
+
+    def son_care(m):
+        return not yeter(m) and (m.get("gen") or 0) >= ku.foto_min_px(ku.PAGE_W, 113.0, m.get("oran"), ku.ACILIS_ALT_DPI)
     sonuc = []
     for hd, tur, u in ad:
         m = olcum.get(ku.cdn_base(u))
         if m is not None:
             sonuc.append(dict(m, handle=hd, tur=tur, gorsel=ku.cdn_base(u)))
-    gecen = sorted([m for m in sonuc if m.get("gecti")], key=lambda m: -m["puan"])
+    gecen = sorted([m for m in sonuc if m.get("gecti") and (yeter(m) or son_care(m))], key=lambda m: (son_care(m), -m["puan"]))
     secim, say, urun = [], {}, set()
     for m in gecen:
         if say.get(m["tur"], 0) >= tur_basina or m["handle"] in urun:
@@ -140,16 +172,18 @@ def main(argv):
             olcum[m["gorsel"]] = {k: m[k] for k in ALANLAR if k in m}
     bugun = {ku.cdn_base(a[2]) for a in ad}
     olcum = {b: olcum[b] for b in sorted(olcum) if b in bugun}        # katalogda kalmayan görselin kaydı düşer
+    genislik = genislikleri_tamamla(olcum, ad)
     secim, gecen = sec(ad, olcum, adet, tur_basina)
-    print("aday %d · bellekte %d · yeni ölçülen %d · okunamayan %d" % (len(ad), eski_sayi, len(olculen) - okunamayan, okunamayan))
+    print("aday %d · bellekte %d · yeni ölçülen %d · okunamayan %d · genişliği okunan %d" % (
+        len(ad), eski_sayi, len(olculen) - okunamayan, okunamayan, genislik))
     out = {
         "_aciklama": ("Ürünlerin ortam (atmosfer) fotoğrafları: scripts/atmosfer_gorselleri.py yazar (GitHub'da günde bir, yalnız yeni "
-                      "görseller ölçülerek yenilenir), elle düzenlenebilir. Yatay temanın dış üçte birindeki panel türün görselini "
-                      "buradan seçer; türün görseli yoksa panel çizilmez."),
+                      "görseller ölçülerek yenilenir), elle düzenlenebilir. Tür başlığı, bant açılışı ve sipariş sayfasının "
+                      "fotoğrafları buradan seçilir. gen: görselin asıl genişliği (px); yerine küçük kalan fotoğraf kullanılmaz."),
         "olcum": {"zaman": time.strftime("%Y-%m-%dT%H:%M:%S"), "aday": len(ad), "gecen": gecen, "yazilan": len(secim),
                   "esik": {"beyaz_kanal": BEYAZ, "kenar_halkasi": HALKA, "kenar_beyaz_max": ESIK_KENAR_BEYAZ, "dolu_min": ESIK_DOLU,
-                           "doku_min": ESIK_DOKU, "oran": [0.6, 1.9]}, "sure_sn": round(time.time() - t0, 1)},
-        "gorseller": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar_beyaz", "doku", "renk", "oran")} for m in secim],
+                           "doku_min": ESIK_DOKU, "oran": [0.6, 1.9], "dpi_min": ku.FOTO_MIN_DPI}, "sure_sn": round(time.time() - t0, 1)},
+        "gorseller": [{k: m[k] for k in ("handle", "tur", "gorsel", "puan", "kenar_beyaz", "doku", "renk", "oran", "gen")} for m in secim],
     }
     try:
         eski_dosya = json.loads(OUT.read_text(encoding="utf-8"))

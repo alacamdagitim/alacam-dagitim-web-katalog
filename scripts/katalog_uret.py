@@ -999,14 +999,32 @@ def _atmosfer_listesi():
     return _ATM["liste"]
 
 
-def atmosfer_tur(sec, ctx):
-    """Bir türün atmosfer (ortam) fotoğrafları: [(url, handle)] puan sırasıyla; görsel ürünün görselleri arasında olmalı."""
+FOTO_MIN_DPI = 120.0         # geniş fotoğraf yerlerinde (tür başlığı, bant açılışı, kapak, sipariş sayfası) baskıda en az çözünürlük
+
+
+ACILIS_ALT_DPI = 90.0        # bant açılışının fotoğrafsız biçimi yok: bandın yeterli fotoğrafı yoksa en genişi, en az bu çözünürlükte
+
+
+def foto_min_px(en, boy, oran=1.0, dpi=None):
+    """en × boy mm yeri kenardan kenara dolduran fotoğrafın asıl dosyasının en az genişliği (px): yer fotoğraftan yatıksa genişlik,
+    fotoğraf yerden yatıksa (yükseklikten kırpılmaz, yanlardan kırpılır) yükseklik × oran belirler."""
+    return int(math.ceil(max(en, boy * (oran or 1.0)) / 25.4 * (dpi or FOTO_MIN_DPI)))
+
+
+def foto_yeter(x, yer, dpi=None):
+    """Listedeki atmosfer fotoğrafı (gen: asıl genişlik, px) bu yere (en, boy mm) yetecek kadar büyük mü. Ölçülmemişse yeter sayılır."""
+    return yer is None or not isinstance(x.get("gen"), (int, float)) or x["gen"] >= foto_min_px(yer[0], yer[1], x.get("oran"), dpi)
+
+
+def atmosfer_tur(sec, ctx, yer=None, dpi=None):
+    """Bir türün atmosfer (ortam) fotoğrafları: [(url, handle)] puan sırasıyla; görsel ürünün görselleri arasında olmalı.
+    yer: fotoğrafın konacağı (en, boy) mm; asıl dosyası bu yere küçük kalan (bulanık basılacak) fotoğraf atlanır."""
     tur = (sec.get("tur") if "tur" in sec else sec.get("ad")) or ""
     prods = getattr(ctx, "products", None) or {}
     out = []
     haric = atmosfer_haric()
     for x in _atmosfer_listesi():
-        if x.get("tur") != tur or (x.get("puan") or 0) < ATMOSFER_MIN_PUAN or x["handle"] in haric:
+        if x.get("tur") != tur or (x.get("puan") or 0) < ATMOSFER_MIN_PUAN or x["handle"] in haric or not foto_yeter(x, yer, dpi):
             continue
         p = prods.get(x["handle"])
         if isinstance(p, dict) and any(cdn_base(u) == cdn_base(x["gorsel"]) for u in (p.get("images") or []) if isinstance(u, str)):
@@ -1017,6 +1035,20 @@ def atmosfer_tur(sec, ctx):
 ATMOSFER_MIN_PUAN = 78.0     # bunun altındaki atmosfer fotoğrafları (grafik zeminli, beyaza yakın) kullanılmaz
 
 
+def acilis_fotografi(secs, ctx, kullanilan):
+    """Bant açılışının fotoğrafı: bandın türlerinden (kalabalık tür önce) kullanılmamış ve yere yeten ilk atmosfer fotoğrafı; bantta
+    yeten yoksa kullanılmamışların en genişi (en az ACILIS_ALT_DPI). -> (url, handle) ya da None"""
+    yer = (PAGE_W, acilis_foto_h(secs))
+    sirali = sorted(secs, key=lambda s_: -sec_sayilari(s_)[1])
+    for sec in sirali:
+        for u, hd in atmosfer_tur(sec, ctx, yer):
+            if cdn_base(u) not in kullanilan:
+                return u, hd
+    gen = {cdn_base(x["gorsel"]): x.get("gen") or 0 for x in _atmosfer_listesi()}
+    kalan = [(u, hd) for sec in sirali for u, hd in atmosfer_tur(sec, ctx, yer, ACILIS_ALT_DPI) if cdn_base(u) not in kullanilan]
+    return max(kalan, key=lambda t: gen.get(cdn_base(t[0]), 0), default=None)
+
+
 def atmosfer_haric():
     """tasarim.json > "atmosfer" > "haric": atmosfer olarak kullanılmayacak ürünler (ör. ortam değil grafik zeminli görsel)."""
     a = _tasarim_ayar().get("atmosfer")
@@ -1024,13 +1056,13 @@ def atmosfer_haric():
     return {x for x in h if isinstance(x, str)} if isinstance(h, list) else set()
 
 
-def atmosfer_tum(ctx):
-    """Bütün geçerli atmosfer fotoğrafları (puan sırasıyla): [(url, handle, tür)]."""
+def atmosfer_tum(ctx, yer=None):
+    """Bütün geçerli atmosfer fotoğrafları (puan sırasıyla): [(url, handle, tür)]. yer: bkz. atmosfer_tur."""
     prods = getattr(ctx, "products", None) or {}
     out = []
     haric = atmosfer_haric()
     for x in _atmosfer_listesi():
-        if (x.get("puan") or 0) < ATMOSFER_MIN_PUAN or x["handle"] in haric:
+        if (x.get("puan") or 0) < ATMOSFER_MIN_PUAN or x["handle"] in haric or not foto_yeter(x, yer):
             continue
         p = prods.get(x["handle"])
         u = next((u for u in (p.get("images") or []) if isinstance(u, str) and cdn_base(u) == cdn_base(x["gorsel"])), None) \
@@ -3217,7 +3249,7 @@ def tur_strip_imgs(sec, ctx=None):
     """Tür başlığının görselleri: türün en büyük ailelerinden 4–6 farklı ürün görseli (her aileden önce biri).
     Atmosfer teması: türün atmosfer fotoğrafı ya da en az 3 temiz kesik ürün görseli varsa şerit (yoksa boş: sade başlık)."""
     if bayrak("serit") == "atmosfer":
-        a = atmosfer_tur(sec, ctx)
+        a = atmosfer_tur(sec, ctx, (BODY_W, TUR_FOTO_H))
         if bayrak("v3"):
             # v3 (D.4): [("atm", kullanılmamış atmosfer fotoğrafları, bant kareleri)] — fotoğraf F biçimine, kareler B bandına
             plan = getattr(ctx, "atm_plan", None) or set()
@@ -3659,11 +3691,9 @@ def atm_plani(ctx, groups):
             used.add(cdn_base(f[0]))
         if bayrak("acilis") == "atmosfer":
             for _bn, secs in groups:
-                for sec in sorted(secs, key=lambda s_: -sec_sayilari(s_)[1]):
-                    x = next(((u, hd) for u, hd in atmosfer_tur(sec, ctx) if cdn_base(u) not in used), None)
-                    if x:
-                        used.add(cdn_base(x[0]))
-                        break
+                x = acilis_fotografi(secs, ctx, used)
+                if x:
+                    used.add(cdn_base(x[0]))
     except Exception as ex:
         yedek_say("atm_plani", "", ex)
     return used
@@ -5879,6 +5909,15 @@ def opener_page(p, bi, starts, ctx, R):
                      iletisim_satiri() + side_tab(b["no"]), "_bant", b["renk"], b["no"])
 
 
+def acilis_foto_h(secs):
+    """Bant açılışının fotoğraf yüksekliği (mm): tür listesine kalan yere göre."""
+    if len(secs) <= 6:
+        return 150.0                          # az türlü bant: fotoğraf yarı sayfa, liste sakin
+    if math.ceil(len(secs) / 2) * 9.6 <= 297.0 - 140.0 - 58.0 - 12.0:
+        return 140.0
+    return 113.0                              # çok türlü bant: fotoğraf %38, liste sıkışmaz
+
+
 def opener_atmosfer(p, bi, secs, starts, R, ctx, fams, handles, nrows, rng):
     """Atmosfer teması bant açılışı: üstte kenardan kenara atmosfer fotoğrafı (sayfanın %47'si; çok türlü bantta %38), altta orta
     gri zeminde dev bant harfi, ince "N ürün türü" satırı, sarı çizgi, sayı satırı, iki sütunlu tür listesi, en altta iletişim."""
@@ -5888,18 +5927,7 @@ def opener_atmosfer(p, bi, secs, starts, R, ctx, fams, handles, nrows, rng):
     if not hasattr(R, "atm_kul"):
         R.atm_kul = set()
     # fotoğraf: bandın türlerinden kullanılmamış atmosfer fotoğrafı (kalabalık tür önce), yoksa büyük temiz kesik ürün
-    foto = None
-    for sec in sorted(secs, key=lambda s_: -sec_sayilari(s_)[1]):
-        foto = next(((u, hd) for u, hd in atmosfer_tur(sec, ctx) if cdn_base(u) not in R.atm_kul), None)
-        if foto:
-            break
-    satir_h = 9.6
-    if len(secs) <= 6:
-        foto_h = 150.0                        # az türlü bant: fotoğraf yarı sayfa, liste sakin
-    elif math.ceil(len(secs) / 2) * satir_h <= 297.0 - 140.0 - 58.0 - 12.0:
-        foto_h = 140.0
-    else:
-        foto_h = 113.0                        # çok türlü bant: fotoğraf %38, liste sıkışmaz
+    foto, foto_h = acilis_fotografi(secs, ctx, R.atm_kul), acilis_foto_h(secs)
     top = foto_h + 50.0                       # liste başı
     limit = 297.0 - 12.0
     dens = OPENER_DENSITY[-1]
@@ -6024,12 +6052,12 @@ def order_page(p, ctx, R):
 def kapak_fotografi(ctx, anahtar="kapak_gorseli", sira=0):
     """Atmosfer teması kapak / sipariş fotoğrafı: tasarim.json > "atmosfer" > anahtar (ürün handle'ı) geçerliyse o, yoksa sıradaki
     en iyi yatay atmosfer fotoğrafı. -> (url, handle) ya da None"""
-    tum = atmosfer_tum(ctx)
     ayar = _tasarim_ayar().get("atmosfer")
     hd = ayar.get(anahtar) if isinstance(ayar, dict) else None
-    for u, h, _t in tum:
+    for u, h, _t in atmosfer_tum(ctx):               # elle seçilen fotoğrafa çözünürlük sınırı uygulanmaz
         if h == hd:
             return (u, h)
+    tum = atmosfer_tum(ctx, (PAGE_W, 140.0 if anahtar == "kapak_gorseli" else 74.0))
     return (tum[sira][0], tum[sira][1]) if len(tum) > sira else None
 
 
