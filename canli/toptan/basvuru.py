@@ -9,6 +9,7 @@ oluşturulmaz, yine "alindi" döner.
 """
 import re
 import threading
+import time
 
 from canli.toptan import koruma, ortak
 from canli.toptan.koruma import Hata
@@ -20,7 +21,10 @@ ALANLAR = {"firma": (160, True, False), "ad": (80, True, False), "soyad": (80, T
            "telefon": (25, True, False), "vergi_dairesi": (80, False, False), "vergi_no": (11, True, False),
            "il": (60, True, False), "ilce": (60, False, False), "adres": (300, True, True),
            "posta_kodu": (5, False, False), "isletme_turu": (80, False, False), "not": (1000, False, True)}
-_alindi = {}              # e-posta özeti -> "alindi" | "suruyor"
+_alindi = {}              # e-posta özeti -> ("alindi" | "suruyor", an)
+ALINDI_OMRU = 600         # sn: çift tıklama ve arama dizini gecikmesi için; sonrasını Shopify'daki kayıt söyler (sahip kaydı
+SURUYOR_OMRU = 60         #     sildiyse yeni başvuru yeniden kaydedilir). Suruyor: yarıda kesilen istek kilitli kalmasın
+_simdi = time.monotonic
 _kilit = threading.Lock()
 
 
@@ -183,12 +187,14 @@ def basvur(arka, ot, govde, sinir=lambda: None):
         return 201, {"durum": "alindi"}, True
     ozet = ortak.eposta_ozeti(ot["e"])
     with _kilit:
-        o = _alindi.get(ozet)
+        o, an = _alindi.get(ozet) or (None, 0.0)
+        if o and _simdi() - an > (SURUYOR_OMRU if o == "suruyor" else ALINDI_OMRU):
+            o = None
         if o == "suruyor":
             raise Hata(429, "suruyor", "Başvuru gönderiliyor, lütfen bekleyin.", bekle=3)
         if o == "alindi":
             return 201, {"durum": "alindi"}, True
-        _alindi[ozet] = "suruyor"
+        _alindi[ozet] = ("suruyor", _simdi())
     try:
         try:
             var = arka.basvuru_var(ot["e"])
@@ -208,5 +214,5 @@ def basvur(arka, ot, govde, sinir=lambda: None):
     with _kilit:
         if len(_alindi) > 10_000:
             _alindi.clear()
-        _alindi[ozet] = "alindi"
+        _alindi[ozet] = ("alindi", _simdi())
     return 201, {"durum": "alindi"}, True

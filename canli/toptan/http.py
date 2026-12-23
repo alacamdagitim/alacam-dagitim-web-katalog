@@ -15,7 +15,7 @@ import urllib.parse
 
 from canli import shopify
 from canli.shopify import ShopifyHatasi
-from canli.toptan import basvuru, deneme, kimlik, koruma, misafir, ortak, oturum, siparis
+from canli.toptan import basvuru, deneme, kimlik, koruma, magaza, misafir, ortak, oturum, siparis
 from canli.toptan.koruma import Hata
 from canli.toptan.magaza import ShopifyArka
 
@@ -23,6 +23,7 @@ JSON_T = "application/json; charset=utf-8"
 HTML_T = "text/html; charset=utf-8"
 DONUS_YOLU = "/toptan/donus"
 FIYAT_SINIRI = 120
+BASVURU_DENETIM = 60      # sn: başvuruda son denetimi bundan eski oturum Shopify'dan yeniden okunur
 
 _arka = None
 
@@ -70,21 +71,37 @@ def _yaz(h, durum, govde, tur=JSON_T, cerezler=(), ek=None):
 
 
 def _yonlendir(h, adres, cerezler=()):
+    adres = urllib.parse.quote(adres, safe="/:?#[]@!$&'()*+,;=%-._~")     # başlık yalnız ASCII taşır (ör. /ş)
     _yaz(h, 302, b"", "text/plain; charset=utf-8", cerezler,
          {"Location": adres, "Referrer-Policy": "no-referrer"})
 
 
 # Giriş kipi (sahibin kararı, 6 Aralık 2026: "Doğrulamasız olsun"): "eposta" = yalnız e-posta yazılır, Shopify'da o e-postanın
 # şirketine toptan katalog atanmışsa fiyatlar açılır; e-postanın yazana ait olduğu DOĞRULANMAZ. "shopify" = Shopify'ın
-# tek kullanımlık kodlu girişi (i=giris / i=donus; kod duruyor, uçlar açık). Değiştirmek için yalnız bu satır yeter.
+# tek kullanımlık kodlu girişi (i=giris / i=donus; kod duruyor, "eposta" kipinde uçlar 404 verir). Değiştirmek için yalnız bu
+# satır yeter.
 GIRIS_KIPI = "eposta"
 EPOSTA_KALIBI = koruma.EPOSTA_KALIBI
 
 
+_KISISEL = ((re.compile(r"[^\s\"'<>()|,;:]*@[^\s\"'<>()|,;]*"), "[e-posta]"),          # yarım kalmış adres de
+            (re.compile(r"\+?\d(?:[\s().\-/]{0,2}\d){6,}"), "[numara]"))                 # telefon, vergi no, müşteri no
+
+
+def maskele(s):
+    """Shopify'ın hata metninde yinelediği e-posta ve uzun numaralar günlüğe yazılmaz."""
+    if isinstance(s, (list, tuple)):
+        s = " | ".join(str(x) for x in s if x)
+    s = str(s or "")
+    for kalip, yerine in _KISISEL:
+        s = kalip.sub(yerine, s)
+    return s
+
+
 def _gunluk(kod, ayrinti=None):
-    """Yalnız hata kodu ve temizlenmiş kısa metin (gizli değer, belirteç, kişisel bilgi yok)."""
+    """Yalnız hata kodu ve temizlenmiş kısa metin (gizli değer, belirteç, e-posta ve telefon yok)."""
     try:
-        sys.stderr.write("toptan: %s%s\n" % (kod, (" (%s)" % shopify.temizle(ayrinti, 160)) if ayrinti else ""))
+        sys.stderr.write("toptan: %s%s\n" % (kod, (" (%s)" % shopify.temizle(maskele(ayrinti), 160)) if ayrinti else ""))
     except Exception:  # noqa: BLE001
         pass
 
@@ -150,10 +167,14 @@ class Baglam:
     def sinir(self, tur):
         koruma.sinir.al(tur, self.ip, (self.ot or {}).get("c"))
 
-    def denetle(self, zorla=False):
-        """Şirket üyeliği ve katalog Shopify'da yeniden denetlenir (6 saatte bir; sipariş öncesinde her zaman)."""
+    def denetle(self, zorla=False, esik=None):
+        """Şirket üyeliği ve katalog Shopify'da yeniden denetlenir (6 saatte bir; sipariş öncesinde her zaman; esik verilirse
+        son denetim o kadar saniyeden eskiyse)."""
         ot = self.ot
-        if not ot or (not zorla and not oturum.denetim_gerekli(ot)):
+        if not ot:
+            return
+        eski = esik is not None and time.time() - (ot.get("s") or 0) >= esik
+        if not (zorla or eski or oturum.denetim_gerekli(ot)):
             return
         try:
             if ot.get("u"):            # doğrulamasız giriş: müşteri ve şirket her denetimde e-postadan yeniden bulunur
@@ -347,7 +368,7 @@ def _basvuru(b, govde):
     if not b.ot:
         raise Hata(401, "giris_gerekli", "Başvuru için önce giriş yapın.")
     b.sinir("gonderim")
-    b.denetle()
+    b.denetle(esik=BASVURU_DENETIM)     # bu arada şirketi açılmış (ya da silinmiş) olabilir: ikinci kayıt açılmasın, kayıp olmasın
     durum, yanit, bekliyor = basvuru.basvur(b.arka, b.ot, govde, lambda: b.sinir("basvuru"))
     if bekliyor and b.ot.get("d") != "bekliyor":
         b.oturum_yaz(oturum.guncelle(b.ot, {"durum": "bekliyor", "firma": b.ot.get("f")}))
@@ -385,10 +406,13 @@ def isle(h):
     q = {k: v[0] for k, v in urllib.parse.parse_qs(parca.query).items() if v}
     i = q.get("i") or ("donus" if parca.path.rstrip("/").endswith(DONUS_YOLU) else "")
     b = None
+    magaza.istek_basladi()         # bu istekteki bütün Shopify çağrıları tek süreyi paylaşır
     try:
         b = Baglam(h, arka())
         deneme_mi = b.arka is not None and b.arka.deneme
         get = dict(GET, **DENEME_GET) if deneme_mi else GET
+        if GIRIS_KIPI == "eposta":     # Shopify girişinin uçları kullanılmıyor: kod durur, adresler kapalıdır
+            get = {k: v for k, v in get.items() if k not in ("giris", "donus")}
         tablo = get if h.command in ("GET", "HEAD") else POST if h.command == "POST" else {}
         if i not in tablo:
             if i in get or i in POST:
@@ -416,3 +440,5 @@ def isle(h):
         _gunluk("beklenmeyen_" + type(e).__name__)
         _yaz(h, 503, {"kod": "gecici", "ileti": "İstek şu anda tamamlanamadı. Biraz sonra yeniden deneyin.", "bekle": 10},
              cerezler=b.cerezler if b else (), ek=b.baslik_eki({"Retry-After": "10"}) if b else {"Retry-After": "10"})
+    finally:
+        magaza.istek_bitti()

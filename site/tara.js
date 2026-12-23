@@ -13,19 +13,20 @@ try{
   if(izin&&izin.allowsFeature&&!izin.allowsFeature("camera"))return;
 }catch(e){}
 var ISTENEN=["ean_13","ean_8","upc_a","upc_e","code_128","itf"];
-var kap=null,video=null,akis=null,zaman=0,okuyucu=null,sonOdak=null;
-function el(t,c,h){var e=d.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e}
+var O=W.AlacamOrtak,el=O.el,kap=null,video=null,akis=null,zaman=0,okuyucu=null,sonOdak=null,katman=null;
 function kapat(){
   clearTimeout(zaman);zaman=0;
   if(akis){akis.getTracks().forEach(function(t){t.stop()});akis=null}
   if(kap&&kap.parentNode)kap.parentNode.removeChild(kap);
+  if(kap)d.documentElement.classList.remove("sp-modal");
   kap=video=null;
-  if(sonOdak&&sonOdak.focus){try{sonOdak.focus({preventScroll:true})}catch(e){}}
+  if(katman){katman.bitti();katman=null}
+  O.odakla(sonOdak);sonOdak=null;
 }
 function bulundu(kod){
   kapat();
-  var ust=d.getElementById("k-ust"),q=d.getElementById("k-q");if(!q)return;
-  if(ust)ust.classList.add("ara-acik");
+  var q=d.getElementById("k-q");if(!q)return;
+  if(W.AlacamKitap&&W.AlacamKitap.aramaAc)W.AlacamKitap.aramaAc();   // dar ekranda arama kutusu üst çubukta açılır
   q.value=kod;q.focus();
   q.dispatchEvent(new Event("input",{bubbles:true}));
 }
@@ -44,6 +45,7 @@ function ac(){
   kap=el("div","tr-kap");kap.setAttribute("role","dialog");kap.setAttribute("aria-modal","true");kap.setAttribute("aria-label","Barkod okut");
   kap.innerHTML='<div class="tr-ic"><video playsinline muted></video><i aria-hidden="true"></i></div><p class="tr-not" role="status">Barkodu çerçevenin içine getirin.</p><button type="button" class="tr-kapat">Vazgeç</button>';
   d.body.appendChild(kap);
+  d.documentElement.classList.add("sp-modal");katman=O.katman(kapat);   // sayfanın tuşları durur, Geri düğmesi kapatır
   video=kap.querySelector("video");
   var dugme=kap.querySelector(".tr-kapat"),not=kap.querySelector(".tr-not");
   dugme.addEventListener("click",kapat);try{dugme.focus()}catch(e){}
@@ -67,7 +69,10 @@ function kur(){
   b.addEventListener("click",ac);
   ara.parentNode.insertBefore(b,ara.nextSibling);
   ust.classList.add("tr-var");     // dar ekranda düğme açık arama çubuğunun içinde durur (kitap.css)
-  d.addEventListener("keydown",function(e){if(kap&&(e.key==="Escape"||e.key==="Esc")){e.stopPropagation();kapat()}},true);
+  d.addEventListener("keydown",function(e){
+    if(!kap)return;
+    if(e.key==="Escape"||e.key==="Esc"){e.stopPropagation();kapat()}else if(e.key==="Tab")O.sekme(e,kap);
+  },true);
   d.addEventListener("visibilitychange",function(){if(d.hidden)kapat()});
 }
 if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",kur);else kur();

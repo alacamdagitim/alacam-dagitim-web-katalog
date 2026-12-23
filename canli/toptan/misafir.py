@@ -14,20 +14,25 @@ müşteri açılmaz (taslak müşterisiz düşer); kayıtlı e-posta yine bağla
 Yineleme koruması siparis.py ile ortaktır (süreç içi kayıt + Shopify'da "talep-<uuid>" etiketli taslak araması); sahiplik
 e-postanın özetiyle tutulur. Shopify taslağı reddederse (kesin ret: hiçbir şey oluşmadı) aynı talep önce telefonsuz ve vergi
 no alansız, sonra yalnız satır + not + etiketlerle yeniden denenir; o durumda bilgilerin tamamı nottadır.
-Kötüye kullanım: giriş olmadığı için sınırlar sıkıdır (koruma.KURALLAR["talep"]), görünmeyen "web" alanı bot tuzağıdır.
+Sonucu belirsiz yazmada (Shopify yanıt vermedi) aynı kodla yeniden gönderim önce sorar; BELIRSIZ_BEKLE sn geçtiyse ve BAŞARILI
+bir arama taslağı bulamadıysa taslak bir kez daha, yalnız bir kez oluşturulur (firma girişli sipariş hiç yinelemez).
+Kötüye kullanım: giriş olmadığı için sınırlar sıkıdır (koruma.KURALLAR["talep"]), görünmeyen "web" alanı bot tuzağıdır. Sınırlar
+süreç başına olduğundan ortak fren Shopify'dadır: son bir saatte FREN_SAYISI kadar girişsiz taslak varsa kayıtlı olmayan
+e-postaya müşteri açılmaz, taslak yalın düşer (e-posta alanı da boş: Shopify o alandan kendisi müşteri açıyor), sipariş yine
+alınır ve bütün bilgiler nottadır.
 """
 import re
-import threading
-import time
 
 from canli.shopify import ShopifyHatasi
-from canli.toptan import basvuru, koruma, ortak, siparis
+from canli.toptan import basvuru, koruma, magaza, ortak, siparis
 from canli.toptan.koruma import Hata
 from canli.toptan.magaza import gid
 from canli.toptan.ortak import Belirsiz
 
 ETIKET = "Girişsiz talep"
-_kilit = threading.Lock()
+BELIRSIZ_BEKLE = 75                   # sn: Shopify'ın arama dizini yeni taslağı bu sürede gösterir
+FREN_SURE, FREN_SAYISI = 3600, 20     # son bir saatte bu kadar girişsiz taslak varsa yeni müşteri kaydı açılmaz
+TASLAK_PAYI = 10.0                    # sn: müşteri adımı bu süreyi kullanamaz, asıl iş (taslak) için kalır
 
 
 def dogrula(govde):
@@ -49,7 +54,7 @@ def dogrula(govde):
     return d, kalemler
 
 
-def notu(d, kalemler, musteri=None, kip=2):
+def notu(d, kalemler, musteri=None, kip=2, fren=False):
     """Taslağın notu. Bilgiler yeni açılan müşteri kartına ve taslağın alanlarına yazıldıysa (kartta) ad, e-posta, telefon
     ve adres notta yinelenmez; alanı olmayanlar (firma, işletme türü, vergi dairesi, müşteri notu) hep notta kalır."""
     kartta = bool(musteri and musteri["yeni"] and musteri["kip"] == 0 and kip == 0)
@@ -73,6 +78,8 @@ def notu(d, kalemler, musteri=None, kip=2):
             "numara başka bir müşteride kayıtlı)." if musteri["yeni"] and musteri["kip"] == 1 else
             "yeni açıldı (kartta yalnız ad ve e-posta var; telefon ve adres karta yazılamadı)." if musteri["yeni"] else
             "bu e-postayla kayıtlı müşteriye bağlandı; müşteri kartı DEĞİŞTİRİLMEDİ (e-posta doğrulanmadı)."))
+    elif fren:
+        s.append("Müşteri kaydı: AÇILMADI (son bir saatte çok sayıda girişsiz talep geldi); bütün bilgiler bu nottadır.")
     if d.get("not"):
         s += ["", "Müşteri notu:", d["not"]]
     s += ["", "Fiyatlar Shopify'daki varsayılan fiyatlardır; toptan katalog uygulanmadı. Müşteri fiyat görmedi."]
@@ -116,31 +123,52 @@ def musteri_girdisi(d, kip=0):
     return g
 
 
+def _fren(arka, gunluk):
+    """Son bir saatte olağan dışı sayıda girişsiz talep mi geldi? Sayılamazsa fren yok (olağan akış, süreç içi sınırlar sürer)."""
+    say = getattr(arka, "son_taslaklar", None)
+    if say is None:                   # yerel deneme arka ucu
+        return False
+    try:
+        dolu = say(ETIKET, FREN_SURE, FREN_SAYISI) >= FREN_SAYISI
+    except ShopifyHatasi as e:
+        gunluk("talep_fren_" + str(e.kod))
+        return False
+    if dolu:
+        gunluk("talep_fren")
+    return dolu
+
+
 def _musteri(arka, d, gunluk):
-    """Talebin müşteri kaydı -> {"id", "yeni", "kip"} | None. Siparişi ASLA düşürmez: her hata "müşterisiz devam" demektir.
+    """Talebin müşteri kaydı -> ({"id", "yeni", "kip"} | None, fren). Siparişi ASLA düşürmez: her hata "müşterisiz devam"
+    demektir; süre azaldıysa adım atlanır (asıl iş taslaktır).
     E-posta Shopify'da kayıtlıysa o müşteri kullanılır ve kartı DEĞİŞTİRİLMEZ (e-postayı yazanın o kişi olduğu doğrulanmadı).
     Kayıtlı değilse ve uygulamada write_customers varsa yeni müşteri açılır; yetki yoksa müşterisiz devam edilir."""
+    fren = False
     try:
-        yetki = arka.yetkiler()
-        var = arka.musteri_eposta(d["eposta"]) if "read_customers" in yetki else None
-        if var:
-            return {"id": var["id"], "yeni": False, "kip": 2}
-        if "write_customers" not in yetki:
-            return None
-        for kip in (0, 1, 2):
-            try:
-                return {"id": arka.musteri_olustur(musteri_girdisi(d, kip)), "yeni": True, "kip": kip}
-            except ShopifyHatasi as e:
-                gunluk("talep_musteri_" + str(e.kod), getattr(e, "shopify_iletisi", None))
-                if any("email" in a for a in getattr(e, "alanlar", [])):    # e-posta alınmış: arama dizini gecikmiş olabilir
-                    no = arka.musteri_kimlik(d["eposta"])
-                    return {"id": no, "yeni": False, "kip": 2} if no else None
+        with magaza.pay_birak(TASLAK_PAYI):
+            yetki = arka.yetkiler()
+            var = arka.musteri_eposta(d["eposta"]) if "read_customers" in yetki else None
+            if var:
+                return {"id": var["id"], "yeni": False, "kip": 2}, False
+            fren = _fren(arka, gunluk)
+            if fren or "write_customers" not in yetki:
+                return None, fren
+            for kip in (0, 1, 2):
+                try:
+                    return {"id": arka.musteri_olustur(musteri_girdisi(d, kip)), "yeni": True, "kip": kip}, False
+                except ShopifyHatasi as e:
+                    gunluk("talep_musteri_" + str(e.kod), getattr(e, "shopify_iletisi", None))
+                    if e.kod == "timeout":                                  # süre azaldı: müşterisiz devam
+                        return None, False
+                    if any("email" in a for a in getattr(e, "alanlar", [])):    # e-posta alınmış: arama dizini gecikmiş olabilir
+                        no = arka.musteri_kimlik(d["eposta"])
+                        return ({"id": no, "yeni": False, "kip": 2} if no else None), False
     except Exception as e:  # noqa: BLE001 — Belirsiz dahil: müşteri açılmış olabilir, e-posta tekil olduğu için ikincisi açılmaz
         gunluk("talep_musteri_" + str(getattr(e, "kod", type(e).__name__)))
-    return None
+    return None, fren
 
 
-def girdi(d, kalemler, musteri=None, kip=0):
+def girdi(d, kalemler, musteri=None, kip=0, fren=False):
     """DraftOrderInput. kip 0: bütün alanlar (müşteri, e-posta, telefon, adresler, vergi no); kip 1: Shopify reddettiyse
     telefonsuz ve vergi no alansız; kip 2 (yalın): yalnız satırlar, not, etiketler. Bilgilerin tamamı notta kalır."""
     satirlar = [{"variantId": gid("ProductVariant", k["v"]), "quantity": k["adet"]} for k in kalemler]
@@ -148,7 +176,7 @@ def girdi(d, kalemler, musteri=None, kip=0):
         satirlar.append({"title": ("%s%s" % (x["ad"], (" (%s)" % x["kod"]) if x.get("kod") else ""))[:255],
                          "quantity": x["adet"], "requiresShipping": True, "taxable": True,
                          "originalUnitPriceWithCurrency": {"amount": "0.00", "currencyCode": "TRY"}})
-    g = {"lineItems": satirlar, "note": notu(d, kalemler, musteri, kip),
+    g = {"lineItems": satirlar, "note": notu(d, kalemler, musteri, kip, fren),
          "tags": ["Dijital Katalog", "Sipariş Talebi", ETIKET, "talep-%s" % d["talep"], basvuru.DOGRULANMADI],
          "customAttributes": [{"key": "talep_kodu", "value": d["talep"]}, {"key": "musteri", "value": sahip(d)},
                               {"key": "kaynak", "value": "Dijital Katalog"}, {"key": "firma", "value": d["firma"][:255]}]}
@@ -165,7 +193,9 @@ def girdi(d, kalemler, musteri=None, kip=0):
 
 
 def _olustur(arka, d, kalemler, gunluk):
-    musteri = _musteri(arka, d, gunluk)
+    musteri, fren = _musteri(arka, d, gunluk)
+    if fren:
+        return arka.taslak_olustur(girdi(d, kalemler, None, 2, fren=True))
     for kip in (0, 1):
         try:
             return arka.taslak_olustur(girdi(d, kalemler, musteri, kip))
@@ -176,13 +206,24 @@ def _olustur(arka, d, kalemler, gunluk):
     return arka.taslak_olustur(girdi(d, kalemler, musteri, 2))
 
 
+def _belirsiz(talep, r, bekle):
+    """409 sonuc_belirsiz. bekle varsa o kadar saniye sonra aynı kodla yeniden gönderilir: sunucu sorar, bulamazsa bir kez
+    oluşturur. bekle yoksa bu hak kullanılmıştır: yeniden gönderim yalnız sorar."""
+    if r.get("ikinci"):
+        return 409, {"kod": "sonuc_belirsiz", "talep": talep, "ileti": (
+            "Siparişinizin bize ulaşıp ulaşmadığı doğrulanamadı. Lütfen talep kodunuzu bize iletin: %s" % talep)}
+    bekle = int(bekle + 0.999)
+    return 409, {"kod": "sonuc_belirsiz", "talep": talep, "bekle": bekle, "ileti": (
+        "Siparişinizin bize ulaşıp ulaşmadığı henüz belli değil. %d saniye sonra yeniden gönderin; aynı sipariş ikinci kez "
+        "oluşturulmaz. Talep kodu: %s" % (bekle, talep))}
+
+
 def gonder(arka, govde, sinir=lambda: None, gunluk=lambda *a: None):
     """-> (http durumu, gövde). sinir(): istek hakkı, gövde doğrulandıktan sonra alınır."""
     d, kalemler = dogrula(govde)
     sinir()
     talep, kim = d["talep"], sahip(d)
-    with siparis._kilit:
-        r = dict(siparis._kayitlar.get(talep) or {})
+    r = siparis._oku(talep)
     if r:
         if r.get("musteri") != kim:
             raise Hata(400, "gecersiz", "Bu talep kodu kullanılmış. Sayfayı yenileyip yeniden deneyin.")
@@ -190,27 +231,31 @@ def gonder(arka, govde, sinir=lambda: None, gunluk=lambda *a: None):
             return siparis._olustu(talep, r["ad"])
         if r["durum"] == "suruyor":
             raise Hata(429, "suruyor", "Sipariş gönderiliyor, lütfen bekleyin.", bekle=3)
-        ad = siparis._yokla(arka, talep, kim)                # belirsiz: yalnız sorulur, asla yeniden oluşturulmaz
-        if ad:
-            siparis._kaydet(talep, durum="olustu", musteri=kim, ad=ad)
-            return siparis._olustu(talep, ad)
-        return 409, {"kod": "sonuc_belirsiz", "ileti": siparis.BELIRSIZ_ILETI, "talep": talep}
-    ad = siparis._yokla(arka, talep, kim)                    # başka bir örnekte oluşturulmuş olabilir
+        okundu, ad = siparis._sor(arka, talep, kim)          # belirsiz: önce sorulur
+        kalan = BELIRSIZ_BEKLE - (siparis._simdi() - r["zaman"])
+        if not ad and (not okundu or kalan > 0 or r.get("ikinci")):
+            return _belirsiz(talep, r, max(kalan, 10))
+    else:
+        ad = siparis._once_sor(arka, talep, kim)             # başka bir örnekte oluşturulmuş olabilir; okunamazsa 503
     if ad:
         siparis._kaydet(talep, durum="olustu", musteri=kim, ad=ad)
         return siparis._olustu(talep, ad)
-    with siparis._kilit:
-        if talep in siparis._kayitlar:
+    with siparis._kilit:                                     # aynı anda iki istek: yalnız biri oluşturur
+        simdiki = siparis._kayitlar.get(talep)
+        if simdiki and (not r or simdiki["zaman"] != r["zaman"]):
             raise Hata(429, "suruyor", "Sipariş gönderiliyor, lütfen bekleyin.", bekle=3)
-        siparis._kayitlar[talep] = {"durum": "suruyor", "musteri": kim, "zaman": time.time()}
+        siparis._kayitlar[talep] = {"durum": "suruyor", "musteri": kim, "zaman": siparis._simdi(), "ikinci": bool(r)}
     try:
         t = _olustur(arka, d, kalemler, gunluk)
     except Belirsiz:
         siparis._kaydet(talep, durum="belirsiz", musteri=kim)
-        return 409, {"kod": "sonuc_belirsiz", "ileti": siparis.BELIRSIZ_ILETI, "talep": talep}
-    except BaseException:
+        return _belirsiz(talep, {"ikinci": bool(r)}, BELIRSIZ_BEKLE)
+    except BaseException:                                    # kesin olarak oluşmadı: aynı kodla yeniden gönderilebilir
         with siparis._kilit:
-            siparis._kayitlar.pop(talep, None)               # kesin olarak oluşmadı: aynı kodla yeniden gönderilebilir
+            if r:
+                siparis._kayitlar[talep] = dict(r)           # ikinci hak harcanmadı
+            else:
+                siparis._kayitlar.pop(talep, None)
         raise
     siparis._kaydet(talep, durum="olustu", musteri=kim, ad=t["ad"])
     return siparis._olustu(talep, t["ad"], 201)

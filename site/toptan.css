@@ -16,12 +16,6 @@ html.t-yer:not(.t-var) .k-bos{min-width:44px}
   html.t-yer .k-ust .t-etiket{display:block;max-width:11em}
   html.t-yer:not(.t-var) .k-bos{min-width:124px}
 }
-/* en dar telefonlarda tam ekran düğmesi yerini girişe bırakır */
-@media (max-width:359px){
-  html.t-yer #k-tam,html.t-var #k-tam{display:none}
-  html.t-yer:not(.t-var) .k-bos{min-width:38px}
-}
-
 /* liste görünümü: arama kutusunun hemen sağında, çubuk düğmeleriyle aynı yükseklikte sade düğme */
 .t-giris--l{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:48px;height:48px;padding:0;border:0;background:none;color:var(--i,#111);
   font:600 14px var(--fh,system-ui);white-space:nowrap;flex:none;cursor:pointer;min-width:0}
@@ -100,10 +94,13 @@ html.t-yer:not(.t-var) .k-bos{min-width:44px}
 .t-kutucuk input{width:20px;height:20px;margin:0;flex:none;accent-color:#16181D;border-radius:0}
 .t-zor-not{margin-top:8px!important}
 .t-zor-not span{color:#9A4A2A}
-.t-genel-hata{margin:6px 0 0!important;font:600 13.5px/1.4 var(--fb,system-ui);color:#9A4A2A}
+.t-genel-hata{margin:0 0 10px!important;font:600 13.5px/1.4 var(--fb,system-ui);color:#9A4A2A}
 .t-genel-hata:empty{display:none}
 .t-b-alt{padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid #e2e2de}
 .t-b-alt .t-ana{width:100%}
+.t-b-alt .t-ana--bag{display:grid;place-items:center;text-decoration:none}
+.t-kvkk{margin:0 0 10px!important;font:400 12px/1.4 var(--fb,system-ui);color:#6b6f78}
+.t-kvkk a{color:#16181D;text-underline-offset:2px}
 .t-b-alt .t-ikinci{display:block;margin:6px auto 0}   /* sipariş talebi sonucu: "Listeyi koru" */
 .t-tamam{padding:18px 0 10px;outline:0}
 .t-tamam h3{margin:0 0 6px;font:700 18px/1.25 var(--fh,system-ui)}

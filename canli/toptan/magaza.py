@@ -7,6 +7,7 @@ girişin açılması için customer_read_customers (+ customer_read_companies), 
 write_companies (yoksa başvuru taslak sipariş olarak kaydedilir), yeniden denetimde müşteri okuması için read_customers,
 girişsiz sipariş talebinden yeni müşteri kaydı için write_customers (yoksa taslak müşterisiz düşer).
 """
+import contextlib
 import sys
 import re
 import threading
@@ -17,8 +18,11 @@ from canli.shopify import ShopifyHatasi
 from canli.toptan import kimlik
 from canli.toptan.ortak import Belirsiz, eposta_ozeti, kurus
 
-SURE = 25.0               # bir istekte Shopify'a ayrılan süre (işlev 30 sn)
+SURE = 24.0               # bir HTTP isteğinde Shopify'a ayrılan TOPLAM süre: bütün çağrılar aynı son tarihi paylaşır (işlev 30 sn)
+YAZMA_PAYI = 8.0          # bundan az süre kaldıysa değiştirme isteği hiç gönderilmez (kesin hata: hiçbir şey oluşmadı)
+HESAP_PAYI = 3.0          # draftOrderCalculate hiçbir şey oluşturmaz: daha az süre yeter
 YETKI_OMRU, YETKI_HATA_OMRU = 300, 60
+YETKI_SON_IYI_OMRU = 3600  # yetkiler okunamazsa son sağlam okuma en çok bu kadar kullanılır
 FIYAT_PARCASI = 40        # nodes(ids:) başına varyant: kademeler (first: 10) ile maliyet ~15/varyant, sınır 1000
 
 # ======================================================================================================================
@@ -93,6 +97,10 @@ KISI = """query ToptanKisi($id: ID!) {
 TASLAK_BUL = """query ToptanTaslakBul($q: String!) {
   draftOrders(first: 2, query: $q) { nodes { id name tags customAttributes { key value } } }
 }"""
+# DENENMEDİ: girişsiz taleplerde fren (misafir.py): son bir saatin etiketli taslakları, en yenisi önce
+SON_TASLAKLAR = """query ToptanSonTaslaklar($q: String!, $n: Int!) {
+  draftOrders(first: $n, query: $q, sortKey: ID, reverse: true) { nodes { id createdAt tags } }
+}"""
 # DENENMEDİ: purchasingEntity.purchasingCompany ile Shopify katalog fiyatını ve ödeme koşullarını kendisi uygular
 # (fiyat üzerine yazılmaz).
 TASLAK_OLUSTUR = """mutation ToptanTaslak($input: DraftOrderInput!) {
@@ -138,6 +146,42 @@ MUSTERI_KIMLIK = """query ToptanMusteriKimlik($e: String!) {
   customerByIdentifier(identifier: {emailAddress: $e}) { id }
 }"""
 # ======================================================================================================================
+
+
+# ------------------------------------------------------------------------------------------------
+# İstek süresi: http.isle her isteğin başında istek_basladi() der; o istekte kurulan her Istemci aynı son tarihi alır.
+# ------------------------------------------------------------------------------------------------
+_saat = time.monotonic
+_istek = threading.local()
+
+
+def istek_basladi(sure=SURE):
+    _istek.son, _istek.pay = _saat() + sure, 0.0
+
+
+def istek_bitti():
+    _istek.son, _istek.pay = None, 0.0
+
+
+def son_tarih():
+    son = getattr(_istek, "son", None)
+    return (_saat() + SURE if son is None else son) - getattr(_istek, "pay", 0.0)
+
+
+def kalan():
+    """Bu istekte Shopify için kalan süre (sn)."""
+    return son_tarih() - _saat()
+
+
+@contextlib.contextmanager
+def pay_birak(sn):
+    """İçindeki çağrılar son `sn` saniyeyi kullanamaz: ardından gelecek asıl yazmaya (taslak sipariş) kalır."""
+    onceki = getattr(_istek, "pay", 0.0)
+    _istek.pay = onceki + sn
+    try:
+        yield
+    finally:
+        _istek.pay = onceki
 
 
 def gid(tur, no):
@@ -252,10 +296,11 @@ class ShopifyArka:
 
     def __init__(self, cfg=None, istemci_yap=None, simdi=time.monotonic):
         self.cfg = cfg or shopify.ayarlar()
-        self._istemci_yap = istemci_yap or (lambda: shopify.Istemci(self.cfg, son_tarih=time.monotonic() + SURE))
+        self._istemci_yap = istemci_yap or (lambda: shopify.Istemci(self.cfg, son_tarih=son_tarih()))
         self.simdi = simdi
         self._belirtec = None
         self._yetki = None             # (zaman, ömür, küme, kdv_dahil)
+        self._yetki_iyi = None         # son başarılı okuma: (zaman, küme, kdv_dahil)
         self._kilit = threading.Lock()
 
     # --- taşıyıcı
@@ -279,12 +324,15 @@ class ShopifyArka:
         finally:
             self._sakla(ist)
 
-    def _yaz(self, belge, degiskenler, tahmini=10):
-        """Değiştirme: belirteç önceden alınır (hatası kesindir); gönderimden sonraki belirsizlik Belirsiz olur."""
+    def _yaz(self, belge, degiskenler, tahmini=10, pay=YAZMA_PAYI):
+        """Değiştirme: belirteç önceden alınır (hatası kesindir); süre azaldıysa istek hiç gönderilmez (timeout: kesin,
+        hiçbir şey oluşmadı); gönderimden sonraki belirsizlik Belirsiz olur."""
         ist = self._ist()
         try:
             if hasattr(ist, "token"):
                 ist.token()
+            if kalan() < pay:
+                raise ShopifyHatasi("timeout", "Shopify için ayrılan süre azaldı; istek gönderilmedi.")
             try:
                 return ist.sorgu(belge, degiskenler, tahmini=tahmini, yazma=True)
             except ShopifyHatasi as e:
@@ -306,8 +354,15 @@ class ShopifyArka:
                                          ((d.get("currentAppInstallation") or {}).get("accessScopes") or [])) if h)
             kdv = (d.get("shop") or {}).get("taxesIncluded")
             y = (self.simdi(), YETKI_OMRU, kume, kdv if isinstance(kdv, bool) else None)
-        except Exception:  # noqa: BLE001 — her hata: giriş kapalı (hazir: false), kısa süre sonra yeniden sorulur
-            y = (self.simdi(), YETKI_HATA_OMRU, frozenset(), None)
+            with self._kilit:
+                self._yetki_iyi = (y[0], y[2], y[3])
+        except Exception:  # noqa: BLE001 — okunamadı: son sağlam okuma (en çok 1 saat) geçerli kalır, yoksa giriş kapalı;
+            with self._kilit:             # iki durumda da kısa süre sonra yeniden sorulur
+                iyi = self._yetki_iyi
+            if iyi and self.simdi() - iyi[0] < YETKI_SON_IYI_OMRU:
+                y = (self.simdi(), YETKI_HATA_OMRU, iyi[1], iyi[2])
+            else:
+                y = (self.simdi(), YETKI_HATA_OMRU, frozenset(), None)
         with self._kilit:
             self._yetki = y
         return y
@@ -458,6 +513,13 @@ class ShopifyArka:
             return {"ad": n.get("name"), "sahip": musteri_id is None or oz.get("musteri") == str(musteri_id)}
         return None
 
+    def son_taslaklar(self, etiket, sure_sn, en_cok):
+        """Son `sure_sn` saniyede açılmış, bu etiketi taşıyan taslak sayısı (en çok `en_cok` sayılır)."""
+        esik = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - sure_sn))
+        d = self._sor(SON_TASLAKLAR, {"n": en_cok, "q": 'tag:"%s" created_at:>=\'%s\'' % (etiket, esik)}, tahmini=10)
+        return sum(1 for n in ((d.get("draftOrders") or {}).get("nodes") or [])
+                   if isinstance(n, dict) and etiket in (n.get("tags") or []) and str(n.get("createdAt") or "") >= esik)
+
     def taslak_olustur(self, girdi):
         d = self._yaz(TASLAK_OLUSTUR, {"input": girdi})
         r = d.get("draftOrderCreate") or {}
@@ -471,7 +533,7 @@ class ShopifyArka:
 
     def hesapla(self, girdi):
         try:
-            d = self._yaz(HESAPLA, {"input": girdi})
+            d = self._yaz(HESAPLA, {"input": girdi}, pay=HESAP_PAYI)
         except Belirsiz:
             raise ShopifyHatasi("shopify_unavailable", "Shopify hesaplaması alınamadı.") from None
         r = d.get("draftOrderCalculate") or {}
