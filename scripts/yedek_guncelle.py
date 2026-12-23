@@ -2,12 +2,16 @@
 
   python3 -I scripts/yedek_guncelle.py                    yayındaki /api/katalog?p=veri'den
   python3 -I scripts/yedek_guncelle.py --adres URL        başka bir dağıtımdan (ör. http://127.0.0.1:8780)
+  python3 -I scripts/yedek_guncelle.py --zorla            değişiklik olmasa da yazar
 
 Yalnızca Shopify'dan okunmuş (kaynak: "shopify"), tam okuması bitmiş (esitleme.yenileme_suruyor: false) ve
 hata kodu taşımayan veri yazılır; değilse dosyaya dokunulmaz. Ürün eklenmez, çıkarılmaz, değiştirilmez.
 Eşitleme kaydı (esitleme) da saklanır: soğuk başlangıçta bu kopya artımlı eşitlemenin tabanı olur ve yalnızca
-o zamandan beri değişen ürünler okunur. Yazım atomiktir (geçici dosya + yeniden adlandırma). Gizli bilgi yoktur.
+o zamandan beri değişen ürünler okunur. Ürünler kopyadakiyle aynıysa ve kopya TAZE_GUN'den yeniyse dosyaya dokunulmaz (her gün
+yalnız zaman damgası değişen commit, test ve yayın olmasın); ürün değişmese de kopya haftada bir yenilenir, bu commit GitHub'ın
+60 gün hareketsiz depoda zamanlanmış işleri durdurmasını da önler. Yazım atomiktir (geçici dosya + yeniden adlandırma). Gizli bilgi yoktur.
 """
+import calendar
 import gzip
 import json
 import os
@@ -19,6 +23,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HEDEF = ROOT / "veri" / "yedek" / "urunler.json"
 ADRES = "https://alacam-dagitim-web-katalog.vercel.app"
+
+TAZE_GUN = 7
+
+
+def yazmak_gerek(eski, urunler, esitleme, simdi=None):
+    """Kopya yenilenmeli mi: ürünler ya da eşitleme kaydının biçimi (sema) değiştiyse, kopya TAZE_GUN gün ya da daha eskiyse ya da
+    okunamıyorsa evet."""
+    try:
+        yas = (time.time() if simdi is None else simdi) - calendar.timegm(time.strptime(eski["meta"]["zaman"], "%Y-%m-%dT%H:%M:%SZ"))
+        return (eski["urunler"] != urunler or (eski.get("esitleme") or {}).get("sema") != (esitleme or {}).get("sema")
+                or not 0 <= yas < TAZE_GUN * 86400)
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def indir(adres):
@@ -51,6 +68,13 @@ def main(argv):
     if sorun:
         print("Yedek güncellenmedi: " + ", ".join(sorun))
         return 1
+    try:
+        eski = json.loads(HEDEF.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        eski = None
+    if "--zorla" not in argv and not yazmak_gerek(eski, urunler, e):
+        print("Yedek güncel: ürünler aynı, kopya %s (%d günden yeni); dosyaya dokunulmadı" % (eski["meta"]["zaman"], TAZE_GUN))
+        return 0
     meta = {"kaynak": "shopify", "zaman": d.get("zaman"), "urun": len(urunler),
             "satir": sum(len(p.get("rows") or []) for p in urunler),
             "indirilen": adres}

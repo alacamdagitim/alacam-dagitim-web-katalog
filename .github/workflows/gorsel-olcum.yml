@@ -4,7 +4,8 @@
 # değiştiyse main'e commit eder (Vercel yeni sürümü yayına alır; PDF sonraki yoklamada yenilenir: katalog-pdf.yml kod sürümünü de karşılaştırır).
 # Ürün eklemez, çıkarmaz, değiştirmez; Shopify'a bağlanmaz (yalnız yayındaki /api/katalog?p=veri ve cdn.shopify.com).
 # Aynı iş acil durum kopyasını da (veri/yedek/urunler.json) yayındaki veriden yeniler: katalog soğuk başlangıçta ve
-# Shopify'a ulaşılamadığında bu kopyaya döner; günde bir yenilenince en çok bir günlük kalır (yenilenmezse süresiz eskir).
+# Shopify'a ulaşılamadığında bu kopyaya döner. Kopya ürünler değiştiyse ya da 7 günlük olduysa yazılır (yedek_guncelle.py): ürünlerin
+# aynı olduğu günlerde commit, test ve yayın yok; haftalık commit deponun 60 gün hareketsiz kalıp zamanlayıcının durmasını önler.
 # Ayrıntı: CANLI-MIMARI.md > "Görsel ölçüm listeleri" ve "Güncellik ve açılış hızı".
 name: gorsel-olcum
 
@@ -40,7 +41,7 @@ jobs:
       - name: Ortam fotoğrafları
         run: python3 scripts/atmosfer_gorselleri.py --canli --artimli
 
-      # yalnız Shopify'dan okunmuş, tam ve hatasız veri yazılır; değilse dosyaya dokunulmaz (iş sürer, eski kopya kalır)
+      # yalnız Shopify'dan okunmuş, tam ve hatasız veri yazılır; değilse ya da ürünler aynı ve kopya 7 günden yeniyse dosyaya dokunulmaz
       - name: Acil durum kopyası
         run: python3 -I scripts/yedek_guncelle.py || echo "::warning::acil durum kopyası yenilenmedi; eskisi yerinde"
 

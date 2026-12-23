@@ -1262,6 +1262,15 @@ def gorsel_olcum_testi(out):
     c_g = kg.cikti(kg.birlestir(e_g, s_g, ad_g, {}), 40, len(ad_g), t0)
     if len(c_g["temiz"]) < 0.8 * len(dosya.get("temiz") or []) or not c_g["temiz"]:
         hatalar.append("depodaki listeyle birleştirme temiz görselleri düşürdü: %d -> %d" % (len(dosya.get("temiz") or []), len(c_g["temiz"])))
+    # acil durum kopyası: ürünler aynı ve kopya 7 günden yeniyse yazılmaz
+    import yedek_guncelle as yg
+    kopya = {"meta": {"zaman": "2026-12-20T08:00:00Z"}, "esitleme": {"sema": 3, "zaman": "x"}, "urunler": [{"handle": "a"}]}
+    an = 1797753600.0                                                              # 2026-12-20T08:00:00Z
+    for ad_, bek, arg in (("aynı", False, (kopya, [{"handle": "a"}], {"sema": 3}, an + 86400)), ("ürün değişti", True, (kopya, [], {"sema": 3}, an + 60)),
+                          ("sema değişti", True, (kopya, [{"handle": "a"}], {"sema": 4}, an + 60)),
+                          ("7 gün", True, (kopya, [{"handle": "a"}], {"sema": 3}, an + 7 * 86400)), ("kopya yok", True, (None, [], {}, an))):
+        if yg.yazmak_gerek(*arg) is not bek:
+            hatalar.append("yedek_guncelle.yazmak_gerek: " + ad_)
     # atmosfer: seçim puan sırasıyla, türden en çok 3, üründen 1; bellekte olmayan aday seçilmez
     olc = {C + "p%d.jpg" % i: {"gecti": True, "puan": 100.0 - i, "gen": 1500} for i in range(6)}
     olc[C + "kalmadi.jpg"] = {"gecti": True, "puan": 500.0, "gen": 1500}
