@@ -136,6 +136,8 @@ class Magaza:
                 pid = g.rsplit("/", 1)[-1]
                 nodes.append(self._dugum(pid, d["v"]) if pid in self.urunler else None)
             return {"nodes": nodes}, 60 * len(d["ids"])
+        if ad == "KatalogAktifSayim":
+            return {"productsCount": {"count": sum(1 for u in self.urunler.values() if u["status"] == "ACTIVE"), "precision": "EXACT"}}, 2
         if ad == "KatalogVaryantlari":
             pid = d["id"].rsplit("/", 1)[-1]
             vs = self._dugum(pid, 10 ** 6)["variants"]["nodes"]
@@ -451,6 +453,83 @@ class Esitleme(unittest.TestCase):
             derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci = eski
             derle._son_shopify.update(veri=None, an=0.0)
             derle._veri_onbellek.update(veri=None, an=0.0)
+
+
+class EksikTarama(unittest.TestCase):
+    """canli/derle.eksik_tarama: Shopify taraması yarım gelirse katalog küçülmez; gerçek toplu kapatma hemen geçer."""
+
+    def setUp(self):
+        self.m, self.saat = Magaza(), Saat()
+        self._eski = (derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci, self.m.yanit)
+        self.gizle, self.sayim, self.sayimlar = set(), None, 0
+        asil = self.m.yanit
+
+        def yanit(ad, d):
+            if ad == "KatalogAktifSayim":
+                self.sayimlar += 1
+                if isinstance(self.sayim, Exception):
+                    raise self.sayim
+            r = asil(ad, d)
+            if ad == "KatalogTarama":
+                r[0]["products"]["nodes"] = [x for x in r[0]["products"]["nodes"] if x["id"].rsplit("/", 1)[1] not in self.gizle]
+            return r
+        self.m.yanit = yanit
+        derle.shopify.ayar_var = lambda env=None: True
+        derle.shopify.ayarlar = lambda env=None: {}
+        derle.shopify.Istemci = lambda cfg, son_tarih=None: SahteIstemci(self.m, self.saat)
+        derle._son_shopify.update(veri=None, an=0.0)
+        v = None
+        for _ in range(12):
+            v = self.al(taban_fn=lambda: {"urunler": [{"handle": "yok"}], "kaynak": "shopify"})
+            if not v["esitleme"]["bekleyen"]:
+                break
+        self.ilk = v
+        self.sayimlar = 0
+
+    def tearDown(self):
+        derle.shopify.ayar_var, derle.shopify.ayarlar, derle.shopify.Istemci, self.m.yanit = self._eski
+        for d in (derle._son_shopify, derle._veri_onbellek):
+            d.update(veri=None, an=0.0)
+
+    def al(self, **k):
+        derle._veri_onbellek.update(veri=None, an=0.0)
+        return derle.veri_al(**k)
+
+    def etkin(self):
+        return sorted(p for p, u in self.m.urunler.items() if u["status"] == "ACTIVE")
+
+    def test_yarim_tarama_katalogu_kucultmez(self):
+        n = len(self.ilk["urunler"])
+        self.gizle = set(self.etkin()[: n // 2])
+        for hata in (None, shopify.ShopifyHatasi("rate_limited")):      # sayım farklı / sayım okunamadı: ikisinde de korunur
+            self.sayim = hata
+            v = self.al()
+            self.assertEqual((len(v["urunler"]), v["hata_kodu"], v["kaynak"]), (n, "eksik_tarama", "shopify"))
+            self.assertTrue(derle.gecici_mi(v))                            # kısa önbellek
+            self.assertEqual(v["surum"], self.ilk["surum"])
+        self.assertIs(derle._son_shopify["veri"], self.ilk)               # yarım sonuç taban olmaz
+        self.gizle, self.sayim = set(), None                              # Shopify düzeldi: olağan akış
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v.get("hata_kodu"), derle.gecici_mi(v)), (n, None, False))
+
+    def test_gercek_toplu_kapatma_hemen_gecer(self):
+        n = len(self.ilk["urunler"])
+        for p in self.etkin()[:200]:
+            self.m.dokun(p, status="DRAFT")
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v.get("hata_kodu"), self.sayimlar), (n - 200, None, 1))
+
+    def test_az_degisiklik_sayim_istemez(self):
+        n = len(self.ilk["urunler"])
+        for p in self.etkin()[:4]:
+            self.m.dokun(p, status="DRAFT")
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v.get("hata_kodu"), self.sayimlar), (n - 4, None, 0))
+
+    def test_bos_tarama(self):
+        self.gizle = set(self.etkin())
+        v = self.al()
+        self.assertEqual((len(v["urunler"]), v["hata_kodu"]), (len(self.ilk["urunler"]), "bos_yanit"))
 
 
 class SahteZaman:
