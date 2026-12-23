@@ -4,7 +4,7 @@
 Çalıştırma (proje kökünden):
     python3 -I scripts/web_uret.py
 
-Girdi : veri/katalog_yapi.json, veri/katalog.json (katalog_uret.Ctx aracılığıyla),
+Girdi : veri/katalog_yapi.json, veri/yedek/urunler.json (katalog_uret.Ctx aracılığıyla),
         cikti/fontlar/, marka/logo-yatay.png, cikti/alacam-katalog-2027.pdf
 Çıktı : web/  (index.html, harf bandı başına bir sayfa (bant-1.html …), katalog.css, katalog.js, arama.json,
         fontlar/, logo.png, alacam-katalog-2027.pdf, README.md)
