@@ -829,6 +829,12 @@ def tarayici_denetimi(out):
                             for k in ("agirlik", "renk", "kenar", "gorselsiz", "objpos", "merkez", "zemin", "isaret", "zebra", "cizgi"):
                                 if v3[k]:
                                     hatalar.append("v3 %s %d: %s" % (k, len(v3[k]), json.dumps(v3[k][0], ensure_ascii=False)[:160]))
+                            # harf altı / üstü kesilen yazı (dikeyKesik): yazı tipinin gerçek mürekkebi kesen kutunun içinde
+                            dk = d.get("dikey") or {}
+                            if not dk.get("olculen"):
+                                hatalar.append("dikey kesik ölçülmedi")
+                            elif dk["kesik"]:
+                                hatalar.append("dikey kesik %d: %s" % (len(dk["kesik"]), json.dumps(dk["kesik"][0], ensure_ascii=False)[:200]))
                             if v3["rowspan"]:
                                 hatalar.append("v3 rowspan %d" % v3["rowspan"])
                             # çizgiler (sahip, 4 Aralık): aile çizgisi, üst şerit kılı ve devam kılı ölçüldü (gerçek veride üçü de var)

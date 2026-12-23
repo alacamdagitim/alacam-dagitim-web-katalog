@@ -7058,6 +7058,12 @@ ATMOSFER_V3_CSS = r"""
 .lfh--k::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1.4mm;background:var(--b-ana)}
 .pg .lfh--k .lfk-a{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-family:var(--fh);font-weight:600;font-size:5.6mm;
   line-height:1.05;letter-spacing:-.01em;color:var(--m1)}
+/* harf altları (g, ç, p, ş) ve büyük harf noktaları (Ü, İ) kutudan taşınca kesilir: tek satırlık kesen yazılara pay, kutu yüksekliği ve konum değişmeden
+   (denetim: dikeyKesik) */
+.pg .lfh--k .lfk-a,.pg .tu--v3 .tb3-ad,.tc li.mb b,.tc li a span,.pg .op-c,.lt td.nm2 small,.lt td.nm2 a{padding-bottom:.24em;margin-bottom:-.24em!important}
+.pg .lfh--k .lfk-a,.pg .tu--v3 .tb3-ad,.tc li.mb b,.pg .op-c{padding-top:.16em;margin-top:-.16em!important}
+.lt td.nm2 small{padding-top:.16em;margin-top:calc(.25mm - .16em)}
+.pg .lfh.lfh--k{overflow-x:clip;overflow-y:visible}
 .pg .lfh--k .lfk-m{display:block;font-family:var(--fb);font-weight:500;font-size:2.6mm;line-height:1.25;letter-spacing:0;color:var(--m3)}
 /* aile başı: marka yok; QR 10 mm etiketsiz. Üstte siyah çizgi (sahip, 4 Aralık; .fk, kenarlık değil): blok genişliğinde, ad / QR /
    görsel çizginin FAM_KURAL_ARA altında büyük harf yüksekliğine hizalı; blok tabloya oturur, boşluk çizginin üstünde kalır */
@@ -7435,9 +7441,60 @@ JS = r"""
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) o.merkez.push({page: no, dx: dx, dy: dy});   // ±0,5 mm: iki yandaki boşluk farkı ≤ 1 mm
     });
   }
+  // dikey kesik: yazının gerçek mürekkebi (harf altı / üstü) kendisini ya da üst öğelerini kesen kutunun dışında kalıyor mu. Satır
+  // sınırlaması (line-clamp) kasıtlıdır: taban çizgisi kutunun altında kalan satırlar gizli sayılır, denetlenmez
+  function dikeyKesik(p, no, o){
+    var gez = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, ar = document.createRange();
+    while ((n = gez.nextNode())) {
+      if (!n.nodeValue.trim()) continue;
+      var el = n.parentElement;
+      if (el.closest('svg')) continue;
+      var st = getComputedStyle(el), alt = Infinity, ust = -Infinity, kes = null;
+      if (st.visibility === 'hidden') continue;
+      for (var k = el; k && k !== p; k = k.parentElement) {
+        var ks = getComputedStyle(k);
+        if (ks.overflowY === 'visible' || ks.display === 'inline') continue;
+        var kr = k.getBoundingClientRect(), a = kr.bottom - parseFloat(ks.borderBottomWidth), u = kr.top + parseFloat(ks.borderTopWidth);
+        if (a < alt) { alt = a; kes = k; }
+        ust = Math.max(ust, u);
+      }
+      if (!kes) continue;
+      ar.selectNodeContents(n);
+      var kutular = ar.getClientRects();
+      if (!kutular.length) continue;
+      tuval.font = st.fontStyle + ' ' + st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily;
+      var yazi = n.nodeValue.replace(/\s+/g, ' ');
+      if (st.textTransform === 'uppercase') yazi = yazi.toLocaleUpperCase('tr');
+      var m = tuval.measureText(yazi), pay = Math.max(0.6, parseFloat(st.fontSize) * 0.04), en = 0;
+      for (var i = 0; i < kutular.length; i++) {
+        var q = kutular[i];
+        if (!q.width || !q.height) continue;
+        // satırın yazı kutusu yazı tipinin iniş + çıkışı kadardır (satır aralığından bağımsız)
+        var taban = q.top + (q.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+        if (taban > alt + 0.5 || taban < ust) continue;
+        // çok satırlı yazıda hangi satırda kuyruklu harf olduğu ayrıca bakılır
+        var inis = m.actualBoundingBoxDescent, cikis = m.actualBoundingBoxAscent;
+        if (kutular.length > 1 && (taban + inis > alt + pay || taban - cikis < ust - pay)) {
+          var sat = '', kr2 = document.createRange();
+          for (var c = 0; c < n.nodeValue.length; c++) {
+            kr2.setStart(n, c); kr2.setEnd(n, c + 1);
+            var cr = kr2.getBoundingClientRect();
+            if (cr.width && Math.abs(cr.top - q.top) < 2) sat += n.nodeValue.charAt(c);
+          }
+          var ms = tuval.measureText(sat);
+          inis = ms.actualBoundingBoxDescent; cikis = ms.actualBoundingBoxAscent;
+        }
+        en = Math.max(en, taban + inis - alt, ust - (taban - cikis));
+      }
+      o.olculen++;
+      if (en > pay) o.kesik.push({page: no, el: ad(el), kesen: ad(kes), px: Math.round(en * 100) / 100, text: txt(el).slice(0, 40)});
+      else if (en > o.enYakin) o.enYakin = Math.round(en * 100) / 100;
+    }
+  }
   function audit(){
     var out = {pages: 0, overflow: [], blockOverflow: [], wideTables: [], heightMismatch: [], imgFailed: [], qrEmpty: [],
                openerOverlap: [], ellipsis: [], darEllipsis: [], unused: [], footerOverlap: [], birlesikKesik: [],
+               dikey: {olculen: 0, enYakin: 0, kesik: []},
                v3: {sayfa: 0, agirlik: [], renk: [], kenar: [], gorselsiz: [], rowspan: 0, objpos: [], merkez: [], satir: 0, yerTutucu: 0, gorselli: 0,
                    zemin: [], isaret: [], zebra: [], zm: {}, cizgi: [], kural: 0, serit: 0, devam: 0}};
     var pgs = document.querySelectorAll('.pg');
@@ -7559,6 +7616,7 @@ JS = r"""
       p.querySelectorAll('.lt td.nm a, .lt td.tx, .lt td.n, .lt td.sk, .vn, .vs, .vk, .fh h3, .fd, .props, .feat li, .crumb, .kv3 b, .lt th, .op-l b, .tu h2, .tc li span').forEach(function(el){
         if (el.scrollWidth > el.clientWidth + 1) out.ellipsis.push({page: +no, cls: el.className || el.tagName.toLowerCase(), text: txt(el)});
       });
+      dikeyKesik(p, +no, out.dikey);
       if (p.classList.contains('pg--v3')) v3denetim(p, +no, out.v3);
       p.querySelectorAll('img').forEach(function(im){ if (!im.complete || !im.naturalWidth) out.imgFailed.push({page: +no, src: im.getAttribute('src')}); });
       p.querySelectorAll('.qrc').forEach(function(q){ if (!q.querySelector('svg path')) out.qrEmpty.push({page: +no, url: q.getAttribute('data-qr')}); });
