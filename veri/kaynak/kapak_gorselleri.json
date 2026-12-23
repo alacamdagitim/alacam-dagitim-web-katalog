@@ -1,10 +1,10 @@
 {
  "_aciklama": "Beyaz zeminde temiz kesik ürün fotoğrafları (scripts/kapak_gorselleri.py yazar; GitHub'da günde bir, yalnız yeni görseller ölçülerek yenilenir; elle düzenlenebilir). 'kapak': kapak şeridi ve kartları bu listeden seçer (türler farklı olacak biçimde). 'elenen': ölçülen ama dokulu / renkli zeminli bulunan görseller; açılış ve fotoğraf dolgusu bunları sona bırakır. Bir ürünün görseli Shopify'da değişirse kaydı yok sayılır.",
  "olcum": {
-  "zaman": "2026-12-22T09:15:27",
-  "aday": 1291,
-  "gecen": 912,
-  "elenen": 379,
+  "zaman": "2026-12-23T08:55:35",
+  "aday": 1266,
+  "gecen": 892,
+  "elenen": 374,
   "esik": {
    "beyaz_kanal": 247,
    "kenar_halkasi": 0.06,
@@ -68,24 +68,6 @@
    "tur": "Kase",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kristal-kare-kase-300-ml.jpg?v=1795972280",
    "puan": 99.91,
-   "kenar": 1.0,
-   "sapma": 0.0,
-   "dolu": 0.324
-  },
-  {
-   "handle": "palet-strec-film-17-mic-150-mt-1500gr",
-   "tur": "Streç Film",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-strec-film-17-mic-150-mt-1500-gr.png?v=1795966631",
-   "puan": 99.89,
-   "kenar": 1.0,
-   "sapma": 0.0,
-   "dolu": 0.324
-  },
-  {
-   "handle": "palet-strec-film-17-mic-2000-gr-250-gr-masura-1750-gr-strec",
-   "tur": "Streç Film",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-strec-film-17-mic-masura-strec-2000-gr-250-gr-1750-gr.png?v=1795966630",
-   "puan": 99.89,
    "kenar": 1.0,
    "sapma": 0.0,
    "dolu": 0.324
@@ -370,10 +352,22 @@
    "dolu": 0.339
   },
   {
-   "handle": "palet-streci-17-mikron-10x300-m",
-   "tur": "Streç Film",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-streci-17-mikron-10x300-m.webp?v=1795966633",
+   "handle": "desenli-karton-bardak-7-oz",
+   "tur": "Karton Bardak",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/desenli-karton-bardak-8-oz-250-ml.png?v=1795971666",
    "puan": 99.53
+  },
+  {
+   "handle": "3-bolmeli-ozel-karton-bardaklik-organizer",
+   "tur": "Bardak Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/3-bolmeli-14-oz-karton-bardaklik-1.jpg?v=1795973306",
+   "puan": 99.52
+  },
+  {
+   "handle": "metal-pipetlik-organizeri-siyah",
+   "tur": "Bar Standı",
+   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/metal-pipetlik-organizer-1.png?v=1795973307",
+   "puan": 99.52
   }
  ],
  "temiz": [
@@ -406,16 +400,6 @@
    "handle": "kristal-kare-kase-300-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kristal-kare-kase-300-ml.jpg?v=1795972280",
    "puan": 99.91
-  },
-  {
-   "handle": "palet-strec-film-17-mic-150-mt-1500gr",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-strec-film-17-mic-150-mt-1500-gr.png?v=1795966631",
-   "puan": 99.89
-  },
-  {
-   "handle": "palet-strec-film-17-mic-2000-gr-250-gr-masura-1750-gr-strec",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-strec-film-17-mic-masura-strec-2000-gr-250-gr-1750-gr.png?v=1795966630",
-   "puan": 99.89
   },
   {
    "handle": "paket-ketcap-dolum",
@@ -573,11 +557,6 @@
    "puan": 99.54
   },
   {
-   "handle": "palet-streci-17-mikron-10x300-m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-streci-17-mikron-10x300-m.webp?v=1795966633",
-   "puan": 99.53
-  },
-  {
    "handle": "desenli-karton-bardak-7-oz",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/desenli-karton-bardak-8-oz-250-ml.png?v=1795971666",
    "puan": 99.53
@@ -661,11 +640,6 @@
    "handle": "seffaf-vondel-eko-bardak-250-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-vondel-eko-bardak-250-ml-polikarbonat.png?v=1795972191",
    "puan": 99.31
-  },
-  {
-   "handle": "karpak-kutulu-strec-film-45x300-cm-8-mic",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/karpak-kutulu-strec-film-45x300-cm-8-mic.png?v=1795966891",
-   "puan": 99.29
   },
   {
    "handle": "yagli-servis-kagidi-beyaz-20x20-cm-4-kg",
@@ -1025,11 +999,6 @@
   {
    "handle": "rubikap-yuvarlak-polikarbonat-tabak",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-yuvarlak-polikarbonat-tabak-1.png?v=1795972250",
-   "puan": 98.69
-  },
-  {
-   "handle": "frenli-palet-streci-el-sarim-aparati",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/frenli-palet-streci-el-sarim-aparati-1.webp?v=1795965471",
    "puan": 98.69
   },
   {
@@ -1733,11 +1702,6 @@
    "puan": 97.43
   },
   {
-   "handle": "strec-film-8-mikron-pvc-45cmx1500m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-film-8-mikron-pvc-45cmx1500m.jpg?v=1795966310",
-   "puan": 97.42
-  },
-  {
    "handle": "seffaf-surahi-1-5-lt",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/seffaf-surahi-1-5-lt-1.jpg?v=1795972189",
    "puan": 97.41
@@ -2393,11 +2357,6 @@
    "puan": 96.14
   },
   {
-   "handle": "rotopas-strec-45x300-cm-9-mic",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rotopas-strec-45x300-cm-9-mic.png?v=1795966419",
-   "puan": 96.13
-  },
-  {
    "handle": "guatemala-eljaguar-filtre-kahve-500-gram",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/guatemala-shb-el-jaguar-filtre-kahve-1.png?v=1795972718",
    "puan": 96.11
@@ -2793,11 +2752,6 @@
    "puan": 95.8
   },
   {
-   "handle": "strec-film-30-cm-x-10-m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-film-x-10-m-30-cm.webp?v=1795966311",
-   "puan": 95.8
-  },
-  {
    "handle": "eska-aile-kraft-pencereli-kilitli-doypack",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kraft-pencereli-kilitli-doypack-8-5x14-5-5-cm.png?v=1795969345",
    "puan": 95.79
@@ -2870,11 +2824,6 @@
   {
    "handle": "8-bolmeli-karton-bardak-ve-kapak-organizer-standi",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/8-bolmeli-karton-bardak-ve-kapak-standi-1.webp?v=1795973249",
-   "puan": 95.67
-  },
-  {
-   "handle": "palet-streci-17-mikron-2-kg",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palet-streci-17-mikron-2-kg-1.jpg?v=1795965733",
    "puan": 95.67
   },
   {
@@ -2955,11 +2904,6 @@
   {
    "handle": "fo-cikolata-aromali-surup-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-cikolata-aromali-surup-700-ml.webp?v=1795969623",
-   "puan": 95.62
-  },
-  {
-   "handle": "palex-plastik-strec-aparati-35-cm",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-plastik-strec-aparati-35-cm.png?v=1795966622",
    "puan": 95.62
   },
   {
@@ -3115,11 +3059,6 @@
   {
    "handle": "fo-pomelo-aromali-simli-surup-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/fo-pomelo-aromali-simli-surup-700-ml.webp?v=1795969824",
-   "puan": 95.62
-  },
-  {
-   "handle": "palex-plastik-strec-aparati-45-cm",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/palex-plastik-strec-aparati-45-cm.png?v=1795966621",
    "puan": 95.62
   },
   {
@@ -3728,11 +3667,6 @@
    "puan": 95.42
   },
   {
-   "handle": "strec-30x300-metre",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-30x300-metre.png?v=1795966313",
-   "puan": 95.41
-  },
-  {
    "handle": "dogus-black-label-jumbo-demlik-poset",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/dogus-black-label-jumbo-demlik-poset-50x25-gr.webp?v=1795972315",
    "puan": 95.41
@@ -3905,11 +3839,6 @@
   {
    "handle": "unicomix-yesil-elma-aromali-surup-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/unicomix-yesil-elma-aromali-surup-700-ml.jpg?v=1795969971",
-   "puan": 95.28
-  },
-  {
-   "handle": "sera-strec-45x300-8-mic",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/sera-strec-45x300-8-mic.png?v=1795966355",
    "puan": 95.28
   },
   {
@@ -4213,16 +4142,6 @@
    "puan": 95.07
   },
   {
-   "handle": "ilka-strec-30cmx170m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ilka-strec-30cmx170m.png?v=1795966933",
-   "puan": 95.06
-  },
-  {
-   "handle": "ilka-strec-30cmx270m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ilka-strec-30cmx270m.png?v=1795966932",
-   "puan": 95.06
-  },
-  {
    "handle": "unicomix-tatli-eksi-aromali-surup-700-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/unicomix-tatli-eksi-aromali-surup-700-ml.jpg?v=1795969964",
    "puan": 95.05
@@ -4290,11 +4209,6 @@
   {
    "handle": "rubikap-premium-polikarbonat-goblet",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-premium-polikarbonat-goblet-360-ml-berrak.jpg?v=1795972123",
-   "puan": 94.97
-  },
-  {
-   "handle": "ilka-wrap-strec-45x1500-m-8-mic",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ilka-wrap-strec-45x1500-m-8-mic.png?v=1795966928",
    "puan": 94.97
   },
   {
@@ -4478,11 +4392,6 @@
    "puan": 94.64
   },
   {
-   "handle": "strec-film-30-cm-10-m-kutulu",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-film-30-cm-10-m-kutulu-1.jpg?v=1795968839",
-   "puan": 94.62
-  },
-  {
    "handle": "rubikap-polikarbonat-tabldot-tepsi-5-1-goz",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/rubikap-polikarbonat-tabldot-tepsi-5-1-goz-23x38-cm.jpg?v=1795971913",
    "puan": 94.61
@@ -4526,11 +4435,6 @@
    "handle": "espresso-turk-kahvesi-fincani-70-ml",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/espresso-ve-turk-kahvesi-fincani-70-ml.jpg?v=1795972193",
    "puan": 94.45
-  },
-  {
-   "handle": "ilka-kutulu-wrap-strec-30x1500m-8mic",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ilka-kutulu-wrap-strec-30x1500m-8mic.png?v=1795966934",
-   "puan": 94.41
   },
   {
    "handle": "special-blend-special-blend-espresso-cekirdek-kahve-1000-gram",
@@ -4735,16 +4639,6 @@
   {
    "handle": "8-9-12-oz-karton-sicak-icecek-kapagi-beyaz",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/8-9-12-karton-sicak-icecek-kapagi-beyaz-12-oz-350-ml-1.jpg?v=1795966107",
-   "puan": 93.86
-  },
-  {
-   "handle": "ilka-strec-45cmx180m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ilka-strec-45cmx180m.png?v=1795966931",
-   "puan": 93.86
-  },
-  {
-   "handle": "ilka-strec-dokme-45x270m-8-mic",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/ilka-strec-dokme-45x270m-8-mic.png?v=1795966929",
    "puan": 93.86
   },
   {
@@ -6185,16 +6079,6 @@
    "neden": "kenar beyaz değil 0.92; kenar dokulu 36.2"
   },
   {
-   "handle": "strec-45x265-metre",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-45x265-metre.png?v=1795966312",
-   "neden": "ürün çok küçük 0.07"
-  },
-  {
-   "handle": "kutusuz-8-mikron-pvc-strec-film-45cmx300m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/kutusuz-8-mikron-pvc-strec-film-45cmx300m.jpg?v=1795966780",
-   "neden": "kenar beyaz değil 0.97; kenar dokulu 17.8"
-  },
-  {
    "handle": "paslanmaz-izgara-ocagi",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/paslanmaz-izgara-ocagi.jpg?v=1795972652",
    "neden": "kenar beyaz değil 0.81; kenar dokulu 18.6"
@@ -6588,21 +6472,6 @@
    "handle": "sise-sogutucu-buz-kovasi-24-cm",
    "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/sise-sogutucu-buz-kovasi-24-cm-1.jpg?v=1795971882",
    "neden": "kenar beyaz değil 0.96; kenar dokulu 11.7"
-  },
-  {
-   "handle": "siyah-palet-streci-17-mikron-50-cm",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/siyah-palet-streci-17-mikron-50-cm.webp?v=1795966330",
-   "neden": "kenar beyaz değil 0.94; kenar dokulu 44.5"
-  },
-  {
-   "handle": "strec-film-palet-17-mic-300-m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-film-palet-17-mic-300-m-1.jpg?v=1795968847",
-   "neden": "kenar beyaz değil 0.89; kenar dokulu 20.9"
-  },
-  {
-   "handle": "strec-film-palet-23-mic-300-m",
-   "gorsel": "https://cdn.shopify.com/s/files/1/0962/3132/6002/files/strec-film-palet-23-mic-300-m-1.jpg?v=1795968844",
-   "neden": "kenar beyaz değil 0.89; kenar dokulu 20.9"
   },
   {
    "handle": "lime-rantcho-konsantresi-700-ml",
