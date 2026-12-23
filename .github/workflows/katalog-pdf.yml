@@ -156,25 +156,11 @@ jobs:
           fi
           ls -l cikti
 
+      # yeni dosya geçici adla yüklenip doğrulanır, sonra ad değişikliğiyle yerine geçer; eski PDF ancak ondan sonra silinir.
+      # Sürüm notundaki veri sürümü basılan kitabın kendi sürümüdür (cikti/katalog-ham.json)
       - name: Sürüme yükle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$ETIKET" >/dev/null 2>&1 || \
-            gh release create "$ETIKET" --title "Katalog PDF" --prerelease --latest=false \
-              --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml). Kalıcı adres: $ADRES/katalog.pdf"
-          gh release upload "$ETIKET" "cikti/$DOSYA" --clobber
-          sayfa=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['sayfa'])")
-          surum=$(python -c "import json;print(json.load(open('cikti/katalog-ham.json'))['surum'])")
-          kod=$(curl -sS -m 60 "$ADRES/api/durum" | python -c "import json,sys; print((json.load(sys.stdin).get('ortam') or {}).get('surum_kaydi') or '')" 2>/dev/null || true)
-          mb=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/$DOSYA')/1048576))")
-          ham=$(python -c "import os;print('%.1f' % (os.path.getsize('cikti/katalog-ham.pdf')/1048576))")
-          gh release edit "$ETIKET" --prerelease --latest=false --notes "Kendiliğinden üretilen katalog PDF'i (.github/workflows/katalog-pdf.yml).
-          Kalıcı adres: $ADRES/katalog.pdf
-
-          Son üretim: $(TZ=Europe/Istanbul date '+%d.%m.%Y %H:%M') (İstanbul) · $sayfa sayfa · $mb MB (ham $ham MB) · veri sürümü $surum · kod sürümü ${kod:-bilinmiyor}"
-          {
-            echo "### Katalog PDF"
-            echo "- $sayfa sayfa, $mb MB (ham $ham MB), veri sürümü \`$surum\`"
-            echo "- $ADRES/katalog.pdf"
-          } >> "$GITHUB_STEP_SUMMARY"
+          python scripts/pdf_yukle.py --depo "${{ github.repository }}" --etiket "$ETIKET" --dosya "cikti/$DOSYA" \
+            --rapor cikti/katalog-ham.json --ham cikti/katalog-ham.pdf --adres "$ADRES"

@@ -1307,6 +1307,102 @@ def gorsel_olcum_testi(out):
     out.append(("görsel ölçüm · artımlı yenileme", "ek", 0, round(time.time() - t0, 2), len(c_g["temiz"]), hatalar))
 
 
+def pdf_yukleme_testi(out):
+    """scripts/pdf_yukle.py (ağ yok, sahte gh): başarılı yolda sabit adlı PDF yalnız iki ad değişikliği arasında yoktur; yükleme, ad
+    değişikliği ya da not başarısız olursa yayındaki PDF yerinde kalır; yarım kalmış çalışma onarılır."""
+    import contextlib
+    import io
+    import tempfile
+    import pdf_yukle as py
+    t0, hatalar = time.time(), []
+    AD, YENI, ESKI = "k.pdf", "k-yeni.pdf", "k-eski.pdf"
+
+    class Sahte:
+        """Sürüm dosyaları: {kimlik: [ad, içerik]}; boz(kaçıncı istek, argümanlar) -> None | "once" (yapılmadan) | "sonra" (yapılıp yanıt kaybolur)"""
+        def __init__(self, dosyalar, boz=lambda n, a: None):
+            self.d, self.boz, self.n, self.not_, self.yok = dict(dosyalar), boz, 0, None, []
+
+        def __call__(self, *a):
+            self.n += 1
+            b = self.boz(self.n, a)
+            if b == "once":
+                raise py.Hata("HTTP 500")
+            sonuc = ""
+            adlar = [v[0] for v in self.d.values()]
+            if a[0] == "release" and a[1] == "upload":
+                ad = Path(a[3]).name
+                self.d = {k: v for k, v in self.d.items() if v[0] != ad}
+                self.d[max(self.d, default=0) + 1] = [ad, Path(a[3]).read_bytes()]
+            elif a[0] == "release" and a[1] == "edit":
+                self.not_ = a[-1]
+            elif a[0] == "api" and "PATCH" in a:
+                k, ad = int(a[3].rsplit("/", 1)[1]), a[-1].split("=", 1)[1]
+                if ad in adlar:
+                    raise py.Hata("already_exists")
+                self.d[k][0] = ad
+            elif a[0] == "api" and "DELETE" in a:
+                del self.d[int(a[3].rsplit("/", 1)[1])]
+            elif a[0] == "api":
+                sonuc = json.dumps({"assets": [{"id": k, "name": v[0], "size": len(v[1]), "state": "uploaded"} for k, v in self.d.items()]})
+            self.yok.append(AD not in [v[0] for v in self.d.values()])
+            if b == "sonra":
+                raise py.Hata("EOF")
+            return sonuc
+
+    def kos(dosyalar, boz=lambda n, a: None):
+        g = Sahte(dosyalar, boz)
+        with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+            yol = Path(t) / "x.pdf"
+            yol.write_bytes(b"YENI PDF")
+            s = py.Surum("a/b", "e", g, bekle=lambda _s: None)
+            try:
+                s.degistir(str(yol), AD)
+                s.notu_yaz("not")
+                h = None
+            except py.Hata as ex:
+                h = ex
+        return g, h, {v[0]: v[1] for v in g.d.values()}
+
+    def patch(ad, kez=99, tur="once"):
+        say = []
+
+        def f(_n, a):
+            if "PATCH" in a and a[-1] == "name=" + ad and len(say) < kez:
+                say.append(1)
+                return tur
+        return f
+
+    def ilk(kosul, kez):
+        say = []
+
+        def f(_n, a):
+            if kosul(a) and len(say) < kez:
+                say.append(1)
+                return "once"
+        return f
+    E, Y = {1: [AD, b"ESKI"]}, b"YENI PDF"
+    yukleme = lambda a: a[1] == "upload"          # noqa: E731
+    vakalar = [  # ad, başlangıç, bozulma, hata beklenir, son durum, sabit adın olmadığı istek sayısı en çok
+        ("olağan", E, None, False, {AD: Y}, 1),
+        ("ilk yayım", {}, None, False, {AD: Y}, 99),
+        ("yükleme iki kez 500", E, ilk(yukleme, 2), False, {AD: Y}, 1),
+        ("yükleme hiç olmuyor", E, ilk(yukleme, 99), True, {AD: b"ESKI"}, 0),
+        ("sürüm notu iki kez 500", E, ilk(lambda a: a[1] == "edit", 2), False, {AD: Y}, 1),
+        ("yeni ad verilemiyor", E, patch(AD, 5), True, {AD: b"ESKI", YENI: Y}, 99),
+        ("ad değişti, yanıt kayboldu", E, patch(AD, 1, "sonra"), False, {AD: Y}, 1),
+        ("önceki çalışma yarıda: sabit ad yok", {1: [ESKI, b"ESKI"], 2: [YENI, b"yarim"]}, None, False, {AD: Y}, 3),
+        ("önceki çalışmadan kalan eski", {1: [AD, b"ESKI"], 2: [ESKI, b"cok eski"]}, None, False, {AD: Y}, 1),
+        ("eski silinemiyor", E, ilk(lambda a: "DELETE" in a, 99), False, {AD: Y, ESKI: b"ESKI"}, 1)]
+    for ad, bas, boz, hata_bek, bek, yok_max in vakalar:
+        g, h, son = kos({k: list(v) for k, v in bas.items()}, boz or (lambda n, a: None))
+        if bool(h) != hata_bek or son != bek or sum(g.yok) > yok_max or (not hata_bek and g.not_ != "not"):
+            hatalar.append("%s: hata=%s son=%s sabit ad yokken istek %d" % (ad, h, son, sum(g.yok)))
+    n = py.surum_notu("https://x", {"sayfa": 111, "surum": "6fb495361025c565", "kod": "1600266"}, 7.4, 55.8, "23.12.2026 12:04")
+    if not re.search(r"veri sürümü ([0-9a-f]{8,})", n) or not re.search(r"kod sürümü ([0-9a-f]{7,})", n.split("\n")[-1]):
+        hatalar.append("sürüm notu biçimi: " + n)
+    out.append(("PDF yükleme sırası", "pdf", len(vakalar), round(time.time() - t0, 2), "-", hatalar))
+
+
 FY_SINIF = re.compile(r'class="(?:[^"]*\s)?fy(?:\s[^"]*)?"')
 SE_SINIF = re.compile(r'class="(?:[^"]*\s)?se(?:-b)?(?:\s[^"]*)?"')
 SE_CSS = re.compile(r'\.se(?:-b)?(?![\w-])')
@@ -1535,6 +1631,10 @@ def main():
         pdf_dugmesi_testi(out, "--tarayici" in sys.argv)
     except Exception as ex:
         out.append(("PDF düğmesi", "pdf", 0, 0, 0, ["İSTİSNA: %r" % ex]))
+    try:
+        pdf_yukleme_testi(out)
+    except Exception as ex:
+        out.append(("PDF yükleme sırası", "pdf", 0, 0, 0, ["İSTİSNA: %r" % ex]))
     if "--tarayici" in sys.argv:
         try:
             zemin_testi(out)
