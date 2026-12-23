@@ -19,6 +19,43 @@
 .l-hata p{margin:8px 0 18px;max-width:52ch;color:#3d414a}
 .l-hata button{height:46px;padding:0 20px;border:0;background:var(--i);color:#fff;font:600 15px var(--fh);cursor:pointer}
 .l-hata button:hover{box-shadow:inset 0 -3px 0 var(--y)}
+/* ---------- yapışık üst çubuk: logo satırı yukarı kayar, arama satırı kalır; ölçüleri liste.js > basOlc yazar ---------- */
+:root{--hd-ust:58px;--hd-h:60px}
+html{scroll-padding-top:calc(var(--hd-h) + 8px)}
+.hd{position:sticky;top:calc(-1 * var(--hd-ust));z-index:41;background:#fff}
+@media (max-width:999.98px){
+  .hd{border-bottom:1px solid var(--l)}
+  .hd-s{position:relative;gap:6px;padding:8px 0}
+  .sr{position:static}                         /* sonuç paneli kutunun değil satırın genişliğinde açılır */
+  .sr-p{top:calc(100% - 7px)}
+  .sr-i,.hd .l-kitap,.hd .t-giris--l{height:44px}
+  .hd .l-kitap,.hd .t-giris--l{width:44px;padding:0;justify-content:center}
+  .hd .l-kitap span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .gm .hd-s{padding:8px 0}
+}
+@media (min-width:1000px){
+  :root{--hd-ust:0px;--hd-h:70px}
+  .hd-r{padding:10px 0}
+  .hd-w{min-height:70px}
+  .gm .hd-w{min-height:0}
+  .sr-p{left:0;right:auto}                     /* sonuçlar kutunun sol kenarından başlar, logonun üstüne taşmaz */
+  .gm .hd-s{padding:10px 0}
+  .nv{top:var(--hd-h);max-height:calc(100vh - var(--hd-h))}
+}
+/* ---------- dar ekranda alt çubuk: sipariş listesi (ana iş), PDF (ikincil) ---------- */
+.l-alt{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;background:var(--i);padding-bottom:env(safe-area-inset-bottom,0px)}
+.l-alt button,.l-alt a{height:56px;margin:0;padding:0 16px;border:0;background:none;color:#fff;font:600 15px/1 var(--fh);text-decoration:none;cursor:pointer}
+.l-alt button{flex:1;display:flex;align-items:center;gap:10px;min-width:0;text-align:left;white-space:nowrap}
+.l-alt button svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.l-alt a{flex:none;display:grid;place-items:center;border-left:1px solid #3d414a;font-weight:500;font-size:14px;color:#d5d7dc}
+.l-alt button:hover,.l-alt a:hover{box-shadow:inset 0 -3px 0 var(--y)}
+.l-alt button:focus-visible,.l-alt a:focus-visible{outline:2px solid var(--y);outline-offset:-4px}
+.gm .l-alt{padding-right:72px}                  /* mağaza sayfasının sağ alttaki telefon ve WhatsApp düğmeleri çubuğun üstüne biner */
+@media (max-width:999.98px){body{padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
+@media (min-width:1000px){.l-alt{display:none}}
+@media print{.l-alt{display:none}}
+/* seçenek adları veriden gelir (Shopify'da nasıl yazıldıysa): Türkçe büyük harf çevirisi "Single" sözcüğünü "SİNGLE" yapar */
+.lt.mx thead th.mc,p.l2h{text-transform:none;letter-spacing:.02em;font-size:12px}
 /* ---------- süzgeç (#/f): tür, marka, etiket (site/liste.js > süzgeç) ---------- */
 .fl-yok{display:none!important}
 .fl-sil{visibility:hidden}
@@ -58,9 +95,5 @@
 @media (pointer:coarse){.fl-l label{padding:10px 6px 10px 0}.fl-l input{width:20px;height:20px}.fl-c,.fl-t{min-height:40px}.fl-q{height:44px;font-size:16px}}
 @media (min-width:1000px){.fl-gor{display:none}.fl-h{margin-top:28px}.fl-h h1{font-size:32px}.fl-l{max-height:13.5em}}
 .ct img.ti,.ct img.vi,.ct img.fim,.ct img.hi,.ct img.sgi,.ct .foto[data-galeri]{cursor:zoom-in}
-@media (max-width:639.98px){
-  .hd-s{flex-wrap:nowrap}
-  .l-kitap{width:48px;padding:0;justify-content:center}
-  .l-kitap span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-}
-.gm .l-kitap{height:44px}
+.hd-s{flex-wrap:nowrap}
+@media (min-width:1000px){.gm .l-kitap,.gm .sr-i{height:44px}}
